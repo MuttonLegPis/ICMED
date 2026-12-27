@@ -51,7 +51,6 @@ Task IDs, plans, waves and threat refs are filled in after planning.
 | REQ-unit-login | Offline correct/wrong password; locked on reopen; `clinic_id` from session | unit | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
 | REQ-unit-login | Recovery code opens one session, stays valid, password unchanged | unit | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
 | REQ-unit-login | Reset password accepted online, old invalidated; timeout does not invalidate | unit (mock server) | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
-| REQ-unit-login | Node and Rust derive the same verifier | unit (fixed vector) | both suites | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -62,7 +61,6 @@ Task IDs, plans, waves and threat refs are filled in after planning.
 - [ ] `scripts/dev-setup.sh` (apt packages, Rust toolchain, target dir)
 - [ ] Cargo workspace with `crates/core` test modules
 - [ ] `vitest.config.ts` (UI) and `worker/vitest.config.ts` with D1 migrations and test secrets
-- [ ] Shared KDF test vector
 - [ ] Windows 11 manual checklist
 
 ---

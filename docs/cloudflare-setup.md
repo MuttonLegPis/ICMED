@@ -29,6 +29,6 @@ The free plan is enough to start. Never paste the token or any password into cha
 These commands do not work yet. Exact commands will be added here when Phase 1 builds them.
 
 7. Create the D1 database (Asia-Pacific location) and apply the table migrations.
-8. Set two Worker secrets, `PEPPER` and `JWT_SECRET`, as long random values. Keep a copy of `PEPPER` in a password manager: if it is lost, both passwords must be reset.
+8. Set one Worker secret, `JWT_SECRET`, as a long random value.
 9. Deploy the Worker and note its address.
 10. Run the account script to create the Vasna and Vadodara logins. Type each password when asked (10 characters or more). The same script resets a forgotten password.

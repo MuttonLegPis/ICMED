@@ -277,13 +277,9 @@ The client applies a page and stores the cursor in **one local transaction**, lo
 
 ### Pattern 4: Authentication
 
-**Server (client runs the slow KDF).**
-1. `POST /auth/params {username}` returns the account's salt and Argon2 parameters.
-2. The PC derives `verifier = Argon2id(password, salt, m=19456, t=2, p=1, 32 bytes)` [parameters CITED: OWASP Password Storage].
-3. `POST /auth/login {username, verifier}`; the Worker computes `HMAC-SHA256(PEPPER, verifier)`, compares with `crypto.subtle.timingSafeEqual`, returns a JWT `{sub, clinic_id, tv, exp}`.
-4. Every `/sync` request verifies the JWT (algorithm pinned to HS256) and checks `token_version` and `deleted_at` for the user.
+**Server (D-18, replaces the earlier client-KDF design).** `POST /auth/login {username, password}` over HTTPS. The Worker computes `SHA-256(salt || password)` with Web Crypto, compares with `crypto.subtle.timingSafeEqual`, and returns a JWT `{sub, clinic_id, tv, exp}`. Every `/sync` request verifies the JWT (algorithm pinned to HS256) and checks `token_version` and `deleted_at`. `JWT_SECRET` is the only Worker secret.
 
-HMAC cost 0.17 ms here. A leaked D1 table is useless for login, and offline guessing needs both the pepper and an Argon2 run per guess. This satisfies R1 and CON-web-safe-auth; a future web client would run Argon2 in the browser. `PEPPER` and `JWT_SECRET` are Worker secrets, with `.dev.vars` locally and git-ignored.
+Wherever this document still mentions a client-side KDF, `verifier`, `PEPPER`, `/auth/params`, `kdf_params` or a Node/Rust test vector, D-18 replaces it: there is none, and the password itself takes the verifier's place (kept in Rust memory only, for silent re-login). `scripts/account.mjs` only generates a salt, hashes, bumps `token_version` and writes to D1.
 
 **Local.** Store a standard Argon2id PHC string with its own random salt. Do not store the server verifier: it is password-equivalent.
 
