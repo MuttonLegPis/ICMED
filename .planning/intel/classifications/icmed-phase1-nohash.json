@@ -1,0 +1,30 @@
+{
+  "source_path": "/home/shahyash5982/icmed/icmed_phase1.md",
+  "type": "PRD",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "Clinic Management System — Phase 1 Brief (Case File System & Database)",
+  "summary": "Phase 1 brief for an offline-first Windows 11 clinic desktop app with patient case files, visits, per-unit login, and two-clinic cloud sync.",
+  "scope": [
+    "Windows 11 desktop app (Tauri v2, Vue 3, Rust)",
+    "patient records",
+    "case files",
+    "visits (Complain, Treatment, Footnote)",
+    "rich-text editing",
+    "case file browser, search, sorting and filtering",
+    "per-unit login (vasna, vadodara)",
+    "local SQLite database",
+    "Cloudflare Workers + D1 push/pull sync",
+    "sync status indicator",
+    "database schema (patients, case_files, visits, users)",
+    "auto-save",
+    "trash and restore",
+    "local backups",
+    "A4/PDF treatment print",
+    "Vue data-adapter layer"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "Mixed document with no frontmatter or filename type signal. PRD dominates: goal, in/out of scope, core features, UX behaviour, confirmed UI decisions, deliverables (sections 1, 2, 7, 10). Substantial SPEC content is also present and should be extracted as technical constraints: finalized tech stack (3), sync protocol and conflict rule (5), safeguards (6), schema draft (8), adapter/API/auth design (9). Not an ADR: no status field or Decision/Consequences structure, so stack and UI choices are not marked locked although the text calls them 'Finalized' and 'Confirmed'. Section numbering skips 4. Output filename uses 'nohash' because SHA-256 could not be computed with the available tools."
+}
