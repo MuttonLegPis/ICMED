@@ -35,6 +35,12 @@ Requirements: REQ-project-scaffold, REQ-schema-and-sync-api, REQ-unit-login.
 - **D-12:** The unit name is always visible in the header, with the same teal accent at both units.
 - **D-13:** After login, Phase 1 shows the header and an empty Today's Visits area that later phases fill in.
 
+### Setup answers after research (2026-12-27)
+- **D-14:** The user connects the git remote (GitHub) themselves. Do not create or push to a remote.
+- **D-15:** A Windows 11 PC is available for testing.
+- **D-16:** The user creates a dedicated Cloudflare account. Their steps are in `docs/cloudflare-setup.md`; keep it updated with exact commands.
+- **D-17:** Unit passwords are set during development, typed into the account script. The user also allowed hardcoding; not chosen, so no password enters the repo.
+
 ### Claude's Discretion
 - Rich text is stored as sanitized HTML (default stated to the user, not objected to).
 - "Today" follows India time (IST); timestamps are stored in UTC (same basis).
