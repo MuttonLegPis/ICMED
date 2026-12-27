@@ -7,6 +7,7 @@ This roadmap delivers the brief's whole "Phase 1" in six roadmap phases. It star
 ## Phases
 
 **Phase Numbering:**
+
 - Integer phases (1, 2, 3): Planned milestone work
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
@@ -22,32 +23,50 @@ Decimal phases appear between their surrounding integers in numeric order.
 ## Phase Details
 
 ### Phase 1: Foundation and Unit Login
+
 **Goal**: The doctor can open the app on Windows 11 and log in as Vasna or Vadodara, online or offline, on top of the complete schema and sync API
 **Depends on**: Nothing (first phase)
 **Requirements**: REQ-project-scaffold, REQ-schema-and-sync-api, REQ-unit-login
 **Success Criteria** (what must be TRUE):
+
   1. The app installs and opens on a Windows 11 PC and creates its SQLite database file in WAL mode
   2. After first-time setup online, the doctor can log in with internet disconnected; a wrong password is refused, and login is asked again each time the app opens
   3. The app shows which unit is logged in, and online login also obtains a signed token from the Worker
   4. A test client with a valid token can push a batch and pull it back in sequence-number order; requests without a token are refused
   5. Pulling more than 500 test rows, including rows pushed together, returns every row once with none skipped
+
 **Plans**: 10 plans
 
 Plans:
+**Wave 1**
+
 - [ ] 01-01-PLAN.md — Workspace, dev environment and all dependencies
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
 - [ ] 01-02-PLAN.md — D1 schema, server login and account script
 - [ ] 01-03-PLAN.md — Local database, credentials and applying pulled rows
 - [ ] 01-04-PLAN.md — UI data contract and shared components
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
 - [ ] 01-05-PLAN.md — Worker push and pull, smoke script
 - [ ] 01-06-PLAN.md — Setup, login, recovery and reset in the Rust core
 - [ ] 01-07-PLAN.md — Setup, Login, Home and Reset screens
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
 - [ ] 01-08-PLAN.md — Desktop wiring, Windows build and checklist
 - [ ] 01-09-PLAN.md — Cloudflare deployment and unit accounts
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
 - [ ] 01-10-PLAN.md — Windows 11 installer and checks
 
 **UI hint**: yes
 
 **Planning notes:**
+
 - Settle the rich-text format (sanitized HTML or TipTap/ProseMirror JSON) before fixing the schema. It affects previews, printing and sanitizing.
 - Settle which time zone defines "today" and how `visit_date` is stored; the brief only says timestamps are UTC.
 - The brief does not say how the two unit accounts are created, or whether `users` takes part in normal sync. Settle both here.
@@ -58,55 +77,67 @@ Plans:
 - **Needs Windows 11:** installer, WebView2 launch, database path.
 
 ### Phase 2: Patients and Case Files
+
 **Goal**: The doctor can register a patient in seconds and open that patient's case file
 **Depends on**: Phase 1
 **Requirements**: REQ-patient-registration, REQ-duplicate-patient-warning, REQ-patient-age, REQ-patient-codes, REQ-case-file-page
 **Success Criteria** (what must be TRUE):
+
   1. The doctor can register a patient with only name and gender, and the patient gets one case file and a code such as `VAS-001` from the logged-in unit
   2. Entering a name or mobile number that matches an existing patient shows a warning that offers to open that file or continue
   3. A patient's age is typed once and later shows as an approximate current age
   4. The doctor can find a patient by code, open the full-screen case file, and use Back to return to the list
   5. Basic info stays visible in a slim bar while scrolling, and Edit opens the full form to change it
+
 **Plans**: TBD
 **UI hint**: yes
 
 **Planning notes:**
+
 - Codes must keep working past 999 (for example `VAS-1000`).
 - Offline numbering is safe only if each unit's login is used on one PC. Logging in as Vasna on the Vadodara PC could create duplicate codes; decide how to handle this.
 - This phase needs only a basic patient list with code lookup. Phase 5 delivers the full browser and search.
 
 ### Phase 3: Visit Notes
+
 **Goal**: The doctor can write visit notes during the consultation and trust that they are saved
 **Depends on**: Phase 2
 **Requirements**: REQ-visit-entry, REQ-visit-history, REQ-rich-text, REQ-auto-save, REQ-repeat-last-treatment, REQ-pinned-footnote
 **Success Criteria** (what must be TRUE):
+
   1. Clicking New Visit creates a visit with the date and unit filled in and three stacked boxes that grow while typing; nothing is created before the click
   2. Bold, italics, underline and bullet lists still appear after closing and reopening the app
   3. After the app is force-closed mid-note, everything typed up to the last 1-2 seconds is still there
   4. Earlier visits show as collapsed cards with date and preview, expand on click, and stay read-only until Edit; adding a visit never changes an earlier one
   5. For a returning patient, the last Footnote shows as a banner and one click copies the last Treatment into the new visit for editing
+
 **Plans**: TBD
 **UI hint**: yes
 
 **Planning notes:**
+
 - Visits are edited in place, one row each, with no history of old text.
 - Use the rich-text format and time zone settled in Phase 1.
 - **Needs Windows 11:** editor behaviour in WebView2 and the force-close test.
 
 ### Phase 4: Cross-Unit Sync
+
 **Goal**: Each clinic works fully offline, and every record reaches the other clinic automatically
 **Depends on**: Phase 3
 **Requirements**: REQ-offline-operation, REQ-cross-unit-sync, REQ-sync-status
 **Success Criteria** (what must be TRUE):
+
   1. With internet disconnected, the doctor can register patients and write visits; when it returns, those changes sync without any action
   2. A patient or visit saved at one unit appears at the other, formatting intact, after both PCs have completed a 30-60 second sync cycle
   3. When both units edit the same visit, both PCs end up with the newest edit, even if the older one uploads later
   4. A note edited while its sync is in progress still reaches the other unit with its final text
   5. The header shows Synced, Syncing N changes or Offline correctly, and Sync Now starts a sync immediately
+
 **Plans**: TBD
 **UI hint**: yes
 
 **Planning notes:**
+
 - Mark a row synced only if its `updated_at` still matches the version that was pushed.
 - Equal `updated_at` values need a fixed tie-break, which the brief does not give.
 - The indicator has no state for being online while sync is failing. Settle this in the phase discussion.
@@ -115,38 +146,46 @@ Plans:
 - **Needs Windows 11:** a two-PC test. Two app copies with separate databases can cover most sync logic on Linux first.
 
 ### Phase 5: Finding and Navigating
+
 **Goal**: The doctor can reach any patient or today's work in a few clicks or keystrokes
 **Depends on**: Phase 4
 **Requirements**: REQ-home-todays-visits, REQ-case-file-browser, REQ-instant-search, REQ-keyboard-shortcuts
 **Success Criteria** (what must be TRUE):
+
   1. After login, the doctor sees Today's Visits for the logged-in unit and can switch to the other unit or both, with Search and New Patient at the top
   2. The doctor can switch between Today's Visits and All Case Files in one click and sort by name, code, last visit date or unit
   3. A patient registered at Vasna and seen today at Vadodara is listed under Vasna in All Case Files and under Vadodara in Today's Visits
   4. Typing a phone number, name or patient code finds the patient without noticeable delay
   5. `Ctrl+K` opens search, `Ctrl+N` starts a new case or visit, and `Ctrl+S` saves
+
 **Plans**: TBD
 **UI hint**: yes
 
 **Planning notes:**
+
 - There is no sorting by mobile number; it is searchable only.
 - Settle when `Ctrl+N` starts a new case and when it starts a new visit.
 - Test list and search speed with a database sized for sustained use at about 300 patients/day.
 - **Needs Windows 11:** WebView2 may reserve some shortcuts.
 
 ### Phase 6: Recovery, Printing and Clinic-Day Check
+
 **Goal**: The doctor can undo deletions, rely on backups, print treatments, and run a full clinic day at both units
 **Depends on**: Phase 5
 **Requirements**: REQ-trash-restore, REQ-local-backups, REQ-a4-print, REQ-clinic-settings
 **Success Criteria** (what must be TRUE):
+
   1. Deleting a case file moves its patient, case file and visits to Trash together; restoring brings them back on both PCs, except visits trashed separately earlier
   2. Closing the app writes a backup to `backups/` that opens with the latest notes in it, and backups older than 30 days are removed
   3. The doctor can print, or export to PDF, the Treatment from one visit or the full case file on A4, with patient name and visit date and no Complain or Footnote
   4. Each unit can set its clinic name, address and phone, and its prints use that header even for visits made at the other unit
   5. Both units complete a full working day on the app, including a period offline, and every visit is saved and present on both PCs
+
 **Plans**: TBD
 **UI hint**: yes
 
 **Planning notes:**
+
 - Copying the `.db` file alone can miss changes still in the WAL file. Use SQLite's backup API or `VACUUM INTO`.
 - Backup on close does not cover a crash, a power cut or an app left open for days, and the brief gives no steps for restoring one. Raise both in the phase discussion.
 - Clinic settings are local to each PC and must stay out of sync.
