@@ -37,20 +37,20 @@ created: 2026-12-27
 
 ## Per-Task Verification Map
 
-Task IDs, plans, waves and threat refs are filled in after planning.
+Task IDs (plan and task), waves and threat refs from the Phase 1 plans.
 
-| Requirement | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|-------------|-----------------|-----------|-------------------|-------------|--------|
-| REQ-project-scaffold | DB file created, WAL, all tables and indexes | unit | `cargo test -p icmed-core db::` | ❌ W0 | ⬜ pending |
-| REQ-project-scaffold | Only the desktop adapter imports Tauri | unit | `npx vitest run adapters` | ❌ W0 | ⬜ pending |
-| REQ-schema-and-sync-api | No token, bad or expired token refused | integration | `(cd worker && npx vitest run auth)` | ❌ W0 | ⬜ pending |
-| REQ-schema-and-sync-api | Push then pull returns rows in `seq` order; `users` rejected | integration | `(cd worker && npx vitest run sync)` | ❌ W0 | ⬜ pending |
-| REQ-schema-and-sync-api | 1,200+ rows, identical `updated_at`, mixed tables: every id exactly once | integration | `(cd worker && npx vitest run paging)` | ❌ W0 | ⬜ pending |
-| REQ-schema-and-sync-api | Older and tied pushes rejected, winner returned | integration | `(cd worker && npx vitest run sync)` | ❌ W0 | ⬜ pending |
-| REQ-schema-and-sync-api | Child-before-parent page applies | unit | `cargo test -p icmed-core sync::` | ❌ W0 | ⬜ pending |
-| REQ-unit-login | Offline correct/wrong password; locked on reopen; `clinic_id` from session | unit | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
-| REQ-unit-login | Recovery code opens one session, stays valid, password unchanged | unit | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
-| REQ-unit-login | Reset password accepted online, old invalidated; timeout does not invalidate | unit (mock server) | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
+| Task | Wave | Threat Ref | Requirement | Secure Behavior | Test Type | Automated Command | File Exists | Status |
+|------|------|------------|-------------|-----------------|-----------|-------------------|-------------|--------|
+| 01-03 T1 | 2 | T-01-12 | REQ-project-scaffold | DB file created, WAL, all tables and indexes | unit | `cargo test -p icmed-core db::` | ❌ W0 | ⬜ pending |
+| 01-04 T1 | 2 | T-01-13 | REQ-project-scaffold | Only the desktop adapter imports Tauri | unit | `npx vitest run adapters` | ❌ W0 | ⬜ pending |
+| 01-02 T2 | 2 | T-01-04 | REQ-schema-and-sync-api | No token, bad or expired token refused | integration | `(cd worker && npx vitest run auth)` | ❌ W0 | ⬜ pending |
+| 01-05 T1, T2 | 3 | T-01-16, T-01-17 | REQ-schema-and-sync-api | Push then pull returns rows in `seq` order; `users` rejected | integration | `(cd worker && npx vitest run sync)` | ❌ W0 | ⬜ pending |
+| 01-05 T2 | 3 | - | REQ-schema-and-sync-api | 1,200+ rows, identical `updated_at`, mixed tables: every id exactly once | integration | `(cd worker && npx vitest run paging)` | ❌ W0 | ⬜ pending |
+| 01-05 T1 | 3 | - | REQ-schema-and-sync-api | Older and tied pushes rejected, winner returned | integration | `(cd worker && npx vitest run sync)` | ❌ W0 | ⬜ pending |
+| 01-03 T3 | 2 | T-01-11 | REQ-schema-and-sync-api | Child-before-parent page applies | unit | `cargo test -p icmed-core sync::` | ❌ W0 | ⬜ pending |
+| 01-06 T2, T3 | 3 | T-01-23 | REQ-unit-login | Offline correct/wrong password; locked on reopen; `clinic_id` from session | unit | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
+| 01-06 T3 | 3 | T-01-10 | REQ-unit-login | Recovery code opens one session, stays valid, password unchanged | unit | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
+| 01-06 T3 | 3 | T-01-21 | REQ-unit-login | Reset password accepted online, old invalidated; timeout does not invalidate | unit (mock server) | `cargo test -p icmed-core auth::` | ❌ W0 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 

@@ -31,7 +31,20 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The app shows which unit is logged in, and online login also obtains a signed token from the Worker
   4. A test client with a valid token can push a batch and pull it back in sequence-number order; requests without a token are refused
   5. Pulling more than 500 test rows, including rows pushed together, returns every row once with none skipped
-**Plans**: TBD
+**Plans**: 10 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Workspace, dev environment and all dependencies
+- [ ] 01-02-PLAN.md — D1 schema, server login and account script
+- [ ] 01-03-PLAN.md — Local database, credentials and applying pulled rows
+- [ ] 01-04-PLAN.md — UI data contract and shared components
+- [ ] 01-05-PLAN.md — Worker push and pull, smoke script
+- [ ] 01-06-PLAN.md — Setup, login, recovery and reset in the Rust core
+- [ ] 01-07-PLAN.md — Setup, Login, Home and Reset screens
+- [ ] 01-08-PLAN.md — Desktop wiring, Windows build and checklist
+- [ ] 01-09-PLAN.md — Cloudflare deployment and unit accounts
+- [ ] 01-10-PLAN.md — Windows 11 installer and checks
+
 **UI hint**: yes
 
 **Planning notes:**
@@ -147,7 +160,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation and Unit Login | 0/TBD | Not started | - |
+| 1. Foundation and Unit Login | 0/10 | Not started | - |
 | 2. Patients and Case Files | 0/TBD | Not started | - |
 | 3. Visit Notes | 0/TBD | Not started | - |
 | 4. Cross-Unit Sync | 0/TBD | Not started | - |
