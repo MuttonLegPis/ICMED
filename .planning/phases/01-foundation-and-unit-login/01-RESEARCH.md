@@ -378,12 +378,16 @@ const end = new Date(start.getTime() + 86_400_000);
 | A7 | Uninstall/reinstall keeps the local data folder by default | Data re-download needed |
 | A8 | An unsigned installer only raises a SmartScreen prompt on the clinic PCs | Installer blocked; needs signing or policy change |
 
-## Open Questions (ask the user before or during planning)
+## Open Questions (RESOLVED)
 
 1. **How is the Windows installer built and tested?** There is no git remote. Recommend a private GitHub repo with a `windows-latest` job using `tauri-apps/tauri-action@v1`. Free private repos include $12/month of Actions use, about 1,200 Windows minutes [CITED: docs.github.com billing]. `gh` is already logged in. Creating a repo and pushing needs the user's consent. Fallback: cross-compile NSIS with `cargo-xwin`, which Tauri calls a last resort, or build on the Windows machine. Also: is a Windows 11 machine available?
+   - RESOLVED: D-14 (the user connects GitHub and pushes) and D-15 (a Windows 11 PC is available). Plans 01-08 and 01-10 provide a GitHub Actions build, or a build on that PC.
 2. **Cloudflare account.** Deploying needs the user's account and an API token (`CLOUDFLARE_API_TOKEN`, simpler than browser login from Cloud Shell). Worker URL must be known before release builds, since it is compiled in (D-05).
+   - RESOLVED: D-16 (the user creates a dedicated account by following `docs/cloudflare-setup.md`). Plan 01-09 deploys and records the address before the release build in 01-10.
 3. **Who picks the two passwords?** Recommend the user chooses them at script time, at least 10 characters; the script must not echo or commit them.
+   - RESOLVED: D-17 (typed into the account script during development; none in the repo). In plan 01-09 the user types them.
 4. **Clock skew.** A PC set far in the future would win all conflicts. Leave to Phase 4, but returning server time in sync responses now costs nothing.
+   - RESOLVED: deferred to Phase 4 by planning, as recommended here; no CONTEXT.md decision covers it. `server_time` is already in the login, push and pull contracts (01-02, 01-05).
 
 ## Environment Availability
 
