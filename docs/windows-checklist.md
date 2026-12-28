@@ -7,7 +7,7 @@ Never write a password or the recovery code in this file.
 
 | | |
 |---|---|
-| App version | 0.1.0 |
+| App version | 1.0.0-beta (this installer file was built as 0.1.0 and then renamed, so Windows still shows 0.1.0) |
 | Last change to the app code | commit `6bf30bc` |
 | Installer | `C:\Users\Yash Shah\Downloads\icmed_0.1.0_x64-setup.exe` (3,170,444 bytes), built 2026-12-28, not committed |
 | SHA-256 | `bb6df06d990157dc8622aae3e14c56e0271997cebe7a84dea00edb71a3fd79c6` |
