@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-28T21:34:08.856Z",
+  "session_id": "2ae3c6fe-1cb6-478c-ac7a-c7c5f9ac0f83",
+  "role": null,
+  "role_id": null,
+  "phase": "03",
+  "phase_name": "Visit Notes",
+  "phase_dir": ".planning/phases/03-visit-notes",
+  "plan": null,
+  "task": null,
+  "total_tasks": null,
+  "status": "paused",
+  "completed_tasks": [{"id": 1, "name": "UI design contract (03-UI-SPEC.md, approved)", "status": "done", "commit": "dc6c56a"}],
+  "remaining_tasks": [{"id": 2, "name": "Plan phase 3", "status": "not_started"}],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [{"action": "Optionally change the UI-SPEC defaults marked DEFAULT before planning", "context": "chosen by the researcher, not confirmed by the user", "blocking": false}],
+  "decisions": [{"decision": "Today's-visit dialog link reads \"Don't open a visit\" instead of Cancel", "rationale": "UI checker blocks generic labels", "phase": "03"}],
+  "uncommitted_files": [" M .gitattributes", "?? .graphifyignore", "?? .planning/state.json", "?? .planning/ui-reviews/", "?? graphify-out/"],
+  "next_action": "Run /gsd-plan-phase 3",
+  "context_notes": "No RESEARCH.md for phase 3. The app has no window-close handling; saving on close needs new Tauri wiring behind the adapter. The uncommitted files predate this session."
+}
