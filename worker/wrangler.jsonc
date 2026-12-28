@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "icmed-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "observability": { "enabled": true },
+  // database_id stays all zeros until plan 01-09 creates the databases.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "icmed",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "icmed-api-staging",
+      // Bindings are not inherited by environments.
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "icmed-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}

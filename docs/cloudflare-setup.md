@@ -12,17 +12,19 @@ The free plan is enough to start. Never paste the token or any password into cha
    - Permissions: `Account > Workers Scripts > Edit`, `Account > D1 > Edit`, `Account > Account Settings > Read`
    - Account Resources: include only the new account
    - Copy the token. It is shown once.
-5. **Save both on the dev machine,** outside the project folder. Run this in your own terminal. It asks for the two values without showing them:
+5. **Save both on the dev machine,** which is this Windows PC, outside the project folder. Run this in Git Bash (Start menu, "Git Bash"), not PowerShell. It asks for the two values without showing them:
 
    ```bash
-   mkdir -p ~/.config/icmed && chmod 700 ~/.config/icmed
+   mkdir -p ~/.config/icmed
    read -rsp "Account ID: " id; echo
    read -rsp "API token: " tok; echo
-   (umask 077; printf 'export CLOUDFLARE_ACCOUNT_ID=%s\nexport CLOUDFLARE_API_TOKEN=%s\n' "$id" "$tok" > ~/.config/icmed/cloudflare.env)
+   printf 'export CLOUDFLARE_ACCOUNT_ID=%s\nexport CLOUDFLARE_API_TOKEN=%s\n' "$id" "$tok" > ~/.config/icmed/cloudflare.env
    unset id tok
    ```
 
-6. **Say it is done.** Before deploying, load the values with `source ~/.config/icmed/cloudflare.env`.
+   The file is saved as `.config\icmed\cloudflare.env` in your own Windows user folder, which other normal users cannot open.
+
+6. **Say it is done.** Claude loads the file before deploying, so you only need to report that it is done.
 
 ## Later, after the Worker code exists
 
