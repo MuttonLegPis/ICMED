@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-12-28T05:59:53.648Z"
+stopped_at: Completed 01-05-PLAN.md
+last_updated: "2026-12-28T06:06:44.910Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: 1849fd515fe669d5faa83a8c53aff42863a3e83a
+state_head: db8feda499b8fea5fa58e30b717fb138dea1e33a
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 11
-  completed_plans: 5
+  completed_plans: 6
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 ## Current Position
 
 Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 6 of 11
+Plan: 7 of 11
 Status: In progress
 Last activity: 2026-12-28 — Phase 01 execution started
 
@@ -64,6 +64,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P04 | 3min | 3 tasks | 19 files |
 | Phase 01 P11 | 14min | 3 tasks | 21 files |
 | Phase 01 P03 | 5 min | 3 tasks | 9 files |
+| Phase 01 P05 | 6 min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -86,6 +87,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Development runs use identifier com.icmed.clinic.dev, chosen in code, so they never touch the installed app's data
 - [Phase 01]: An unknown table in a pull response fails when PullPage is parsed, so apply_page has no error variant for it
 - [Phase 01]: ist_day_range accepts only 10-character dates, so its bounds always compare correctly as strings
+- [Phase 01]: A pushed row must carry every column, so an update can never blank one by omission
+- [Phase 01]: smoke.mjs --local takes no --url: it starts its own Worker on a temporary state folder
 
 ### Pending Todos
 
@@ -116,6 +119,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T05:59:53.579Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-12-28T06:06:44.846Z
+Stopped at: Completed 01-05-PLAN.md
 Resume file: None
