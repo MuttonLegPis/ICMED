@@ -162,6 +162,17 @@ try {
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'VAS-0001', 'Test Patient')
 
+  step('be warned about the same name in the other order, and register anyway')
+  await press(ws, 'New patient')
+  await waitFor(ws, 'Save patient')
+  await typeInField(ws, 'Name', 'Patient Test')
+  await waitFor(ws, 'Possible existing patient', 'VAS-0001')
+  await run(ws, `document.querySelector('input[type=radio][value=male]').click()`)
+  await press(ws, 'Save patient')
+  await waitFor(ws, 'VAS-0002', 'Patient Test')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients', 'VAS-0002')
+
   step('open the case file from the list, and go back to the same patient')
   await press(ws, 'Test Patient')
   await waitFor(ws, 'Back to patients', 'No visits yet')
@@ -208,18 +219,19 @@ try {
   await pressEnter(ws)
   await waitFor(ws, 'Back to patients', 'Test Patient')
 
-  step('check clinic.db: WAL mode, and one patient with one case file')
+  step('check clinic.db: WAL mode, and two patients with one case file each')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
-  const patients = db.prepare('SELECT id, patient_code, clinic_id, sync_status FROM patients').all()
+  const patients = db.prepare('SELECT id, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
   const caseFiles = db.prepare('SELECT patient_id FROM case_files').all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
-  const [patient] = patients
-  if (patients.length !== 1 || `${patient.patient_code} ${patient.clinic_id} ${patient.sync_status}` !== 'VAS-0001 vasna pending') {
+  const rows = patients.map((p) => `${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
+  if (rows !== 'VAS-0001 vasna pending,VAS-0002 vasna pending') {
     throw new Error(`unexpected patients: ${JSON.stringify(patients)}`)
   }
-  if (caseFiles.length !== 1 || caseFiles[0].patient_id !== patient.id) {
+  const ids = (list) => list.sort().join()
+  if (ids(caseFiles.map((c) => c.patient_id)) !== ids(patients.map((p) => p.id))) {
     throw new Error(`unexpected case files: ${JSON.stringify(caseFiles)}`)
   }
 } finally {

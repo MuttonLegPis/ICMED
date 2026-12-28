@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useId } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
-import { useAdapter } from '../adapters/DataAdapter'
+import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppHeader from '../components/AppHeader.vue'
+import MatchPanel from '../components/MatchPanel.vue'
 import TextField from '../components/TextField.vue'
 import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
 import { useSession } from '../session'
@@ -27,14 +28,15 @@ const error = ref('')
 
 // What the form opened with, to tell whether leaving would lose anything.
 const opened = { ...form }
-let saved = false
+// Set when leaving needs no question: the patient was saved, or a match is being opened.
+let done = false
 // Set while the discard dialog waits for an answer.
 const answer = ref<(leave: boolean) => void>()
 
 onBeforeRouteLeave(() => {
   const changed = Object.entries(opened).some(([key, value]) => form[key as keyof typeof opened] !== value)
   // A locked app must not be held on this screen.
-  if (!changed || saved || session.value?.kind !== 'unlocked') return true
+  if (!changed || done || session.value?.kind !== 'unlocked') return true
   return new Promise<boolean>((resolve) => (answer.value = resolve))
 })
 
@@ -81,9 +83,15 @@ async function save() {
     return
   }
   // Outside the try: the patient exists now, so nothing may offer to save it again.
-  saved = true
+  done = true
   // Replace, so Back from the case file does not return to the filled form.
   await router.replace({ name: 'patient', params: { id } })
+}
+
+function openMatch(patient: Patient) {
+  done = true
+  // Replace, so Back from the case file goes to Home.
+  router.replace({ name: 'patient', params: { id: patient.id } })
 }
 
 // Browsers submit on Enter only from some controls, and not reliably from a radio.
@@ -155,6 +163,8 @@ function submitOnEnter(event: KeyboardEvent) {
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <AppButton type="submit" :disabled="busy">{{ busy ? 'Saving…' : 'Save patient' }}</AppButton>
         </form>
+        <!-- After the form, so it never comes before "Save patient" in tab order. -->
+        <MatchPanel class="matches" :name="form.name" :phone="form.phone" :disabled="busy" @open="openMatch" />
       </div>
     </main>
     <AppDialog v-if="answer" title="Discard what you typed?" @close="leave(false)">
@@ -190,6 +200,11 @@ form {
   gap: var(--space-md);
   width: var(--card-width);
   max-width: 100%;
+}
+
+.matches {
+  flex: 1;
+  min-width: var(--panel-min-width);
 }
 
 fieldset {
