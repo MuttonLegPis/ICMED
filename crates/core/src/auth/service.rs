@@ -264,6 +264,22 @@ impl ClinicCore {
         }))
     }
 
+    pub fn login_with_password(&self, _password: &str) -> Result<SessionState, CoreError> {
+        Err(CoreError::Internal)
+    }
+
+    pub fn login_with_recovery_code(&self, _code: &str) -> Result<SessionState, CoreError> {
+        Err(CoreError::Internal)
+    }
+
+    pub fn reset_pc(&self, _secret: &str, _confirmation: &str) -> Result<SessionState, CoreError> {
+        Err(CoreError::Internal)
+    }
+
+    pub fn obtain_token(&self) -> TokenOutcome {
+        TokenOutcome::RetryLater
+    }
+
     /// The id, unit and time of a new row. The unit comes from the session, never from the UI.
     pub fn new_row_meta(&self) -> Result<RowMeta, CoreError> {
         let session = self.session();

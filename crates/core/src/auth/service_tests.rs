@@ -3,9 +3,11 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
-        Arc, Mutex,
+        Arc, Barrier, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
+    thread,
+    time::{Duration, Instant},
 };
 
 use chrono::{SecondsFormat, TimeDelta, Utc};
@@ -26,6 +28,7 @@ struct Fake {
     failing_pull: Mutex<Option<i64>>,
     stuck_cursor: AtomicBool,
     logins: AtomicUsize,
+    hold: Mutex<Option<Arc<Barrier>>>,
 }
 
 impl Fake {
@@ -37,6 +40,7 @@ impl Fake {
             failing_pull: Mutex::new(None),
             stuck_cursor: AtomicBool::new(false),
             logins: AtomicUsize::new(0),
+            hold: Mutex::new(None),
         })
     }
 
@@ -57,6 +61,11 @@ fn instant(hours_ahead: i64) -> String {
 impl ServerApi for Fake {
     fn login(&self, username: &str, password: &str) -> Result<LoginOk, ServerError> {
         let number = self.logins.fetch_add(1, Ordering::SeqCst) + 1;
+        let hold = self.hold.lock().unwrap().take();
+        if let Some(hold) = hold {
+            hold.wait();
+            hold.wait();
+        }
         if let Some(error) = *self.login_error.lock().unwrap() {
             return Err(error);
         }
@@ -318,4 +327,321 @@ fn the_recovery_code_and_password_are_not_stored_as_text() {
     for secret in [recovery.clone(), recovery.replace('-', ""), PASSWORD.into()] {
         assert!(!found(&secret));
     }
+}
+
+/// A set-up PC that was closed and opened again, with the login count back at 0.
+fn next_start() -> (Folder, Arc<Fake>, ClinicCore, String) {
+    let (folder, server, core, recovery) = set_up();
+    drop(core);
+    server.logins.store(0, Ordering::SeqCst);
+    let core = start(&folder, &server);
+    (folder, server, core, recovery)
+}
+
+fn restart(folder: &Folder, server: &Arc<Fake>, core: ClinicCore) -> ClinicCore {
+    drop(core);
+    start(folder, server)
+}
+
+fn change_cloud_password(server: &Fake, password: &str) {
+    *server.password.lock().unwrap() = password.into();
+}
+
+fn stored_secrets(folder: &Folder) -> String {
+    scalar(
+        &folder.db(),
+        "SELECT password_hash || (SELECT group_concat(key || '=' || value, ' ') FROM app_meta \
+         WHERE key IN ('recovery_hash', 'password_invalidated')) FROM users",
+    )
+}
+
+fn kept_files(folder: &Folder) -> Vec<PathBuf> {
+    fs::read_dir(&folder.0)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            let name = path.file_name().unwrap().to_string_lossy();
+            name.starts_with("clinic-reset-") && name.ends_with(".db")
+        })
+        .collect()
+}
+
+fn run(folder: &Folder, sql: &str) {
+    Connection::open(folder.db())
+        .unwrap()
+        .execute_batch(sql)
+        .unwrap();
+}
+
+#[test]
+fn the_right_password_opens_at_once_even_offline() {
+    let (_folder, server, core, _) = next_start();
+    server.fail_logins(Some(ServerError::Unreachable));
+    assert_eq!(core.session_state(), locked());
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+    assert_eq!(core.session_state(), unlocked(None));
+    assert_eq!(server.logins(), 0);
+}
+
+#[test]
+fn a_wrong_password_reports_what_the_server_said() {
+    let (_folder, server, core, _) = next_start();
+    for (error, expected) in [
+        (Some(ServerError::Unreachable), "wrong_password_offline"),
+        (Some(ServerError::Failed), "wrong_password_offline"),
+        (Some(ServerError::LockedOut), "locked_out"),
+        (None, "wrong_password"),
+    ] {
+        server.fail_logins(error);
+        assert_eq!(code(core.login_with_password("guess")), expected);
+        assert_eq!(core.session_state(), locked());
+    }
+}
+
+#[test]
+fn a_new_cloud_password_replaces_the_old_one() {
+    let (folder, server, core, _) = next_start();
+    change_cloud_password(&server, "new-pass");
+    assert_eq!(
+        core.login_with_password("new-pass").unwrap(),
+        unlocked(None)
+    );
+    assert_eq!(core.obtain_token(), TokenOutcome::Ready);
+    assert_eq!(server.logins(), 1, "the login's own token is kept");
+
+    let core = restart(&folder, &server, core);
+    server.fail_logins(Some(ServerError::Unreachable));
+    assert_eq!(
+        code(core.login_with_password(PASSWORD)),
+        "wrong_password_offline"
+    );
+    assert_eq!(
+        core.login_with_password("new-pass").unwrap(),
+        unlocked(None)
+    );
+}
+
+#[test]
+fn an_account_of_the_other_unit_is_refused() {
+    let (_folder, server, core, _) = next_start();
+    change_cloud_password(&server, "new-pass");
+    *server.clinic_id.lock().unwrap() = "vadodara";
+    assert_eq!(code(core.login_with_password("new-pass")), "server_error");
+    assert_eq!(core.session_state(), locked());
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+}
+
+#[test]
+fn the_token_is_fetched_once_and_kept_until_it_nearly_expires() {
+    let (_folder, server, core, _) = next_start();
+    core.login_with_password(PASSWORD).unwrap();
+    assert_eq!(server.logins(), 0);
+    assert_eq!(core.obtain_token(), TokenOutcome::Ready);
+    assert_eq!(server.logins(), 1);
+    assert_eq!(core.obtain_token(), TokenOutcome::Ready);
+    assert_eq!(server.logins(), 1);
+    let held = |core: &ClinicCore| {
+        let session = core.session();
+        let token = session.open.as_ref().unwrap().token.as_ref().unwrap();
+        token.value.expose().to_owned()
+    };
+    assert_eq!(held(&core), "token-1");
+
+    let soon = Instant::now() + Duration::from_secs(4 * 60);
+    core.session()
+        .open
+        .as_mut()
+        .unwrap()
+        .token
+        .as_mut()
+        .unwrap()
+        .expires = soon;
+    assert_eq!(core.obtain_token(), TokenOutcome::Ready);
+    assert_eq!(held(&core), "token-2");
+}
+
+#[test]
+fn a_password_the_server_refuses_stops_working_at_the_next_start() {
+    let (folder, server, core, recovery) = next_start();
+    core.login_with_password(PASSWORD).unwrap();
+    change_cloud_password(&server, "new-pass");
+    assert_eq!(core.obtain_token(), TokenOutcome::PasswordRejected);
+    assert_eq!(
+        core.session_state(),
+        unlocked(Some(crate::Notice::PasswordChanged))
+    );
+    assert_eq!(core.obtain_token(), TokenOutcome::NotApplicable);
+    assert_eq!(server.logins(), 1);
+
+    let core = restart(&folder, &server, core);
+    server.fail_logins(Some(ServerError::Unreachable));
+    assert_eq!(
+        code(core.login_with_password(PASSWORD)),
+        "password_changed_offline"
+    );
+    assert_eq!(code(core.reset_pc(PASSWORD, "RESET")), "wrong_secret");
+    core.login_with_recovery_code(&recovery).unwrap();
+
+    let core = restart(&folder, &server, core);
+    server.fail_logins(None);
+    assert_eq!(code(core.login_with_password(PASSWORD)), "wrong_password");
+    assert_eq!(
+        core.login_with_password("new-pass").unwrap(),
+        unlocked(None)
+    );
+    let core = restart(&folder, &server, core);
+    server.fail_logins(Some(ServerError::Unreachable));
+    assert_eq!(
+        core.login_with_password("new-pass").unwrap(),
+        unlocked(None)
+    );
+}
+
+#[test]
+fn a_network_fault_while_fetching_a_token_invalidates_nothing() {
+    let (folder, server, core, _) = next_start();
+    core.login_with_password(PASSWORD).unwrap();
+    for error in [
+        ServerError::Unreachable,
+        ServerError::Failed,
+        ServerError::LockedOut,
+    ] {
+        server.fail_logins(Some(error));
+        assert_eq!(core.obtain_token(), TokenOutcome::RetryLater, "{error}");
+        assert_eq!(core.session_state(), unlocked(None));
+    }
+    let core = restart(&folder, &server, core);
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+}
+
+#[test]
+fn a_token_answer_for_an_earlier_session_is_dropped() {
+    let (folder, server, core, _) = next_start();
+    core.login_with_password(PASSWORD).unwrap();
+    let hold = Arc::new(Barrier::new(2));
+    *server.hold.lock().unwrap() = Some(hold.clone());
+    thread::scope(|scope| {
+        let token = scope.spawn(|| core.obtain_token());
+        hold.wait();
+        // No lock is held during the call, so the session can change.
+        core.login_with_password(PASSWORD).unwrap();
+        change_cloud_password(&server, "new-pass");
+        hold.wait();
+        assert_eq!(token.join().unwrap(), TokenOutcome::NotApplicable);
+    });
+    assert_eq!(core.session_state(), unlocked(None));
+    let core = restart(&folder, &server, core);
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+}
+
+#[test]
+fn the_recovery_code_opens_offline_and_changes_nothing() {
+    let (folder, server, core, recovery) = next_start();
+    server.fail_logins(Some(ServerError::Unreachable));
+    let before = stored_secrets(&folder);
+    for wrong in ["", "not a code", "0000-0000-0000-0000"] {
+        assert_eq!(
+            code(core.login_with_recovery_code(wrong)),
+            "wrong_recovery_code",
+            "{wrong}"
+        );
+    }
+    let opened = unlocked(Some(crate::Notice::RecoverySession));
+    assert_eq!(
+        core.login_with_recovery_code(&recovery.to_lowercase())
+            .unwrap(),
+        opened
+    );
+    assert_eq!(core.obtain_token(), TokenOutcome::NotApplicable);
+    assert_eq!(core.new_row_meta().unwrap().clinic_id, "vasna");
+
+    let core = restart(&folder, &server, core);
+    assert_eq!(core.login_with_recovery_code(&recovery).unwrap(), opened);
+    let core = restart(&folder, &server, core);
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+    assert_eq!(server.logins(), 0);
+    assert_eq!(stored_secrets(&folder), before);
+}
+
+#[test]
+fn reset_refuses_a_wrong_confirmation_secret_or_unsent_changes() {
+    let (folder, _server, core, _) = next_start();
+    assert_eq!(code(core.reset_pc(PASSWORD, "reset")), "wrong_confirmation");
+    assert_eq!(code(core.reset_pc("guess", "RESET")), "wrong_secret");
+    let pending = |core: &ClinicCore| match core.reset_pc(PASSWORD, "RESET") {
+        Err(CoreError::PendingChanges(count)) => count,
+        other => panic!("{other:?}"),
+    };
+    for (table, count) in [("patients", 1), ("case_files", 2), ("visits", 3)] {
+        run(
+            &folder,
+            &format!("UPDATE {table} SET sync_status = 'pending'"),
+        );
+        assert_eq!(pending(&core), count, "{table}");
+    }
+    assert_eq!(core.session_state(), locked());
+    assert!(kept_files(&folder).is_empty());
+}
+
+#[test]
+fn reset_keeps_the_old_records_and_returns_to_setup() {
+    for by_code in [false, true] {
+        let (folder, server, core, recovery) = next_start();
+        server.fail_logins(Some(ServerError::Unreachable));
+        // The account row is never pushed, so it must not count as an unsent change.
+        run(&folder, "UPDATE users SET sync_status = 'pending'");
+        let secret = if by_code { recovery.as_str() } else { PASSWORD };
+        assert_eq!(
+            core.reset_pc(secret, "RESET").unwrap(),
+            SessionState::SetupRequired
+        );
+        assert_eq!(core.session_state(), SessionState::SetupRequired);
+        assert_eq!(row_counts(&folder.db()), "0 0 0");
+
+        let kept = kept_files(&folder);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        let name = kept[0].file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(
+            name.len(),
+            "clinic-reset-20261228T061500Z.db".len(),
+            "{name}"
+        );
+        let patient: String = scalar(&kept[0], "SELECT full_name FROM patients");
+        assert_eq!(patient, "A");
+
+        let core = restart(&folder, &server, core);
+        assert_eq!(core.session_state(), SessionState::SetupRequired);
+        server.fail_logins(None);
+        core.begin_setup("vasna", PASSWORD, &|_| {}).unwrap();
+        assert_eq!(core.finish_setup().unwrap(), unlocked(None));
+    }
+}
+
+#[test]
+fn a_reset_that_cannot_rename_the_file_changes_nothing() {
+    let (folder, _server, core, _) = next_start();
+    let other = Connection::open(folder.db()).unwrap();
+    let _: i64 = other
+        .query_row("SELECT count(*) FROM patients", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(code(core.reset_pc(PASSWORD, "RESET")), "internal");
+    assert!(kept_files(&folder).is_empty());
+    assert_eq!(core.session_state(), locked());
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+    assert_eq!(row_counts(&folder.db()), "1 1 1");
+}
+
+#[test]
+fn a_reset_never_replaces_an_earlier_kept_file() {
+    let (folder, _server, core, _) = next_start();
+    for seconds in -1..30 {
+        let at = Utc::now() + TimeDelta::seconds(seconds);
+        let name = format!("clinic-reset-{}.db", at.format("%Y%m%dT%H%M%SZ"));
+        fs::write(folder.0.join(name), "earlier records").unwrap();
+    }
+    assert_eq!(code(core.reset_pc(PASSWORD, "RESET")), "internal");
+    for kept in kept_files(&folder) {
+        assert_eq!(fs::read_to_string(kept).unwrap(), "earlier records");
+    }
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
 }

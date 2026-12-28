@@ -27,6 +27,20 @@ pub enum CoreError {
     LockedOut,
     #[error("the records could not be downloaded")]
     DownloadFailed,
+    #[error("wrong password")]
+    WrongPassword,
+    #[error("wrong password, and the server cannot be asked")]
+    WrongPasswordOffline,
+    #[error("the password has changed, so this login needs internet")]
+    PasswordChangedOffline,
+    #[error("wrong recovery code")]
+    WrongRecoveryCode,
+    #[error("wrong password or recovery code")]
+    WrongSecret,
+    #[error("the confirmation is not RESET")]
+    WrongConfirmation,
+    #[error("{0} changes are not on the server yet")]
+    PendingChanges(u64),
     #[error("something went wrong inside the app")]
     Internal,
 }
@@ -48,6 +62,13 @@ impl CoreError {
             Self::ServerFailed => "server_error",
             Self::LockedOut => "locked_out",
             Self::DownloadFailed => "download_failed",
+            Self::WrongPassword => "wrong_password",
+            Self::WrongPasswordOffline => "wrong_password_offline",
+            Self::PasswordChangedOffline => "password_changed_offline",
+            Self::WrongRecoveryCode => "wrong_recovery_code",
+            Self::WrongSecret => "wrong_secret",
+            Self::WrongConfirmation => "wrong_confirmation",
+            Self::PendingChanges(_) => "pending_changes",
             Self::Internal => "internal",
         }
     }
