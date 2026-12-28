@@ -46,7 +46,7 @@ there, for example on a USB stick. Nothing is uploaded anywhere for this.
 - [ ] Turn off the internet and try the right password. Expected: "Cannot reach the server. Check the internet connection and try again."
 - [ ] Turn the internet on and try again. Expected: "Downloading records", then "Save your recovery code" with a code in four groups of four.
 - [ ] Press **Print code**. Expected: the printed page has only the recovery code, the unit, the date and "Keep this away from the clinic PC".
-- [ ] Tick the box and press **Finish setup**. Expected: the header shows the unit, and the page shows "No visits today".
+- [ ] Tick the box and press **Finish setup**. Expected: the header shows the unit, and the page shows "No patients yet".
 
 ## 4. Where the records are
 

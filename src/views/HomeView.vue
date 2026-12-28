@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState.vue'
 import NoticeBanner from '../components/NoticeBanner.vue'
 import PatientTable from '../components/PatientTable.vue'
 import TextField from '../components/TextField.vue'
+import { setReturnPoint, takeReturnPoint } from '../home-state'
 import { useSession } from '../session'
 import { UNIT_NAMES, type Notice } from '../types/session'
 
@@ -23,10 +24,12 @@ const adapter = useAdapter()
 const { session } = useSession()
 const router = useRouter()
 const home = computed(() => (session.value?.kind === 'unlocked' ? session.value : null))
+const back = takeReturnPoint()
 
 const patients = ref<Patient[]>() // undefined until the first answer
 const failed = ref(false)
 const end = ref<HTMLElement>()
+const recent = ref<InstanceType<typeof PatientTable>>()
 let loading = false
 let ended = false
 let observer: IntersectionObserver | undefined
@@ -50,6 +53,11 @@ async function load(limit = PAGE) {
 
 function open(patient: Patient) {
   router.push({ name: 'patient', params: { id: patient.id } })
+}
+
+function openRecent(patient: Patient) {
+  setReturnPoint({ count: patients.value?.length ?? 0, scrollY: window.scrollY, focusId: patient.id })
+  open(patient)
 }
 
 const lookup = ref<InstanceType<typeof TextField>>()
@@ -76,11 +84,17 @@ async function find() {
   lookup.value?.focus()
 }
 
-onMounted(() => {
+onMounted(async () => {
   observer = new IntersectionObserver((entries) => {
     if (!ended && !failed.value && entries.some((entry) => entry.isIntersecting)) load()
   })
-  load()
+  // After Back, the same number of rows in one request, so the old place exists again.
+  await load(Math.max(PAGE, back?.count ?? 0))
+  if (!back || !shown) return
+  if (failed.value) return lookup.value?.focus()
+  await nextTick()
+  window.scrollTo(0, back.scrollY)
+  recent.value?.focus(back.focusId)
 })
 onUnmounted(() => {
   shown = false
@@ -107,7 +121,7 @@ onUnmounted(() => {
               :helper="`For example VAS-12, or 12 for a ${UNIT_NAMES[home.clinicId]} patient.`"
               :error="lookupError"
               autocomplete="off"
-              autofocus
+              :autofocus="!back"
             />
           </div>
           <AppButton variant="secondary" type="submit">Open file</AppButton>
@@ -125,7 +139,7 @@ onUnmounted(() => {
             heading="No patients yet"
             :body="`Patients registered at ${UNIT_NAMES[home.clinicId]} will be listed here. Select New patient to add the first one.`"
           />
-          <PatientTable v-else :patients="patients" @open="open" />
+          <PatientTable v-else ref="recent" :patients="patients" @open="openRecent" />
         </template>
         <div v-if="failed" class="failed">
           <p role="alert">Could not load patients.</p>

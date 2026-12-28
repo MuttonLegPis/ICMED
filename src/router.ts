@@ -7,8 +7,8 @@ import PatientFormView from './views/PatientFormView.vue'
 import SetupView from './views/SetupView.vue'
 import StartupErrorView from './views/StartupErrorView.vue'
 
-export const createAppRouter = () =>
-  createRouter({
+export function createAppRouter() {
+  const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       // Where memory history starts, before the session is known.
@@ -21,3 +21,8 @@ export const createAppRouter = () =>
       { path: '/startup-error', name: 'startup-error', component: StartupErrorView },
     ],
   })
+  // The window keeps its scroll between screens. Each starts at the top, before it is drawn;
+  // Home then scrolls back to its own place after a return.
+  router.afterEach(() => window.scrollTo(0, 0))
+  return router
+}

@@ -118,6 +118,12 @@ const typeInField = (ws, label, text) =>
 const press = (ws, label) =>
   run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click()`)
 
+async function pressEnter(ws) {
+  const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
+  await send(ws, 'Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...key })
+  await send(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+}
+
 // This deletes a database: only ever the development folder, never a relative path.
 if (!isAbsolute(localAppData) || basename(dataDir) !== DEV_ID) {
   throw new Error(`refusing to delete ${dataDir}`)
@@ -144,7 +150,7 @@ try {
   if (!text.match(CODE)) throw new Error('no recovery code in four groups of four')
   await run(ws, `document.querySelector('input[type=checkbox]').click()`)
   await press(ws, 'Finish setup')
-  await waitFor(ws, 'Vasna Unit', 'No visits today')
+  await waitFor(ws, 'Vasna Unit', 'No patients yet')
 
   step('register a patient and open the case file')
   await press(ws, 'New patient')
@@ -154,7 +160,15 @@ try {
   await press(ws, 'Save patient')
   await waitFor(ws, 'VAS-0001', 'Test Patient')
   await press(ws, 'Back to patients')
-  await waitFor(ws, 'No visits today')
+  await waitFor(ws, 'Recent patients', 'VAS-0001', 'Test Patient')
+
+  step('open the case file from the list, and go back to the same patient')
+  await press(ws, 'Test Patient')
+  await waitFor(ws, 'Back to patients', 'No visits yet')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients', 'Test Patient')
+  const focused = await run(ws, 'document.activeElement.textContent.trim()')
+  if (focused !== 'Test Patient') throw new Error(`focus is on "${focused}", not the patient's name`)
 
   step('a second start exits and leaves the first running')
   const second = launch(await freePort())
@@ -182,7 +196,17 @@ try {
   step('the right password opens Home offline')
   await type(ws, 'input[type=password]', password)
   await press(ws, 'Log in to Vasna')
-  await waitFor(ws, 'Vasna Unit', 'No visits today')
+  await waitFor(ws, 'Vasna Unit', 'VAS-0001', 'Test Patient')
+
+  step('find the patient by code, with the button and with Enter')
+  await typeInField(ws, 'Find by patient code', '1')
+  await press(ws, 'Open file')
+  await waitFor(ws, 'Back to patients', 'Test Patient')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients', 'Test Patient')
+  await typeInField(ws, 'Find by patient code', '1')
+  await pressEnter(ws)
+  await waitFor(ws, 'Back to patients', 'Test Patient')
 
   step('check clinic.db: WAL mode, and one patient with one case file')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
