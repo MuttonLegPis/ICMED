@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 import { AdapterError, adapterKey, type Patient } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
+import { takeReturnPoint } from '../home-state'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
 
@@ -31,10 +32,16 @@ class FakeObserver {
 async function scrollToEnd() {
   inView = true
   observer.report()
+  // The rows that arrive push the end out of view again.
+  await Promise.resolve()
+  inView = false
   await flushPromises()
 }
+const scrolledTo = (y: number) => Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
 
 beforeEach(() => {
+  takeReturnPoint()
+  scrolledTo(0)
   setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
   inView = false
   vi.stubGlobal('IntersectionObserver', FakeObserver)
@@ -300,4 +307,98 @@ test('an answer for text that has since changed is ignored', async () => {
   await flushPromises()
   expect(router.currentRoute.value.name).toBe('home')
   expect(view.text()).not.toContain('No patient has')
+})
+
+async function click(view: View, label: string) {
+  await button(view, label).trigger('click')
+  await flushPromises()
+}
+async function openRow(view: View, index: number) {
+  await rows(view)[index].get('button').trigger('click')
+  await flushPromises()
+}
+const nameIn = (view: View, index: number) => rows(view)[index].get('button')
+const startsAtTopOnTheField = (view: View, scroll: { mock: { calls: unknown[][] } }) => {
+  expect(scroll.mock.calls.at(-1)).toEqual([0, 0])
+  expect(lookupField(view).element.value).toBe('')
+  expect(document.activeElement).toBe(lookupField(view).element)
+}
+
+test('Back returns to the same rows, scroll position and patient', async () => {
+  const { view, router, list } = await open(withPatients(...many(120)))
+  const scroll = vi.spyOn(window, 'scrollTo')
+  await scrollToEnd()
+  const before = rows(view).map((row) => row.text())
+  expect(before).toHaveLength(100)
+  scrolledTo(1200)
+  await openRow(view, 69)
+  expect(router.currentRoute.value.name).toBe('patient')
+  // A case file does not open part way down.
+  expect(scroll.mock.calls.at(-1)).toEqual([0, 0])
+
+  scrolledTo(0)
+  list.mockClear()
+  await click(view, 'Back to patients')
+  expect(list.mock.calls).toEqual([[0, 100]])
+  expect(rows(view).map((row) => row.text())).toEqual(before)
+  expect(scroll.mock.calls.at(-1)).toEqual([0, 1200])
+  expect(nameIn(view, 69).text()).toBe('Patient 51')
+  expect(document.activeElement).toBe(nameIn(view, 69).element)
+
+  await scrollToEnd()
+  expect(rows(view)).toHaveLength(120)
+  expect(list.mock.calls).toEqual([[0, 100], [100, 50]])
+})
+
+test('the rows reloaded on return are fresh', async () => {
+  const { view, adapter } = await open(withPatients(patient()))
+  await openRow(view, 0)
+  adapter.saved.patients[0].fullName = 'Asha Shah'
+  await click(view, 'Back to patients')
+  expect(nameIn(view, 0).text()).toBe('Asha Shah')
+  expect(document.activeElement).toBe(nameIn(view, 0).element)
+})
+
+test('the position is used once', async () => {
+  const { view, list } = await open(withPatients(...many(3)))
+  const scroll = vi.spyOn(window, 'scrollTo')
+  scrolledTo(300)
+  await openRow(view, 1)
+  await click(view, 'Back to patients')
+  await click(view, 'New patient')
+  await click(view, 'Back to patients')
+  startsAtTopOnTheField(view, scroll)
+  expect(list.mock.lastCall).toEqual([0, 50])
+})
+
+test('after a lookup, Home starts at the top with the field empty', async () => {
+  const { view } = await open(withPatients(...many(20)))
+  const scroll = vi.spyOn(window, 'scrollTo')
+  scrolledTo(300)
+  await lookUp(view, '12')
+  await click(view, 'Back to patients')
+  startsAtTopOnTheField(view, scroll)
+})
+
+test('after a registration, Home starts at the top with the new patient first', async () => {
+  const { view } = await open(withPatients(...many(3)))
+  const scroll = vi.spyOn(window, 'scrollTo')
+  await click(view, 'New patient')
+  await view.get('input[autocomplete="off"]').setValue('New Person')
+  await view.get('input[type="radio"][value="female"]').setValue()
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  await click(view, 'Back to patients')
+  expect(nameIn(view, 0).text()).toBe('New Person')
+  startsAtTopOnTheField(view, scroll)
+})
+
+test('a failed reload on return says so and leaves focus on the field', async () => {
+  const { view, list } = await open(withPatients(patient()))
+  await openRow(view, 0)
+  list.mockRejectedValueOnce(new AdapterError('internal'))
+  await click(view, 'Back to patients')
+  expect(view.get('[role="alert"]').text()).toBe(NOT_LOADED)
+  expect(button(view, 'Try again').exists()).toBe(true)
+  expect(document.activeElement).toBe(lookupField(view).element)
 })
