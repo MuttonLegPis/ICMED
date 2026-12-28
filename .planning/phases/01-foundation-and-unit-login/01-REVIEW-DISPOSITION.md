@@ -7,10 +7,10 @@ review: 01-REVIEW.md
 
 | Finding | Severity | Disposition |
 |---|---|---|
-| WR-01 | warning | open |
-| WR-02 | warning | open |
-| WR-03 | warning | open |
-| WR-04 | warning | open |
+| WR-01 | warning | fixed in 6bf30bc |
+| WR-02 | warning | fixed in 6bf30bc |
+| WR-03 | warning | fixed in 6bf30bc |
+| WR-04 | warning | fixed in 6bf30bc |
 | IN-01 | info | open |
 | IN-02 | info | open |
 | IN-03 | info | open |

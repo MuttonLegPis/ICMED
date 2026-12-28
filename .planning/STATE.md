@@ -5,10 +5,10 @@ current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: verifying
 stopped_at: Completed 01-10-PLAN.md
-last_updated: "2026-12-28T08:19:41.111Z"
+last_updated: "2026-12-28T09:09:10.743Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: ef4f4ae269f27aa136aa108e2c267fba9d4c7f7a
+state_head: 6bf30bc7f55bffd8a238b9ee42e36c523dd21d7d
 progress:
   total_phases: 6
   completed_phases: 0
@@ -107,6 +107,7 @@ Recent decisions affecting current work:
 - [Phase 01]: A push is limited to 25 rows (was 100) to fit the free plan's 10 ms CPU limit, with no margin; the Phase 4 push client must send at most 25
 - [Phase 01]: Phase 4 keeps local records marked unsent until the server confirms them; a resent saved row returns as rejected with the identical server row, which is fine
 - [Phase 01]: REQ-project-scaffold and REQ-unit-login stay open until the user reports the Windows 11 checks
+- [Phase 01]: Pull page lowered to 100 rows; a server lockout during daily login now reads as a wrong password while the local password still works (differs from 01-UI-SPEC)
 
 ### Pending Todos
 

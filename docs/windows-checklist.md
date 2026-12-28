@@ -8,9 +8,9 @@ Never write a password or the recovery code in this file.
 | | |
 |---|---|
 | App version | 0.1.0 |
-| Last change to the app code | commit `2397780` |
-| Installer | `C:\Users\Yash Shah\Downloads\icmed_0.1.0_x64-setup.exe` (3,171,041 bytes), built 2026-12-28, not committed |
-| SHA-256 | `a34e8bb164c69c628643d0aa047fc4f4d312b8372e84f9439228d13d305cc0b8` |
+| Last change to the app code | commit `6bf30bc` |
+| Installer | `C:\Users\Yash Shah\Downloads\icmed_0.1.0_x64-setup.exe` (3,170,444 bytes), built 2026-12-28, not committed |
+| SHA-256 | `bb6df06d990157dc8622aae3e14c56e0271997cebe7a84dea00edb71a3fd79c6` |
 
 This installer is already built, so for it you can start at step 2. It talks to the **production** server, and 10 wrong
 passwords in a row lock a unit for 15 minutes. After copying it to another PC, compare the hash in PowerShell with

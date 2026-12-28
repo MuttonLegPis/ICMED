@@ -42,14 +42,15 @@ result: [pending]
 
 ### 7. Decide on the free-plan CPU margin: accept the recorded staging run (push 25 rows at 10 of 10 ms, pull 500 made-up rows at 7-8 ms), or lower PULL_MAX_ROWS (WR-01) and measure with realistic note lengths before Phase 3 data accumulates
 expected: A recorded decision
-result: [pending]
+result: pass
+note: user approved lowering PULL_MAX_ROWS to 100 (6bf30bc). Staging after redeploy, notes about 2 KB per visit: push max 7 ms, 100-row pull max 6 ms, login 9 ms (limit 10).
 
 ## Summary
 
 total: 7
-passed: 0
+passed: 1
 issues: 0
-pending: 7
+pending: 6
 skipped: 0
 blocked: 0
 
