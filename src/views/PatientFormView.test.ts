@@ -28,6 +28,13 @@ async function start(adapter = new MemoryAdapter()) {
   return { view, router, adapter, register: vi.spyOn(adapter, 'registerPatient') }
 }
 
+// The app always reaches the form from Home, so history Back has somewhere to go.
+async function fromHome(router: Awaited<ReturnType<typeof start>>['router']) {
+  await router.push('/home')
+  await router.push('/patients/new')
+  await flushPromises()
+}
+
 type View = Awaited<ReturnType<typeof start>>['view']
 
 // The control a label names, the way a person finds a field.
@@ -217,6 +224,7 @@ test('while saving, everything is disabled and a second submit does nothing', as
 
 test('a save opens the new case file without asking, and Back does not return to the form', async () => {
   const { view, router, register } = await start()
+  await fromHome(router)
   await fillAll(view)
   await submit(view)
   const id = await register.mock.results[0]!.value
@@ -224,7 +232,7 @@ test('a save opens the new case file without asking, and Back does not return to
   expect(dialog(view).exists()).toBe(false)
   router.back()
   await flushPromises()
-  expect(router.currentRoute.value.name).not.toBe('patient-new')
+  expect(router.currentRoute.value.name).toBe('home')
 })
 
 test('a failed save says so, keeps everything typed and can be repeated', async () => {
@@ -275,6 +283,7 @@ test.each(['the button', 'Esc'])('Back on a changed form asks, and %s keeps edit
 
 test('Discard goes to Home, and history Back asks too', async () => {
   const { view, router } = await start()
+  await fromHome(router)
   await radio(view, 'other').setValue()
   router.back()
   await flushPromises()

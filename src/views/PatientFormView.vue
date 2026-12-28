@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useId } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useAdapter } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
+import AppDialog from '../components/AppDialog.vue'
 import AppHeader from '../components/AppHeader.vue'
 import TextField from '../components/TextField.vue'
-import { EMPTY_NAME, errorMessage, INVALID_AGE, NO_GENDER } from '../messages'
+import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
 import { useSession } from '../session'
 
 const GENDERS = { male: 'Male', female: 'Female', other: 'Other' }
@@ -23,6 +24,24 @@ const genderGroup = ref<HTMLFieldSetElement>()
 const genderErrorId = useId()
 const busy = ref(false)
 const error = ref('')
+
+// What the form opened with, to tell whether leaving would lose anything.
+const opened = { ...form }
+let saved = false
+// Set while the discard dialog waits for an answer.
+const answer = ref<(leave: boolean) => void>()
+
+onBeforeRouteLeave(() => {
+  const changed = Object.entries(opened).some(([key, value]) => form[key as keyof typeof opened] !== value)
+  // A locked app must not be held on this screen.
+  if (!changed || saved || session.value?.kind !== 'unlocked') return true
+  return new Promise<boolean>((resolve) => (answer.value = resolve))
+})
+
+function leave(yes: boolean) {
+  answer.value?.(yes)
+  answer.value = undefined
+}
 
 // The messages only; the core checks everything again.
 async function save() {
@@ -44,20 +63,27 @@ async function save() {
   }
 
   busy.value = true
+  let id: string
   try {
-    const id = await adapter.registerPatient({
+    id = await adapter.registerPatient({
       fullName: form.name,
       gender: form.gender,
       age: age ? Number(age) : null,
       phone: form.phone,
       address: form.address,
     })
-    // Replace, so Back from the case file does not return to the filled form.
-    await router.replace({ name: 'patient', params: { id } })
-  } catch (e) {
-    error.value = errorMessage(e)
+  } catch {
+    error.value = PATIENT_NOT_SAVED
     busy.value = false
+    // The field takes focus only once it is enabled again.
+    await nextTick()
+    nameField.value?.focus()
+    return
   }
+  // Outside the try: the patient exists now, so nothing may offer to save it again.
+  saved = true
+  // Replace, so Back from the case file does not return to the filled form.
+  await router.replace({ name: 'patient', params: { id } })
 }
 
 // Browsers submit on Enter only from some controls, and not reliably from a radio.
@@ -73,7 +99,7 @@ function submitOnEnter(event: KeyboardEvent) {
   <template v-if="unit">
     <AppHeader :clinic-id="unit" />
     <main>
-      <AppButton variant="link" @click="router.push({ name: 'home' })">Back to patients</AppButton>
+      <AppButton variant="link" :disabled="busy" @click="router.push({ name: 'home' })">Back to patients</AppButton>
       <h1>New patient</h1>
       <div class="columns">
         <form novalidate @submit.prevent="save" @keydown.enter="submitOnEnter">
@@ -127,10 +153,17 @@ function submitOnEnter(event: KeyboardEvent) {
             maxlength="1000"
           />
           <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <AppButton type="submit" :disabled="busy">Save patient</AppButton>
+          <AppButton type="submit" :disabled="busy">{{ busy ? 'Saving…' : 'Save patient' }}</AppButton>
         </form>
       </div>
     </main>
+    <AppDialog v-if="answer" title="Discard what you typed?" @close="leave(false)">
+      <!-- "Keep editing" is first, so the dialog focuses it. -->
+      <div class="actions">
+        <AppButton variant="secondary" @click="leave(false)">Keep editing</AppButton>
+        <AppButton @click="leave(true)">Discard</AppButton>
+      </div>
+    </AppDialog>
   </template>
 </template>
 
@@ -237,5 +270,11 @@ fieldset:disabled label {
 
 .gender-error {
   margin-top: var(--space-sm);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
 }
 </style>
