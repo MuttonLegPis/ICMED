@@ -1,19 +1,50 @@
+use argon2::{Argon2, PasswordHasher, PasswordVerifier};
+use rand::{TryRng, rngs::SysRng};
+
 use crate::CoreError;
 
-pub fn hash_secret(_secret: &str) -> Result<String, CoreError> {
-    Ok(String::new())
+// Crockford base32: no I, L, O or U, so a hand-copied code is hard to misread.
+const ALPHABET: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// Argon2id with a random salt, as a PHC string. For a recovery code, pass the normalized form.
+pub fn hash_secret(secret: &str) -> Result<String, CoreError> {
+    let hash = Argon2::default().hash_password(secret.as_bytes());
+    Ok(hash.map_err(|_| CoreError::Hashing)?.to_string())
 }
 
-pub fn verify_secret(_secret: &str, _phc: &str) -> bool {
-    false
+/// False for a wrong secret and for a stored hash that cannot be read.
+pub fn verify_secret(secret: &str, phc: &str) -> bool {
+    Argon2::default().verify_password(secret.as_bytes(), phc).is_ok()
 }
 
+/// 80 random bits as XXXX-XXXX-XXXX-XXXX (D-07).
 pub fn generate_recovery_code() -> Result<String, CoreError> {
-    Ok(String::new())
+    let mut bytes = [0u8; 16];
+    SysRng.try_fill_bytes(&mut bytes).map_err(|_| CoreError::Random)?;
+    let mut code = String::with_capacity(19);
+    for (i, byte) in bytes.iter().enumerate() {
+        if i > 0 && i % 4 == 0 {
+            code.push('-');
+        }
+        // 32 divides 256, so the low 5 bits are unbiased.
+        code.push(char::from(ALPHABET.as_bytes()[usize::from(byte & 31)]));
+    }
+    Ok(code)
 }
 
-pub fn normalize_recovery_code(_input: &str) -> Option<String> {
-    None
+/// The 16 characters that are hashed and verified, or None if the input cannot be a code.
+/// The rule matches `normalize` in src/adapters/memory.ts.
+pub fn normalize_recovery_code(input: &str) -> Option<String> {
+    let code: String = input
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .map(|c| match c.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            other => other,
+        })
+        .collect();
+    (code.len() == 16 && code.chars().all(|c| ALPHABET.contains(c))).then_some(code)
 }
 
 #[cfg(test)]
