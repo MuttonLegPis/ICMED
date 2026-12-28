@@ -35,33 +35,31 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. A test client with a valid token can push a batch and pull it back in sequence-number order; requests without a token are refused
   5. Pulling more than 500 test rows, including rows pushed together, returns every row once with none skipped
 
-**Plans**: 10 plans
+**Plans**: 11 plans
 
 Plans:
 **Wave 1**
-
-- [ ] 01-01-PLAN.md — Workspace, dev environment and all dependencies
+- [ ] 01-01-PLAN.md — npm workspace: Vue UI, Worker and repository rules
 
 **Wave 2** *(blocked on Wave 1 completion)*
-
 - [ ] 01-02-PLAN.md — D1 schema, server login and account script
-- [ ] 01-03-PLAN.md — Local database, credentials and applying pulled rows
 - [ ] 01-04-PLAN.md — UI data contract and shared components
+- [ ] 01-11-PLAN.md — Rust, Tauri shell and the first real app window
 
 **Wave 3** *(blocked on Wave 2 completion)*
-
+- [ ] 01-03-PLAN.md — Local database, credentials and applying pulled rows
 - [ ] 01-05-PLAN.md — Worker push and pull, smoke script
-- [ ] 01-06-PLAN.md — Setup, login, recovery and reset in the Rust core
 - [ ] 01-07-PLAN.md — Setup, Login, Home and Reset screens
 
 **Wave 4** *(blocked on Wave 3 completion)*
-
-- [ ] 01-08-PLAN.md — Desktop wiring, Windows build and checklist
+- [ ] 01-06-PLAN.md — Setup, login, recovery and reset in the Rust core
 - [ ] 01-09-PLAN.md — Cloudflare deployment and unit accounts
 
 **Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 01-08-PLAN.md — Desktop wiring, real-window test and Windows checklist
 
-- [ ] 01-10-PLAN.md — Windows 11 installer and checks
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 01-10-PLAN.md — Local installer build and Windows 11 checks
 
 **UI hint**: yes
 
@@ -199,7 +197,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation and Unit Login | 0/10 | Not started | - |
+| 1. Foundation and Unit Login | 0/11 | Not started | - |
 | 2. Patients and Case Files | 0/TBD | Not started | - |
 | 3. Visit Notes | 0/TBD | Not started | - |
 | 4. Cross-Unit Sync | 0/TBD | Not started | - |

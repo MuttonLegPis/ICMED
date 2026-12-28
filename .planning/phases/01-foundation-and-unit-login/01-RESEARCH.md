@@ -4,6 +4,8 @@
 **Domain:** Tauri v2 + Vue 3 + SQLite desktop app, Cloudflare Worker + D1 sync API, offline login
 **Confidence:** MEDIUM (platform limits HIGH; auth and sync design is this research's recommendation; nothing has been built or run; package legitimacy unchecked)
 
+> **Partly superseded on 2026-12-28 (D-19, D-20).** Development moved to a Windows 11 PC and `origin` exists. Everything here about Google Cloud Shell, Linux packages, disk limits, a missing display, a missing remote or a GitHub Actions build no longer applies: the third finding in the Summary, Pitfall 8, Open Question 1, the "Environment Availability" section, and the `dev-setup.sh` and `.github/workflows` entries. The rest still stands. The current plans hold the Windows facts.
+
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
 
@@ -387,9 +389,11 @@ const end = new Date(start.getTime() + 86_400_000);
 3. **Who picks the two passwords?** Recommend the user chooses them at script time, at least 10 characters; the script must not echo or commit them.
    - RESOLVED: D-17 (typed into the account script during development; none in the repo). In plan 01-09 the user types them.
 4. **Clock skew.** A PC set far in the future would win all conflicts. Leave to Phase 4, but returning server time in sync responses now costs nothing.
-   - RESOLVED: deferred to Phase 4 by planning, as recommended here; no CONTEXT.md decision covers it. `server_time` is already in the login, push and pull contracts (01-02, 01-05).
+   - RESOLVED: D-21 (deferred to Phase 4, confirmed by the user). `server_time` is already in the login, push and pull contracts (01-02, 01-05).
 
 ## Environment Availability
+
+> **Superseded on 2026-12-28 by D-19.** This table describes the old Linux machine. On the Windows PC, checked 2026-12-28: Node 24.15.0, npm 11.12.1, Git Bash, Visual Studio Build Tools 2026 with the x64 C++ tools, Windows SDK 10.0.26100 and WebView2 are present; Rust is not installed. See the context of plan 01-11.
 
 | Dependency | Required By | Available | Version | Fallback |
 |------------|------------|-----------|---------|----------|

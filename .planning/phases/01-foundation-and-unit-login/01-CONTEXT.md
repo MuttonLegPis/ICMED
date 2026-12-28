@@ -42,6 +42,11 @@ Requirements: REQ-project-scaffold, REQ-schema-and-sync-api, REQ-unit-login.
 - **D-17:** Unit passwords are set during development, typed into the account script. The user also allowed hardcoding; not chosen, so no password enters the repo.
 - **D-18:** Keep server password checking simple (user: "we don't need this much security"). The PC sends the password over HTTPS; the Worker compares salted SHA-256 (Web Crypto) with the stored value and issues the token. No client-side KDF, pepper or `/auth/params`. This overrides the research wherever they differ. The local offline check still uses an Argon2 hash.
 
+- **D-19 (2026-12-28):** Development moves to the Windows 11 PC; Google Cloud Shell is no longer the dev machine. Plan setup, scripts and verify commands for Windows. Rust, cargo and wrangler are not installed yet (Node 24 is). This overrides the Linux assumptions in the research and earlier plans.
+- **D-20 (2026-12-28):** The user has connected `origin` (GitHub), satisfying D-14. Keep it; commit locally and do not push. No check may require that no remote exists.
+
+- **D-21 (2026-12-28):** Clock skew in last-edit-wins sync (a PC set far in the future would win every conflict) is deferred to Phase 4. User confirmed.
+
 ### Claude's Discretion
 - Rich text is stored as sanitized HTML (default stated to the user, not objected to).
 - "Today" follows India time (IST); timestamps are stored in UTC (same basis).
@@ -69,7 +74,7 @@ Do not read `icmed_planning.md`.
 <code_context>
 ## Existing Code Insights
 
-No application code yet. Phase 1 scaffolds the project. Development is on Linux; installer, WebView2 and database path need checking on Windows 11.
+No application code yet. Phase 1 scaffolds the project. Development is on Windows 11 (D-19); installer, WebView2 and database path need checking on Windows 11.
 
 </code_context>
 
