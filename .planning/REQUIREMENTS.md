@@ -14,7 +14,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 - [ ] **REQ-project-scaffold**: The app runs as a Tauri v2 desktop app on Windows 11, with a Vue 3 UI, Rust-managed SQLite and a data-adapter layer
   - Vue components do not call Tauri `invoke(...)` directly; database operations go through the adapter interface
   - The local database is a single `.db` file with WAL mode enabled
-- [ ] **REQ-schema-and-sync-api**: The full schema exists in local SQLite and D1, and the Worker provides the push/pull sync API
+- [x] **REQ-schema-and-sync-api**: The full schema exists in local SQLite and D1, and the Worker provides the push/pull sync API
   - `patients`, `case_files`, `visits` and `users` have UUIDv4 `id`, `clinic_id`, `updated_at` and `deleted_at`; local tables also have `sync_status`
   - `patients` has no `blood_group` or `allergies` column (R7)
   - The Worker gives each accepted change a server-assigned, always-increasing sequence number, which is the pull cursor (R3)
@@ -137,7 +137,7 @@ Deferred by the brief. Not in the current roadmap.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | REQ-project-scaffold | Phase 1 | Pending |
-| REQ-schema-and-sync-api | Phase 1 | Pending |
+| REQ-schema-and-sync-api | Phase 1 | Complete |
 | REQ-unit-login | Phase 1 | Pending |
 | REQ-patient-registration | Phase 2 | Pending |
 | REQ-duplicate-patient-warning | Phase 2 | Pending |

@@ -35,7 +35,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. A test client with a valid token can push a batch and pull it back in sequence-number order; requests without a token are refused
   5. Pulling more than 500 test rows, including rows pushed together, returns every row once with none skipped
 
-**Plans**: 9/11 plans executed
+**Plans**: 10/11 plans executed
 
 Plans:
 **Wave 1**
@@ -53,7 +53,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 01-06-PLAN.md — Setup, login, recovery and reset in the Rust core
-- [ ] 01-09-PLAN.md — Cloudflare deployment and unit accounts
+- [x] 01-09-PLAN.md — Cloudflare deployment and unit accounts
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 01-08-PLAN.md — Desktop wiring, real-window test and Windows checklist
@@ -197,7 +197,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation and Unit Login | 9/11 | In Progress | - |
+| 1. Foundation and Unit Login | 10/11 | In Progress | - |
 | 2. Patients and Case Files | 0/TBD | Not started | - |
 | 3. Visit Notes | 0/TBD | Not started | - |
 | 4. Cross-Unit Sync | 0/TBD | Not started | - |

@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
-stopped_at: Completed 01-08-PLAN.md
-last_updated: "2026-12-28T08:06:39.712Z"
+stopped_at: Completed 01-09-PLAN.md
+last_updated: "2026-12-28T08:12:25.843Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: 2397780d557bf36837de6ab38032d4221c5473c3
+state_head: b2b19d3bc42ec21f749deed5951c462620c869a6
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 11
-  completed_plans: 9
+  completed_plans: 10
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 ## Current Position
 
 Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 10 of 11
+Plan: 11 of 11
 Status: In progress
 Last activity: 2026-12-28 — Phase 01 execution started
 
@@ -68,6 +68,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P07 | 5min | 3 tasks | 19 files |
 | Phase 01 P06 | 9 min | 3 tasks | 7 files |
 | Phase 01 P08 | 9 min | 3 tasks | 12 files |
+| Phase 01 P09 | 100min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -102,6 +103,8 @@ Recent decisions affecting current work:
 - [Phase 01]: A release build takes the server address from ICMED_API_URL or src-tauri/api-url.txt and needs https; a debug build uses 127.0.0.1:8787 unless ICMED_API_URL is set
 - [Phase 01]: The desktop adapter drops progress messages that arrive after the setup answer
 - [Phase 01]: User removed the 10-character minimum for unit passwords (only empty is refused); the 10-try, 15-minute lockout stays
+- [Phase 01]: A push is limited to 25 rows (was 100) to fit the free plan's 10 ms CPU limit, with no margin; the Phase 4 push client must send at most 25
+- [Phase 01]: Phase 4 keeps local records marked unsent until the server confirms them; a resent saved row returns as rejected with the identical server row, which is fine
 
 ### Pending Todos
 
@@ -132,6 +135,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T06:29:14.789Z
-Stopped at: Completed 01-08-PLAN.md
+Last session: 2026-12-28T08:12:25.770Z
+Stopped at: Completed 01-09-PLAN.md
 Resume file: None
