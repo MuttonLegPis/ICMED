@@ -1,0 +1,69 @@
+import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { columns, PUSH_MAX_BYTES, pushSchema, type Table, TABLES } from './schema'
+
+type Row = Record<string, string | number | null>
+
+// The newer edit wins and a tie keeps the server copy, so a repeated push changes nothing.
+// clinic_id records where the row was created, so an update never sets it.
+function upsertSql(table: Table) {
+  const names = columns(table)
+  const updates = names.filter((name) => name !== 'id' && name !== 'clinic_id')
+  return `INSERT INTO ${table} (${names.join(', ')}, seq)
+    VALUES (${names.map(() => '?').join(', ')}, (SELECT value FROM sync_counter WHERE id = 1))
+    ON CONFLICT(id) DO UPDATE SET ${[...updates, 'seq'].map((name) => `${name} = excluded.${name}`).join(', ')}
+    WHERE excluded.updated_at > ${table}.updated_at
+    RETURNING id`
+}
+
+export const syncRoutes = new Hono<{ Bindings: Env }>()
+
+syncRoutes.post(
+  '/push',
+  bodyLimit({ maxSize: PUSH_MAX_BYTES, onError: (c) => c.json({ error: 'too_large' }, 413) }),
+  async (c) => {
+    const body = pushSchema.safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ error: 'invalid_request' }, 400)
+    const changes: { table: Table; row: Row & { id: string } }[] = body.data.changes
+    const db = c.env.DB
+
+    // One batch is one transaction: a row never gets written without its new seq.
+    const statements = changes.flatMap(({ table, row }) => [
+      db.prepare('UPDATE sync_counter SET value = value + 1 WHERE id = 1'),
+      db.prepare(upsertSql(table)).bind(...columns(table).map((name) => row[name])),
+    ])
+    let results: D1Result[] = []
+    try {
+      if (statements.length) results = await db.batch(statements)
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('constraint failed')) {
+        return c.json({ error: 'constraint_violation' }, 409)
+      }
+      throw error
+    }
+
+    // Each row's upsert is the second of its two statements and returns nothing when it lost.
+    const won = (i: number) => results[2 * i + 1].results.length > 0
+    const accepted = changes.filter((_, i) => won(i)).map(({ table, row }) => ({ table, id: row.id }))
+    const lost = changes.filter((_, i) => !won(i))
+
+    const winners = new Map<string, Row>()
+    if (lost.length) {
+      // The ids go in as one JSON value, which stays within D1's limit on bound parameters.
+      const found = await db.batch<Row>(
+        TABLES.map((table) =>
+          db
+            .prepare(`SELECT ${columns(table).join(', ')} FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`)
+            .bind(JSON.stringify(lost.filter((change) => change.table === table).map((change) => change.row.id))),
+        ),
+      )
+      found.forEach((result, i) => result.results.forEach((row) => winners.set(`${TABLES[i]} ${row.id}`, row)))
+    }
+
+    return c.json({
+      accepted,
+      rejected: lost.map(({ table, row }) => ({ table, id: row.id, row: winners.get(`${table} ${row.id}`) })),
+      server_time: new Date().toISOString(),
+    })
+  },
+)

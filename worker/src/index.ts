@@ -1,10 +1,12 @@
 import { Hono } from 'hono'
 import { authRoutes, requireToken } from './auth'
+import { syncRoutes } from './sync'
 
 const app = new Hono<{ Bindings: Env }>()
 
 app.route('/auth', authRoutes)
 app.use('/sync/*', requireToken)
+app.route('/sync', syncRoutes)
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404))
 
