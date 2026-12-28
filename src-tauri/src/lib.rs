@@ -1,14 +1,19 @@
 mod commands;
 
-use std::sync::Mutex;
+use std::{path::Path, sync::Arc};
 
-use icmed_core::{Connection, open_db};
+use icmed_core::{ClinicCore, CoreError, HttpServerApi};
 use tauri::Manager;
 
 enum AppState {
-    // Nothing queries the connection until plan 01-08.
-    Ready(#[allow(dead_code)] Mutex<Connection>),
+    Ready(Arc<ClinicCore>),
     Failed { path: String, code: String },
+}
+
+/// Called from `setup`, not from a command: the HTTP client must not be built on an async thread.
+fn open_core(path: &Path) -> Result<ClinicCore, CoreError> {
+    let server = HttpServerApi::new(env!("ICMED_API_URL"))?;
+    ClinicCore::new(path.to_path_buf(), Arc::new(server))
 }
 
 pub fn run() {
@@ -19,11 +24,18 @@ pub fn run() {
         context.config_mut().identifier = "com.icmed.clinic.dev".into();
     }
     tauri::Builder::default()
+        // First, so a second start does nothing else.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("clinic.db");
             // A failure still opens the window, so the page can show it.
-            app.manage(match open_db(&path) {
-                Ok(conn) => AppState::Ready(Mutex::new(conn)),
+            app.manage(match open_core(&path) {
+                Ok(core) => AppState::Ready(Arc::new(core)),
                 Err(error) => AppState::Failed {
                     path: path.display().to_string(),
                     code: error.code().into(),
@@ -31,7 +43,15 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::get_session])
+        .invoke_handler(tauri::generate_handler![
+            commands::get_session,
+            commands::begin_setup,
+            commands::finish_setup,
+            commands::login_with_password,
+            commands::login_with_recovery_code,
+            commands::reset_pc,
+            commands::close_app
+        ])
         .run(context)
         .expect("error while running icmed");
 }

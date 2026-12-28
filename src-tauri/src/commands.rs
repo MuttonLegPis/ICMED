@@ -1,16 +1,149 @@
-use icmed_core::SessionState;
-use tauri::State;
+//! The page's calls into `ClinicCore`. Log nothing here: arguments are passwords and codes.
+
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
+
+use icmed_core::{ClinicCore, CoreError, SessionState, SetupStarted, TokenOutcome};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
 
 use crate::AppState;
 
+/// All the page learns about a failure.
+#[derive(Debug, Serialize)]
+pub struct CommandError {
+    code: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<u64>,
+}
+
+impl From<CoreError> for CommandError {
+    fn from(error: CoreError) -> Self {
+        Self {
+            code: error.code(),
+            count: match error {
+                CoreError::PendingChanges(count) => Some(count),
+                _ => None,
+            },
+        }
+    }
+}
+
+fn core(state: &AppState) -> Result<Arc<ClinicCore>, CommandError> {
+    match state {
+        AppState::Ready(core) => Ok(core.clone()),
+        AppState::Failed { .. } => Err(CoreError::Internal.into()),
+    }
+}
+
+/// Core calls hash and use the network, so they never run on the main thread.
+async fn blocking<T: Send + 'static>(
+    core: Arc<ClinicCore>,
+    job: impl FnOnce(&ClinicCore) -> Result<T, CoreError> + Send + 'static,
+) -> Result<T, CommandError> {
+    spawn_blocking(move || job(&core))
+        .await
+        .map_err(|_| CoreError::Internal)?
+        .map_err(Into::into)
+}
+
 #[tauri::command]
-pub fn get_session(state: State<'_, AppState>) -> SessionState {
+pub async fn get_session(state: State<'_, AppState>) -> Result<SessionState, CommandError> {
     match state.inner() {
-        // No account is stored yet; plan 01-06 adds the locked and unlocked answers.
-        AppState::Ready(_) => SessionState::SetupRequired,
-        AppState::Failed { path, code } => SessionState::StartupError {
+        AppState::Ready(core) => blocking(core.clone(), |core| Ok(core.session_state())).await,
+        AppState::Failed { path, code } => Ok(SessionState::StartupError {
             path: path.clone(),
             code: code.clone(),
-        },
+        }),
     }
+}
+
+#[tauri::command]
+pub async fn begin_setup(
+    username: String,
+    password: String,
+    on_progress: Channel<u64>,
+    state: State<'_, AppState>,
+) -> Result<SetupStarted, CommandError> {
+    blocking(core(&state)?, move |core| {
+        core.begin_setup(&username, &password, &|rows| {
+            let _ = on_progress.send(rows);
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn finish_setup(state: State<'_, AppState>) -> Result<SessionState, CommandError> {
+    blocking(core(&state)?, ClinicCore::finish_setup).await
+}
+
+#[tauri::command]
+pub async fn login_with_password(
+    password: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SessionState, CommandError> {
+    let core = core(&state)?;
+    let session = blocking(core.clone(), move |core| {
+        core.login_with_password(&password)
+    })
+    .await?;
+    fetch_token(app, core);
+    Ok(session)
+}
+
+#[tauri::command]
+pub async fn login_with_recovery_code(
+    code: String,
+    state: State<'_, AppState>,
+) -> Result<SessionState, CommandError> {
+    blocking(core(&state)?, move |core| {
+        core.login_with_recovery_code(&code)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn reset_pc(
+    secret: String,
+    confirmation: String,
+    state: State<'_, AppState>,
+) -> Result<SessionState, CommandError> {
+    blocking(core(&state)?, move |core| {
+        core.reset_pc(&secret, &confirmation)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn close_app(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Gets the server token in the background, so login never waits for the network.
+fn fetch_token(app: AppHandle, core: Arc<ClinicCore>) {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    thread::spawn(move || {
+        loop {
+            match core.obtain_token() {
+                TokenOutcome::RetryLater => thread::sleep(Duration::from_secs(60)),
+                TokenOutcome::PasswordRejected => {
+                    let _ = app.emit("session-changed", core.session_state());
+                    break;
+                }
+                TokenOutcome::Ready | TokenOutcome::NotApplicable => break,
+            }
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
 }
