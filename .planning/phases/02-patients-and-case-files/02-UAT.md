@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 phase: 02-patients-and-case-files
 source: [02-VERIFICATION.md]
 started: 2026-12-28T18:42:43.798Z
-updated: 2026-12-28T19:25:46.656Z
+updated: 2026-12-28T19:25:50.916Z
 ---
 
 ## Current Test
@@ -47,14 +47,14 @@ note: "User chose accept: CR-01 kept as is by override, 2026-12-29"
 
 ### 9. With a screen reader, search for an unused code on Home and force a failed match check.
 expected: Both error messages are read out.
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 9
-passed: 8
+passed: 9
 issues: 0
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
