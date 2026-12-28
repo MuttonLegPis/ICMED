@@ -32,7 +32,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 
 ### Patients and Case Files
 
-- [ ] **REQ-patient-registration**: The doctor can register a patient with Name, Age, Gender, Address and Mobile No.
+- [x] **REQ-patient-registration**: The doctor can register a patient with Name, Age, Gender, Address and Mobile No.
   - Only name and gender are required
   - The registering unit is assigned from the login
   - Each patient has exactly one case file
@@ -42,7 +42,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
   - The warning offers to open that file or continue
 - [ ] **REQ-patient-age**: Age is typed once and shown as an approximate current age
   - The date the age was entered is stored (`age_recorded_on`)
-- [ ] **REQ-patient-codes**: Each patient gets a readable code prefixed by unit
+- [x] **REQ-patient-codes**: Each patient gets a readable code prefixed by unit
   - Codes follow `VAD-0001` (Vadodara) and `VAS-0001` (Vasna), with at least 4 digits
   - Patients can be found by code
 - [ ] **REQ-case-file-page**: Opening a patient goes straight to a document-style, full-screen case file page
@@ -139,10 +139,10 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-project-scaffold | Phase 1 | Complete |
 | REQ-schema-and-sync-api | Phase 1 | Complete |
 | REQ-unit-login | Phase 1 | Complete |
-| REQ-patient-registration | Phase 2 | Pending |
+| REQ-patient-registration | Phase 2 | Complete |
 | REQ-duplicate-patient-warning | Phase 2 | Pending |
 | REQ-patient-age | Phase 2 | Pending |
-| REQ-patient-codes | Phase 2 | Pending |
+| REQ-patient-codes | Phase 2 | Complete |
 | REQ-case-file-page | Phase 2 | Pending |
 | REQ-visit-entry | Phase 3 | Pending |
 | REQ-visit-history | Phase 3 | Pending |

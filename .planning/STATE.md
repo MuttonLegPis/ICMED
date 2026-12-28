@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 02
 current_phase_name: Patients and Case Files
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-12-28T12:44:29.857Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-12-28T12:52:53.209Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 02 execution started
-state_head: 7bd8c9ae16144c183fd638ae3d9a09173bd2ef06
+state_head: 3c6f2b72c0eec6e72b2781a11d2981a80bcbc4c5
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 17
-  completed_plans: 14
+  completed_plans: 15
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 02 (Patients and Case Files) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: In progress
 Last activity: 2026-12-28 — Phase 02 execution started
 
@@ -73,6 +73,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P01 | 9 min | 2 tasks | 17 files |
 | Phase 02 PP02 | 6 min | 3 tasks | 8 files |
 | Phase 02 P03 | 4 min | 2 tasks | 11 files |
+| Phase 02 P04 | 6 min | 3 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -116,6 +117,8 @@ Recent decisions affecting current work:
 - [Phase 02]: Enter is handled once on the patient form for every input; Address and input method composing are left alone
 - [Phase 02]: A saved patient is never reported as not saved: the route change is outside the save try block
 - [Phase 02]: Screen tests of a routed view push the route and mount RouterView; jsdom gaps are stubbed once in src/test-setup.ts
+- [Phase 02]: Every screen starts scrolled to the top (router.afterEach); Home scrolls back to its place itself after Back
+- [Phase 02]: A typed patient code is read by one Rust function, parse_code; the memory adapter keeps only a short pattern
 
 ### Pending Todos
 
@@ -142,6 +145,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T12:44:29.665Z
-Stopped at: Completed 02-03-PLAN.md
+Last session: 2026-12-28T12:52:53.006Z
+Stopped at: Completed 02-04-PLAN.md
 Resume file: None
