@@ -9,11 +9,12 @@ const props = defineProps<{
   helper?: string
   disabled?: boolean
   autofocus?: boolean
+  multiline?: boolean
 }>()
 const model = defineModel<string>({ default: '' })
 
 const id = useId()
-const input = ref<HTMLInputElement>()
+const input = ref<HTMLInputElement | HTMLTextAreaElement>()
 const describedBy = computed(
   () => [props.error && `${id}-error`, props.helper && `${id}-helper`].filter(Boolean).join(' ') || undefined,
 )
@@ -30,7 +31,20 @@ onMounted(() => {
   <div class="field">
     <label :for="id">{{ label }}</label>
     <div class="control">
+      <!-- Two elements, not a dynamic component, which would break v-model. -->
+      <textarea
+        v-if="multiline"
+        v-bind="$attrs"
+        :id="id"
+        ref="input"
+        v-model="model"
+        rows="3"
+        :disabled="disabled"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="describedBy"
+      />
       <input
+        v-else
         v-bind="$attrs"
         :id="id"
         ref="input"
@@ -62,13 +76,23 @@ label {
   display: flex;
 }
 
-input {
+input,
+textarea {
   width: 100%;
-  height: var(--control-height);
   padding: 0 var(--space-sm);
   background: var(--color-dominant);
   border: var(--border-width) solid var(--color-input-border);
   border-radius: var(--radius-control);
+}
+
+input {
+  height: var(--control-height);
+}
+
+/* The height comes from the rows. */
+textarea {
+  padding-block: var(--space-sm);
+  resize: vertical;
 }
 
 /* Room for a suffix button. */
@@ -76,11 +100,12 @@ input {
   padding-right: var(--space-3xl);
 }
 
-input[aria-invalid='true'] {
+[aria-invalid='true'] {
   border-color: var(--color-destructive);
 }
 
-input:disabled {
+input:disabled,
+textarea:disabled {
   opacity: var(--disabled-opacity);
 }
 

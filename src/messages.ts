@@ -3,6 +3,10 @@ import { AdapterError, type AdapterErrorCode } from './adapters/DataAdapter'
 
 export const EMPTY_UNIT_ID = 'Enter the unit ID.'
 export const EMPTY_PASSWORD = 'Enter the password.'
+export const EMPTY_NAME = 'Enter the name.'
+export const NO_GENDER = 'Choose a gender.'
+export const INVALID_AGE = 'Enter age in whole years, from 0 to 120, or leave it empty.'
+export const PATIENT_NOT_SAVED = 'The patient was not saved. Try again.'
 
 // The Record type makes a new code without a message fail the type check.
 const MESSAGES: Record<AdapterErrorCode, string> = {
