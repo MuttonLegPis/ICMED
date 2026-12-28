@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
-stopped_at: Completed 01-04-PLAN.md
-last_updated: "2026-12-28T05:40:13.171Z"
+stopped_at: Completed 01-11-PLAN.md
+last_updated: "2026-12-28T05:53:41.017Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: ddbbe4668d438f97fa467a70b4dbfb54b437f7eb
+state_head: ad49d821739a08c5e0d3ea504527d22a3a9f64d0
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 11
-  completed_plans: 3
+  completed_plans: 4
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 ## Current Position
 
 Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 4 of 11
+Plan: 5 of 11
 Status: In progress
 Last activity: 2026-12-28 — Phase 01 execution started
 
@@ -62,6 +62,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P01 | 3 min | 3 tasks | 23 files |
 | Phase 01 P02 | 3 min | 3 tasks | 12 files |
 | Phase 01 P04 | 3min | 3 tasks | 19 files |
+| Phase 01 P11 | 14min | 3 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -80,6 +81,8 @@ Recent decisions affecting current work:
 - [Phase 01]: The account script refuses passwords over 256 characters, the most the login route accepts
 - [Phase 01]: MemoryAdapter normalizes recovery codes as Rust will, because screens send the input as typed
 - [Phase 01]: AppDialog listens for Esc and Tab on the document, so they work after a focused control is disabled
+- [Phase 01]: Direct crates with a full approved version are pinned with =; the rest are held by the committed Cargo.lock
+- [Phase 01]: Development runs use identifier com.icmed.clinic.dev, chosen in code, so they never touch the installed app's data
 
 ### Pending Todos
 
@@ -110,6 +113,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T05:40:13.109Z
-Stopped at: Completed 01-04-PLAN.md
+Last session: 2026-12-28T05:53:40.945Z
+Stopped at: Completed 01-11-PLAN.md
 Resume file: None
