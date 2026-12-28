@@ -131,7 +131,7 @@ async function check(url, password, batch) {
 
 async function main() {
   const { values } = parseArgs({
-    options: { local: { type: 'boolean', default: false }, staging: { type: 'boolean', default: false }, url: { type: 'string' }, batch: { type: 'string', default: '100' } },
+    options: { local: { type: 'boolean', default: false }, staging: { type: 'boolean', default: false }, url: { type: 'string' }, batch: { type: 'string', default: '25' } },
   })
   checkTarget(values)
   const batch = Number(values.batch)

@@ -1,5 +1,6 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { PUSH_MAX_ROWS } from '../src/schema'
 import { AT, type Change, caseFile, patient, push, pushBody, resetDb, token, visit } from './helpers'
 
 const LATER = '2026-03-01T10:00:00.001Z'
@@ -81,15 +82,16 @@ describe('POST /sync/push', () => {
   })
 
   test('two pushes sent at once leave no duplicate seq', async () => {
-    const batch = () => Array.from({ length: 50 }, () => visit())
+    const batch = () => Array.from({ length: PUSH_MAX_ROWS }, () => visit())
     await Promise.all([accepted(batch()), accepted(batch())])
     const all = await seqs()
-    expect(all).toHaveLength(100)
-    expect(new Set(all).size).toBe(100)
+    expect(all).toHaveLength(2 * PUSH_MAX_ROWS)
+    expect(new Set(all).size).toBe(2 * PUSH_MAX_ROWS)
   })
 
-  test('100 rows are accepted, and an empty push is fine', async () => {
-    expect((await accepted(Array.from({ length: 100 }, () => visit()))).accepted).toHaveLength(100)
+  test('a full push is accepted, and an empty push is fine', async () => {
+    const full = Array.from({ length: PUSH_MAX_ROWS }, () => visit())
+    expect((await accepted(full)).accepted).toHaveLength(PUSH_MAX_ROWS)
     expect((await accepted([])).accepted).toEqual([])
   })
 
@@ -109,9 +111,9 @@ describe('POST /sync/push', () => {
     ['a phone over 64', [patient({ phone: '1'.repeat(65) })]],
     ['rich text over 100000', [visit({ treatment: 'a'.repeat(100_001) })]],
     ['the same table and id twice', [twice, twice]],
-    ['101 rows', Array.from({ length: 101 }, () => visit())],
+    ['one row too many', Array.from({ length: PUSH_MAX_ROWS + 1 }, () => visit())],
   ])('%s is a 400 and nothing is written', async (_, bad) => {
-    const res = await push(auth, [caseFile(), ...bad].slice(bad.length > 100 ? 1 : 0))
+    const res = await push(auth, [caseFile(), ...bad].slice(bad.length > PUSH_MAX_ROWS ? 1 : 0))
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: 'invalid_request' })
     expect(await seqs()).toEqual([])

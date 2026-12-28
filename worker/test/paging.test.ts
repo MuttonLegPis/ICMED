@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { PUSH_MAX_ROWS } from '../src/schema'
 import { pullSql } from '../src/sync'
 import { type Change, caseFile, patient, pull, push, resetDb, token, visit } from './helpers'
 
@@ -18,8 +19,8 @@ beforeEach(async () => {
 })
 
 async function pushAll(changes: Change[]) {
-  for (let i = 0; i < changes.length; i += 100) {
-    const res = await push(auth, changes.slice(i, i + 100))
+  for (let i = 0; i < changes.length; i += PUSH_MAX_ROWS) {
+    const res = await push(auth, changes.slice(i, i + PUSH_MAX_ROWS))
     expect(res.status).toBe(200)
     expect((await res.json<{ rejected: unknown[] }>()).rejected).toEqual([])
   }

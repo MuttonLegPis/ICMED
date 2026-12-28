@@ -1,7 +1,8 @@
 // What /sync accepts. These keys are also the only table and column names put into SQL.
 import { z } from 'zod'
 
-export const PUSH_MAX_ROWS = 100
+// Lowered from 100: deployed pushes of 100 and 50 rows went over the free plan's 10 ms of CPU.
+export const PUSH_MAX_ROWS = 25
 export const PUSH_MAX_BYTES = 1024 * 1024
 // shortcut: pages are limited by rows, not bytes; add a byte limit if long notes make pulls fail.
 export const PULL_MAX_ROWS = 500
