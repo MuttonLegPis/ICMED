@@ -26,7 +26,11 @@ pub fn ist_day_range(date: &str) -> Result<(String, String), CoreError> {
         .ok()
         .filter(|_| date.len() == 10)
         .ok_or(CoreError::InvalidDate)?;
-    let start = day.and_time(NaiveTime::MIN).and_local_timezone(IST).unwrap().to_utc();
+    let start = day
+        .and_time(NaiveTime::MIN)
+        .and_local_timezone(IST)
+        .unwrap()
+        .to_utc();
     Ok((format(start), format(start + TimeDelta::days(1))))
 }
 
@@ -37,14 +41,23 @@ mod tests {
     #[test]
     fn now_utc_has_three_decimals_and_ends_in_z() {
         let now = now_utc();
-        let shape: String = now.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+        let shape: String = now
+            .chars()
+            .map(|c| if c.is_ascii_digit() { '0' } else { c })
+            .collect();
         assert_eq!(shape, "0000-00-00T00:00:00.000Z", "{now}");
     }
 
     #[test]
     fn india_day_starts_at_18_30_utc_the_day_before() {
         let range = ist_day_range("2026-12-27").unwrap();
-        assert_eq!(range, ("2026-12-26T18:30:00.000Z".into(), "2026-12-27T18:30:00.000Z".into()));
+        assert_eq!(
+            range,
+            (
+                "2026-12-26T18:30:00.000Z".into(),
+                "2026-12-27T18:30:00.000Z".into()
+            )
+        );
     }
 
     #[test]

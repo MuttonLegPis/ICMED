@@ -81,8 +81,12 @@ mod tests {
     fn opens_a_new_file_in_wal_mode_with_full_sync() {
         let folder = temp_folder();
         let conn = open_db(&folder.join("nested").join("clinic.db")).unwrap();
-        let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
-        let sync: i64 = conn.query_row("PRAGMA synchronous", [], |r| r.get(0)).unwrap();
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        let sync: i64 = conn
+            .query_row("PRAGMA synchronous", [], |r| r.get(0))
+            .unwrap();
         assert_eq!((mode.as_str(), sync), ("wal", 2));
         drop(conn);
         fs::remove_dir_all(folder).unwrap();
@@ -95,19 +99,37 @@ mod tests {
             ("app_meta", "key value".to_string()),
             ("case_files", format!("{SYNCED} patient_id opened_date")),
             ("clinic_settings", "key value".to_string()),
-            ("patients", format!("{SYNCED} patient_code full_name phone age age_recorded_on gender address")),
-            ("users", "id username password_hash clinic_id updated_at deleted_at sync_status".to_string()),
-            ("visits", format!("{SYNCED} case_file_id visit_date complain treatment footnote")),
+            (
+                "patients",
+                format!("{SYNCED} patient_code full_name phone age age_recorded_on gender address"),
+            ),
+            (
+                "users",
+                "id username password_hash clinic_id updated_at deleted_at sync_status".to_string(),
+            ),
+            (
+                "visits",
+                format!("{SYNCED} case_file_id visit_date complain treatment footnote"),
+            ),
         ];
         let folder = temp_folder();
         let conn = open_db(&folder.join("clinic.db")).unwrap();
 
-        let names = strings(&conn, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
+        let names = strings(
+            &conn,
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",
+        );
         assert_eq!(names, tables.each_ref().map(|t| t.0));
         for (table, columns) in &tables {
-            let actual = strings(&conn, &format!("SELECT name FROM pragma_table_info('{table}')"));
+            let actual = strings(
+                &conn,
+                &format!("SELECT name FROM pragma_table_info('{table}')"),
+            );
             assert_eq!(actual.join(" "), *columns, "{table}");
-            let keys = strings(&conn, &format!("SELECT \"from\" FROM pragma_foreign_key_list('{table}')"));
+            let keys = strings(
+                &conn,
+                &format!("SELECT \"from\" FROM pragma_foreign_key_list('{table}')"),
+            );
             assert!(keys.is_empty(), "{table} has a foreign key on {keys:?}");
         }
 
@@ -146,7 +168,10 @@ mod tests {
         drop(conn);
         // A second run of the migration would fail on CREATE TABLE.
         let conn = open_db(&path).unwrap();
-        assert_eq!(meta_get(&conn, meta_key::USERNAME).unwrap().as_deref(), Some("vasna"));
+        assert_eq!(
+            meta_get(&conn, meta_key::USERNAME).unwrap().as_deref(),
+            Some("vasna")
+        );
         drop(conn);
         fs::remove_dir_all(folder).unwrap();
     }
@@ -158,7 +183,10 @@ mod tests {
         assert_eq!(meta_get(&conn, meta_key::PULL_CURSOR).unwrap(), None);
         meta_set(&conn, meta_key::PULL_CURSOR, "1").unwrap();
         meta_set(&conn, meta_key::PULL_CURSOR, "2").unwrap();
-        assert_eq!(meta_get(&conn, meta_key::PULL_CURSOR).unwrap().as_deref(), Some("2"));
+        assert_eq!(
+            meta_get(&conn, meta_key::PULL_CURSOR).unwrap().as_deref(),
+            Some("2")
+        );
         meta_delete(&conn, meta_key::PULL_CURSOR).unwrap();
         assert_eq!(meta_get(&conn, meta_key::PULL_CURSOR).unwrap(), None);
         drop(conn);
