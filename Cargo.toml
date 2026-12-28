@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/core", "src-tauri"]
+resolver = "3"
+
+# Password hashing is far too slow unoptimised.
+[profile.dev.package.argon2]
+opt-level = 3
