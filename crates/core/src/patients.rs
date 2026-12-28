@@ -65,6 +65,53 @@ fn optional(text: &str) -> Option<&str> {
     Some(text.trim()).filter(|t| !t.is_empty())
 }
 
+/// A 10-digit number becomes its digits. Anything else stays as typed, trimmed.
+fn normalize_mobile(text: &str) -> Option<String> {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let number = match digits.len() {
+        12 => digits.strip_prefix("91"),
+        11 => digits.strip_prefix('0'),
+        _ => Some(digits.as_str()),
+    };
+    match number.filter(|n| n.len() == 10) {
+        Some(number) => Some(number.into()),
+        None => optional(text).map(Into::into),
+    }
+}
+
+/// The form's values as they are stored.
+struct Cleaned<'a> {
+    name: String,
+    gender: &'a str,
+    age: Option<i64>,
+    phone: Option<String>,
+    address: Option<&'a str>,
+}
+
+/// Every rule for typed patient details. The limits are the Worker's (worker/src/schema.ts),
+/// in UTF-16 units: a longer value could never sync.
+fn clean(input: &PatientInput) -> Result<Cleaned<'_>, CoreError> {
+    let cleaned = Cleaned {
+        name: input
+            .full_name
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
+        gender: &input.gender,
+        age: input.age,
+        phone: normalize_mobile(&input.phone),
+        address: optional(&input.address),
+    };
+    let fits = |text: Option<&str>, limit| text.is_none_or(|t| t.encode_utf16().count() <= limit);
+    let valid = !cleaned.name.is_empty()
+        && matches!(cleaned.gender, "male" | "female" | "other")
+        && cleaned.age.is_none_or(|age| (0..=120).contains(&age))
+        && fits(Some(&cleaned.name), 200)
+        && fits(cleaned.phone.as_deref(), 64)
+        && fits(cleaned.address, 1000);
+    valid.then_some(cleaned).ok_or(CoreError::Internal)
+}
+
 impl ClinicCore {
     /// Adds a patient and their one case file, and returns the patient's id.
     pub fn register_patient(&self, input: &PatientInput) -> Result<String, CoreError> {
@@ -74,14 +121,7 @@ impl ClinicCore {
             "vadodara" => "VAD",
             _ => return Err(CoreError::Internal),
         };
-        let name = input
-            .full_name
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if name.is_empty() || !matches!(input.gender.as_str(), "male" | "female" | "other") {
-            return Err(CoreError::Internal);
-        }
+        let patient = clean(input)?;
         let today = ist_today();
 
         let mut db = self.db();
@@ -103,12 +143,12 @@ impl ClinicCore {
                 meta.clinic_id,
                 meta.updated_at,
                 code,
-                name,
-                optional(&input.phone),
-                input.age,
-                input.age.map(|_| &today),
-                input.gender,
-                optional(&input.address),
+                patient.name,
+                patient.phone,
+                patient.age,
+                patient.age.map(|_| &today),
+                patient.gender,
+                patient.address,
             ],
         )?;
         tx.execute(
