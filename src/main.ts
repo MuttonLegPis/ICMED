@@ -2,7 +2,8 @@ import { createApp } from 'vue'
 import { createAdapter } from './adapters'
 import { adapterKey } from './adapters/DataAdapter'
 import App from './App.vue'
+import { createAppRouter } from './router'
 import './styles/tokens.css'
 import './styles/base.css'
 
-createAdapter().then((adapter) => createApp(App).provide(adapterKey, adapter).mount('#app'))
+createAdapter().then((adapter) => createApp(App).use(createAppRouter()).provide(adapterKey, adapter).mount('#app'))

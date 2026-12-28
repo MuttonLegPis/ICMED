@@ -1,24 +1,41 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { getSession } from './adapters/desktop'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { RouterView, useRoute, useRouter } from 'vue-router'
+import { useAdapter } from './adapters/DataAdapter'
+import { useSession } from './session'
+import type { SessionState } from './types/session'
 
-const startupError = 'icmed could not open its records'
-const heading = ref('')
+const SCREENS: Record<SessionState['kind'], string> = {
+  setup_required: 'setup',
+  locked: 'login',
+  unlocked: 'home',
+  startup_error: 'startup-error',
+}
 
+const adapter = useAdapter()
+const { session, setSession } = useSession()
+const route = useRoute()
+const router = useRouter()
+const screen = computed(() => session.value && SCREENS[session.value.kind])
+
+setSession(null)
+watch(screen, (name) => name && router.replace({ name }))
+
+let stop: (() => void) | undefined
 onMounted(async () => {
-  if (!('__TAURI_INTERNALS__' in window)) return
   try {
-    const { kind } = await getSession()
-    if (kind === 'setup_required') heading.value = 'Set up this PC'
-    else if (kind === 'startup_error') heading.value = startupError
+    stop = await adapter.onSessionChanged(setSession)
+    const state = await adapter.getSession()
+    // A change pushed while we waited is newer than this answer.
+    if (!session.value) setSession(state)
   } catch {
-    heading.value = startupError
+    setSession({ kind: 'startup_error', path: '', code: 'internal' })
   }
 })
+onUnmounted(() => stop?.())
 </script>
 
 <template>
-  <main>
-    <h1 v-if="heading">{{ heading }}</h1>
-  </main>
+  <!-- Only when the route has caught up, so no screen shows for the wrong session. -->
+  <RouterView v-if="screen && route.name === screen" />
 </template>

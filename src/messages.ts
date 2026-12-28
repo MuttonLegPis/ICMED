@@ -1,0 +1,29 @@
+// Error copy from the UI contract, word for word.
+import { AdapterError, type AdapterErrorCode } from './adapters/DataAdapter'
+
+export const EMPTY_UNIT_ID = 'Enter the unit ID.'
+export const EMPTY_PASSWORD = 'Enter the password.'
+
+// The Record type makes a new code without a message fail the type check.
+const MESSAGES: Record<AdapterErrorCode, string> = {
+  invalid_credentials: 'The unit ID or password is wrong. Check both and try again.',
+  server_unreachable: 'Cannot reach the server. Check the internet connection and try again.',
+  server_error: 'The server had a problem. Try again in a few minutes.',
+  locked_out: 'Too many wrong attempts. Wait 15 minutes, then try again.',
+  download_failed: 'The download stopped, so setup is not complete. Check the internet connection and set up again.',
+  wrong_password: 'Wrong password. Try again.',
+  wrong_password_offline: 'Wrong password. If it was changed recently, connect to the internet and try again.',
+  password_changed_offline:
+    'This password was changed. Connect to the internet and use the new password, or use the recovery code.',
+  wrong_recovery_code: 'That code is not correct. Check each character and try again.',
+  wrong_secret: 'Wrong password or recovery code.',
+  wrong_confirmation: 'Type RESET to confirm.',
+  pending_changes:
+    'Cannot reset. {n} changes on this PC have not been uploaded yet. Connect to the internet and log in with the password first.',
+  internal: 'The app had a problem. Close it and open it again.',
+}
+
+export function errorMessage(error: unknown): string {
+  if (!(error instanceof AdapterError)) return MESSAGES.internal
+  return MESSAGES[error.code].replace('{n}', String(error.count ?? 0))
+}
