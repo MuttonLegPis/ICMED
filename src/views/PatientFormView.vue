@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, useId } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
@@ -35,6 +35,14 @@ const matchPanel = ref<InstanceType<typeof MatchPanel>>()
 const genderErrorId = useId()
 const busy = ref(false)
 const error = ref('')
+
+// A changed field may be right now; save() checks everything again.
+for (const key of ['name', 'gender', 'age'] as const) {
+  watch(
+    () => form[key],
+    () => (errors[key] = ''),
+  )
+}
 
 // What the form opened with, to tell whether leaving would lose anything.
 const opened = { ...form }

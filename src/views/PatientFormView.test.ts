@@ -172,16 +172,25 @@ test('Enter in Address, or while an input method is composing, does not submit',
   expect(register).not.toHaveBeenCalled()
 })
 
-test('a corrected field loses its error on the next submit', async () => {
+test('a field loses its error as soon as it changes, and the others keep theirs', async () => {
   const { view } = await start()
   await field(view, 'Age (optional)').setValue('200')
   await submit(view)
-  await fillRequired(view)
-  await field(view, 'Age (optional)').setValue('200')
-  await submit(view)
+  for (const text of ['Enter the name.', 'Choose a gender.', AGE_ERROR]) expect(view.text()).toContain(text)
+
+  await field(view, 'Name').setValue('Asha')
   expect(view.text()).not.toContain('Enter the name.')
-  expect(view.text()).not.toContain('Choose a gender.')
+  expect(field(view, 'Name').attributes('aria-invalid')).toBeUndefined()
+  expect(view.text()).toContain('Choose a gender.')
   expect(view.text()).toContain(AGE_ERROR)
+
+  await radio(view, 'female').setValue()
+  expect(view.text()).not.toContain('Choose a gender.')
+  expect(view.get('fieldset').attributes('aria-describedby')).toBeUndefined()
+  expect(view.text()).toContain(AGE_ERROR)
+
+  await field(view, 'Age (optional)').setValue('20')
+  expect(view.text()).not.toContain(AGE_ERROR)
 })
 
 const VALUES = {

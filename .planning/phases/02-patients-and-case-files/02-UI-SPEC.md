@@ -204,7 +204,7 @@ Focal point: the Name field.
 
 **Saving:**
 - Enter in any single-line field or on a gender button saves.
-- The button stays enabled; errors appear on submit and focus moves to the first invalid field.
+- The button stays enabled; errors appear on submit and focus moves to the first invalid field. A field's error is removed when that field changes.
 - While saving: all fields and the button disabled, label "Saving…". A second Enter or click does nothing, so one patient is never registered twice.
 - Success: open the new patient's case file (D-10). Back from there goes to Home, not to the form.
 - Failure: keep everything typed and show the error above the button (`role="alert"`).
