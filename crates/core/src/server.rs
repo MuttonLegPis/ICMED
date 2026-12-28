@@ -8,6 +8,7 @@ use reqwest::{
     redirect::Policy,
 };
 use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
 
 use crate::{CoreError, model::PullPage};
 
@@ -78,21 +79,78 @@ pub struct HttpServerApi {
 impl HttpServerApi {
     /// Only https, except a loopback address in development.
     pub fn new(base_url: &str) -> Result<Self, CoreError> {
+        let url = Url::parse(base_url).map_err(|_| CoreError::InvalidServerUrl)?;
+        let loopback = url.host_str().is_some_and(|host| {
+            let ip = host.trim_matches(['[', ']']).parse::<IpAddr>();
+            host == "localhost" || ip.is_ok_and(|ip| ip.is_loopback())
+        });
+        if !(url.scheme() == "https" || url.scheme() == "http" && loopback) {
+            return Err(CoreError::InvalidServerUrl);
+        }
+        let mut builder = Client::builder().redirect(Policy::none());
+        // A proxy from the environment must not see a plain-http development request.
+        if loopback {
+            builder = builder.no_proxy();
+        }
         Ok(Self {
-            client: Client::new(),
-            base_url: base_url.to_owned(),
+            client: builder.build().map_err(|_| CoreError::Internal)?,
+            base_url: base_url.trim_end_matches('/').to_owned(),
         })
     }
 }
 
 impl ServerApi for HttpServerApi {
-    fn login(&self, _username: &str, _password: &str) -> Result<LoginOk, ServerError> {
-        Err(ServerError::Failed)
+    fn login(&self, username: &str, password: &str) -> Result<LoginOk, ServerError> {
+        let request = self
+            .client
+            .post(format!("{}/auth/login", self.base_url))
+            .timeout(LOGIN_TIMEOUT)
+            .json(&json!({"username": username, "password": password}));
+        let (status, body) = send(request)?;
+        // The body must be the Worker's own, so a proxy page on clinic Wi-Fi can never
+        // invalidate a password or report a lockout.
+        match status {
+            200 => parse(&body),
+            401 if is_error(&body, "invalid_credentials") => Err(ServerError::InvalidCredentials),
+            429 if is_error(&body, "locked") => Err(ServerError::LockedOut),
+            _ => Err(ServerError::Failed),
+        }
     }
 
-    fn pull(&self, _token: &str, _since: i64) -> Result<PullPage, ServerError> {
-        Err(ServerError::Failed)
+    fn pull(&self, token: &str, since: i64) -> Result<PullPage, ServerError> {
+        let request = self
+            .client
+            .get(format!("{}/sync/pull?since={since}", self.base_url))
+            .bearer_auth(token)
+            .timeout(PULL_TIMEOUT);
+        let (status, body) = send(request)?;
+        match status {
+            200 => parse(&body),
+            401 => Err(ServerError::Unauthorized),
+            _ => Err(ServerError::Failed),
+        }
     }
+}
+
+fn send(request: RequestBuilder) -> Result<(u16, Vec<u8>), ServerError> {
+    let transport = |error: reqwest::Error| {
+        if error.is_timeout() || error.is_connect() {
+            ServerError::Unreachable
+        } else {
+            ServerError::Failed
+        }
+    };
+    let response = request.send().map_err(transport)?;
+    let status = response.status().as_u16();
+    Ok((status, response.bytes().map_err(transport)?.to_vec()))
+}
+
+fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, ServerError> {
+    serde_json::from_slice(body).map_err(|_| ServerError::Failed)
+}
+
+fn is_error(body: &[u8], code: &str) -> bool {
+    serde_json::from_slice::<Value>(body).is_ok_and(|body| body["error"] == code)
 }
 
 #[cfg(test)]
@@ -104,8 +162,6 @@ mod tests {
         thread,
         time::Instant,
     };
-
-    use serde_json::{Value, json};
 
     use super::*;
 
@@ -168,7 +224,10 @@ mod tests {
         assert_eq!(login.token.expose(), "secret-token-123");
         assert_eq!(login.user.clinic_id, "vasna");
         let request = received.recv().unwrap();
-        assert!(request.starts_with("POST /auth/login HTTP/1.1"), "{request}");
+        assert!(
+            request.starts_with("POST /auth/login HTTP/1.1"),
+            "{request}"
+        );
         let body = request.split_once("\r\n\r\n").unwrap().1;
         let body: Value = serde_json::from_str(body).unwrap();
         assert_eq!(body, json!({"username": "vasna", "password": "pass word"}));
@@ -180,15 +239,25 @@ mod tests {
         let (api, received) = answer("200 OK", page);
         assert_eq!(api.pull("tok", 7).unwrap().cursor, 9);
         let request = received.recv().unwrap().to_lowercase();
-        assert!(request.starts_with("get /sync/pull?since=7 http/1.1"), "{request}");
-        assert!(request.contains("authorization: bearer tok\r\n"), "{request}");
+        assert!(
+            request.starts_with("get /sync/pull?since=7 http/1.1"),
+            "{request}"
+        );
+        assert!(
+            request.contains("authorization: bearer tok\r\n"),
+            "{request}"
+        );
     }
 
     #[test]
     fn only_the_workers_own_401_means_a_wrong_password() {
         let workers = login_error("401 Unauthorized", r#"{"error":"invalid_credentials"}"#);
         assert_eq!(workers, Some(ServerError::InvalidCredentials));
-        for body in ["<html>Please sign in to the Wi-Fi</html>", r#"{"error":"unauthorized"}"#, ""] {
+        for body in [
+            "<html>Please sign in to the Wi-Fi</html>",
+            r#"{"error":"unauthorized"}"#,
+            "",
+        ] {
             let other = login_error("401 Unauthorized", body);
             assert_eq!(other, Some(ServerError::Failed), "{body}");
         }
@@ -212,7 +281,11 @@ mod tests {
             ("200 OK", "<html>welcome</html>"),
             ("200 OK", r#"{"token":"t"}"#),
         ] {
-            assert_eq!(login_error(status, body), Some(ServerError::Failed), "{status}");
+            assert_eq!(
+                login_error(status, body),
+                Some(ServerError::Failed),
+                "{status}"
+            );
         }
     }
 
@@ -224,13 +297,23 @@ mod tests {
 
     #[test]
     fn a_closed_port_and_a_silent_server_are_unreachable() {
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let closed = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
         let closed = HttpServerApi::new(&format!("http://{closed}")).unwrap();
         let silent = stub(None).0;
         for api in [closed, silent] {
             let started = Instant::now();
-            assert_eq!(api.login("vasna", "pw").err(), Some(ServerError::Unreachable));
-            assert!(started.elapsed() < Duration::from_secs(8), "{:?}", started.elapsed());
+            assert_eq!(
+                api.login("vasna", "pw").err(),
+                Some(ServerError::Unreachable)
+            );
+            assert!(
+                started.elapsed() < Duration::from_secs(8),
+                "{:?}",
+                started.elapsed()
+            );
         }
     }
 
