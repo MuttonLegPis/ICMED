@@ -1,9 +1,89 @@
-use rusqlite::Connection;
+use rusqlite::{Connection, ToSql, params_from_iter};
 
-use crate::{CoreError, model::PullPage};
+use crate::{
+    CoreError,
+    db::{meta_key, meta_set},
+    model::{Change, PullPage},
+};
 
 /// Saves a pulled page and its cursor together, or neither.
-pub fn apply_page(_c: &mut Connection, _page: &PullPage) -> Result<(), CoreError> {
+pub fn apply_page(c: &mut Connection, page: &PullPage) -> Result<(), CoreError> {
+    // Dropping the transaction on any error rolls the whole page back.
+    let tx = c.transaction()?;
+    for change in &page.changes {
+        match change {
+            Change::Patients { row: r, .. } => upsert(
+                &tx,
+                "patients",
+                &[
+                    ("id", &r.id),
+                    ("clinic_id", &r.clinic_id),
+                    ("updated_at", &r.updated_at),
+                    ("deleted_at", &r.deleted_at),
+                    ("trash_group_id", &r.trash_group_id),
+                    ("patient_code", &r.patient_code),
+                    ("full_name", &r.full_name),
+                    ("phone", &r.phone),
+                    ("age", &r.age),
+                    ("age_recorded_on", &r.age_recorded_on),
+                    ("gender", &r.gender),
+                    ("address", &r.address),
+                ],
+            ),
+            Change::CaseFiles { row: r, .. } => upsert(
+                &tx,
+                "case_files",
+                &[
+                    ("id", &r.id),
+                    ("clinic_id", &r.clinic_id),
+                    ("updated_at", &r.updated_at),
+                    ("deleted_at", &r.deleted_at),
+                    ("trash_group_id", &r.trash_group_id),
+                    ("patient_id", &r.patient_id),
+                    ("opened_date", &r.opened_date),
+                ],
+            ),
+            Change::Visits { row: r, .. } => upsert(
+                &tx,
+                "visits",
+                &[
+                    ("id", &r.id),
+                    ("clinic_id", &r.clinic_id),
+                    ("updated_at", &r.updated_at),
+                    ("deleted_at", &r.deleted_at),
+                    ("trash_group_id", &r.trash_group_id),
+                    ("case_file_id", &r.case_file_id),
+                    ("visit_date", &r.visit_date),
+                    ("complain", &r.complain),
+                    ("treatment", &r.treatment),
+                    ("footnote", &r.footnote),
+                ],
+            ),
+        }?;
+    }
+    meta_set(&tx, meta_key::PULL_CURSOR, &page.cursor.to_string())?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Inserts a server row, or replaces the local one unless that one is newer.
+/// `table` and the column names are the fixed literals above; values are always bound.
+fn upsert(c: &Connection, table: &str, columns: &[(&str, &dyn ToSql)]) -> rusqlite::Result<()> {
+    let names: Vec<&str> = columns.iter().map(|(name, _)| *name).collect();
+    let updates: Vec<String> = names
+        .iter()
+        .map(|n| format!("{n} = excluded.{n}"))
+        .collect();
+    let sql = format!(
+        "INSERT INTO {table} ({}, sync_status) VALUES ({}, 'synced') \
+         ON CONFLICT(id) DO UPDATE SET {}, sync_status = 'synced' \
+         WHERE excluded.updated_at >= {table}.updated_at",
+        names.join(", "),
+        vec!["?"; names.len()].join(", "),
+        updates.join(", "),
+    );
+    let values = params_from_iter(columns.iter().map(|(_, value)| value));
+    c.prepare_cached(&sql)?.execute(values)?;
     Ok(())
 }
 
@@ -31,7 +111,8 @@ mod tests {
             .iter()
             .map(|(table, row)| json!({"table": table, "seq": cursor, "row": row}))
             .collect();
-        let body = json!({"changes": changes, "cursor": cursor, "has_more": false, "server_time": "t"});
+        let body =
+            json!({"changes": changes, "cursor": cursor, "has_more": false, "server_time": "t"});
         serde_json::from_value(body).unwrap()
     }
 
@@ -73,8 +154,10 @@ mod tests {
 
     /// Every column of a stored row, or null if there is no such row.
     fn stored(c: &Connection, table: &str, id: &str) -> Value {
-        let mut statement = c.prepare(&format!("SELECT * FROM {table} WHERE id = ?1")).unwrap();
-        let names: Vec<String> = statement.column_names().into_iter().map(String::from).collect();
+        let mut statement = c
+            .prepare(&format!("SELECT * FROM {table} WHERE id = ?1"))
+            .unwrap();
+        let names: Vec<String> = statement.column_names().map(String::from).collect();
         let row = statement.query_row([id], |row| {
             let mut object = Map::new();
             for (i, name) in names.iter().enumerate() {
@@ -98,7 +181,14 @@ mod tests {
     #[test]
     fn applies_a_visit_before_its_case_file_and_patient() {
         with_db(|c| {
-            let rows = page(7, &[("visits", &visit()), ("case_files", &case_file()), ("patients", &patient())]);
+            let rows = page(
+                7,
+                &[
+                    ("visits", &visit()),
+                    ("case_files", &case_file()),
+                    ("patients", &patient()),
+                ],
+            );
             apply_page(c, &rows).unwrap();
             assert_eq!(stored(c, "visits", "v"), synced(visit()));
             assert_eq!(stored(c, "case_files", "c"), synced(case_file()));
@@ -110,12 +200,20 @@ mod tests {
     #[test]
     fn a_newer_or_equal_row_replaces_every_column() {
         with_db(|c| {
-            for (table, row) in [("patients", patient()), ("case_files", case_file()), ("visits", visit())] {
+            for (table, row) in [
+                ("patients", patient()),
+                ("case_files", case_file()),
+                ("visits", visit()),
+            ] {
                 let id = row["id"].as_str().unwrap().to_owned();
                 apply_page(c, &page(1, &[(table, &row)])).unwrap();
                 let newer = edited(row);
                 apply_page(c, &page(2, &[(table, &newer)])).unwrap();
-                assert_eq!(stored(c, table, &id), synced(newer.clone()), "newer {table}");
+                assert_eq!(
+                    stored(c, table, &id),
+                    synced(newer.clone()),
+                    "newer {table}"
+                );
 
                 let mut tie = newer;
                 tie["clinic_id"] = json!("vasna");
@@ -130,7 +228,8 @@ mod tests {
         with_db(|c| {
             let local = edited(visit());
             apply_page(c, &page(1, &[("visits", &local)])).unwrap();
-            c.execute("UPDATE visits SET sync_status = 'pending'", []).unwrap();
+            c.execute("UPDATE visits SET sync_status = 'pending'", [])
+                .unwrap();
             apply_page(c, &page(2, &[("visits", &visit())])).unwrap();
             let mut expected = local;
             expected["sync_status"] = json!("pending");
@@ -171,7 +270,9 @@ mod tests {
             let rows = page(7, &[("patients", &patient()), ("visits", &visit())]);
             apply_page(c, &rows).unwrap();
             apply_page(c, &rows).unwrap();
-            let visits: i64 = c.query_row("SELECT count(*) FROM visits", [], |r| r.get(0)).unwrap();
+            let visits: i64 = c
+                .query_row("SELECT count(*) FROM visits", [], |r| r.get(0))
+                .unwrap();
             assert_eq!(visits, 1);
             assert_eq!(stored(c, "patients", "p"), synced(patient()));
             assert_eq!(cursor(c).as_deref(), Some("7"));
