@@ -10,7 +10,8 @@ use std::{
 };
 
 use icmed_core::{
-    ClinicCore, CoreError, PatientInput, PatientRecord, SessionState, SetupStarted, TokenOutcome,
+    ClinicCore, CodeLookup, CoreError, PatientInput, PatientRecord, SessionState, SetupStarted,
+    TokenOutcome,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -150,6 +151,14 @@ pub async fn list_recent_patients(
         core.list_recent_patients(offset, limit)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn find_patient_by_code(
+    text: String,
+    state: State<'_, AppState>,
+) -> Result<CodeLookup, CommandError> {
+    blocking(core(&state)?, move |core| core.find_patient_by_code(&text)).await
 }
 
 #[tauri::command]

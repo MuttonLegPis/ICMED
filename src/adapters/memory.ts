@@ -1,6 +1,12 @@
 // In-memory adapter for screen tests and the browser preview. Never part of a release build.
 import type { ClinicId, SessionState } from '../types/session'
-import { AdapterError, type DataAdapter, type Patient, type PatientInput } from './DataAdapter'
+import {
+  AdapterError,
+  type CodeLookup,
+  type DataAdapter,
+  type Patient,
+  type PatientInput,
+} from './DataAdapter'
 
 export interface MemoryData {
   clinicId: ClinicId
@@ -147,6 +153,16 @@ export class MemoryAdapter implements DataAdapter {
       .sort((a, b) => number(b) - number(a) || a.id.localeCompare(b.id))
       .slice(offset, offset + limit)
       .map((p) => ({ ...p }))
+  }
+
+  async findPatientByCode(text: string): Promise<CodeLookup> {
+    this.check('findPatientByCode')
+    // A short rule for previews and screen tests; the full one is in Rust.
+    const [, prefix, digits] = /^\s*(VAS|VAD)?[\s-]*0*(\d{1,9})\s*$/i.exec(text) ?? []
+    if (digits === undefined) return { code: null, patients: [] }
+    const unit = prefix?.toUpperCase() ?? (this.data.clinicId === 'vasna' ? 'VAS' : 'VAD')
+    const code = `${unit}-${digits.padStart(4, '0')}`
+    return { code, patients: this.data.patients.filter((p) => p.patientCode === code).map((p) => ({ ...p })) }
   }
 
   private check(method: keyof DataAdapter) {

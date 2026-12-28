@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
@@ -7,6 +7,7 @@ import AppHeader from '../components/AppHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import NoticeBanner from '../components/NoticeBanner.vue'
 import PatientTable from '../components/PatientTable.vue'
+import TextField from '../components/TextField.vue'
 import { useSession } from '../session'
 import { UNIT_NAMES, type Notice } from '../types/session'
 
@@ -51,13 +52,40 @@ function open(patient: Patient) {
   router.push({ name: 'patient', params: { id: patient.id } })
 }
 
+const lookup = ref<InstanceType<typeof TextField>>()
+const text = ref('')
+const lookupError = ref('')
+const matches = ref<Patient[]>([])
+let shown = true // false once the screen is left, when a late answer must do nothing
+watch(text, () => {
+  lookupError.value = ''
+  matches.value = []
+})
+
+async function find() {
+  const asked = text.value
+  const found = await adapter.findPatientByCode(asked).catch(() => null)
+  if (!shown || text.value !== asked) return
+  if (found?.patients.length === 1) return open(found.patients[0])
+  matches.value = found?.patients ?? []
+  if (!found) lookupError.value = 'Could not search. Try again.'
+  else if (!found.code) lookupError.value = 'Enter a patient code, for example VAS-12 or 12.'
+  else if (!found.patients.length) {
+    lookupError.value = `No patient has the code ${found.code}. Check the number and try again.`
+  }
+  lookup.value?.focus()
+}
+
 onMounted(() => {
   observer = new IntersectionObserver((entries) => {
     if (!ended && !failed.value && entries.some((entry) => entry.isIntersecting)) load()
   })
   load()
 })
-onUnmounted(() => observer?.disconnect())
+onUnmounted(() => {
+  shown = false
+  observer?.disconnect()
+})
 </script>
 
 <template>
@@ -69,6 +97,23 @@ onUnmounted(() => observer?.disconnect())
         <h1>Patients</h1>
         <AppButton @click="router.push({ name: 'patient-new' })">New patient</AppButton>
       </div>
+      <section>
+        <form class="lookup" @submit.prevent="find">
+          <div class="code">
+            <TextField
+              ref="lookup"
+              v-model="text"
+              label="Find by patient code"
+              :helper="`For example VAS-12, or 12 for a ${UNIT_NAMES[home.clinicId]} patient.`"
+              :error="lookupError"
+              autocomplete="off"
+              autofocus
+            />
+          </div>
+          <AppButton variant="secondary" type="submit">Open file</AppButton>
+        </form>
+        <PatientTable v-if="matches.length" :patients="matches" @open="open" />
+      </section>
       <section>
         <div>
           <h2>Recent patients</h2>
@@ -122,5 +167,20 @@ section,
 
 .muted {
   color: var(--color-text-muted);
+}
+
+.lookup {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
+.code {
+  width: var(--card-width);
+}
+
+/* Level with the input, below its label. */
+.lookup button {
+  margin-top: calc(var(--body-line) + var(--space-xs));
 }
 </style>

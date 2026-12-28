@@ -44,6 +44,11 @@ export interface PatientInput {
   address: string // '' means none
 }
 
+export interface CodeLookup {
+  code: string | null // the code searched for; null when the text is not a code
+  patients: Patient[]
+}
+
 export interface DataAdapter {
   getSession(): Promise<SessionState>
   onSessionChanged(cb: (s: SessionState) => void): Promise<() => void>
@@ -63,6 +68,8 @@ export interface DataAdapter {
   getPatient(id: string): Promise<Patient>
   /** This unit's patients, newest first. */
   listRecentPatients(offset: number, limit: number): Promise<Patient[]>
+  /** Reads a typed code, as Rust does, and returns the patients that have it. */
+  findPatientByCode(text: string): Promise<CodeLookup>
 }
 
 export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')

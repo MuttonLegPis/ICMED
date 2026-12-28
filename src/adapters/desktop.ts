@@ -5,6 +5,7 @@ import type { ClinicId, SessionState } from '../types/session'
 import {
   ADAPTER_ERROR_CODES,
   AdapterError,
+  type CodeLookup,
   type DataAdapter,
   type Patient,
   type PatientInput,
@@ -56,4 +57,5 @@ export class DesktopSqliteAdapter implements DataAdapter {
   registerPatient = (input: PatientInput) => call<string>('register_patient', { input })
   getPatient = (id: string) => call<Patient>('get_patient', { id })
   listRecentPatients = (offset: number, limit: number) => call<Patient[]>('list_recent_patients', { offset, limit })
+  findPatientByCode = (text: string) => call<CodeLookup>('find_patient_by_code', { text })
 }

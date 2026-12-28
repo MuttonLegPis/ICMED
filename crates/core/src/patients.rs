@@ -86,6 +86,34 @@ fn normalize_mobile(text: &str) -> Option<String> {
     }
 }
 
+/// What a unit's codes start with.
+fn unit_prefix(clinic_id: &str) -> Result<&'static str, CoreError> {
+    match clinic_id {
+        "vasna" => Ok("VAS"),
+        "vadodara" => Ok("VAD"),
+        _ => Err(CoreError::Internal),
+    }
+}
+
+/// The code a typed lookup means, or None. Case, spaces, hyphens and leading zeros do not
+/// matter, and digits alone are this unit's. A mobile number is too large for a u32.
+fn parse_code(text: &str, unit_prefix: &str) -> Option<String> {
+    let typed: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect::<String>()
+        .to_ascii_uppercase();
+    let (prefix, digits) = ["VAS", "VAD"]
+        .iter()
+        .find_map(|p| typed.strip_prefix(p).map(|digits| (*p, digits)))
+        .unwrap_or((unit_prefix, &typed));
+    // parse alone would also take a plus sign.
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("{prefix}-{:04}", digits.parse::<u32>().ok()?))
+}
+
 /// The form's values as they are stored.
 struct Cleaned<'a> {
     name: String,
@@ -123,11 +151,7 @@ impl ClinicCore {
     /// Adds a patient and their one case file, and returns the patient's id.
     pub fn register_patient(&self, input: &PatientInput) -> Result<String, CoreError> {
         let meta = self.new_row_meta()?;
-        let prefix = match meta.clinic_id.as_str() {
-            "vasna" => "VAS",
-            "vadodara" => "VAD",
-            _ => return Err(CoreError::Internal),
-        };
+        let prefix = unit_prefix(&meta.clinic_id)?;
         let patient = clean(input)?;
         let today = ist_today();
 
@@ -199,11 +223,18 @@ impl ClinicCore {
         self.patients(&sql, params![unit, limit, offset])
     }
 
-    pub fn find_patient_by_code(&self, _text: &str) -> Result<CodeLookup, CoreError> {
-        Ok(CodeLookup {
-            code: None,
-            patients: Vec::new(),
-        })
+    /// The patients with the typed code: none, one, or more if two PCs gave the same code.
+    pub fn find_patient_by_code(&self, text: &str) -> Result<CodeLookup, CoreError> {
+        let prefix = unit_prefix(&self.new_row_meta()?.clinic_id)?;
+        let code = parse_code(text, prefix);
+        let patients = match &code {
+            Some(code) => {
+                let sql = format!("{SELECT_PATIENT} AND p.patient_code = ?1 ORDER BY p.id");
+                self.patients(&sql, [code])?
+            }
+            None => Vec::new(),
+        };
+        Ok(CodeLookup { code, patients })
     }
 
     fn patients(&self, sql: &str, params: impl Params) -> Result<Vec<PatientRecord>, CoreError> {
