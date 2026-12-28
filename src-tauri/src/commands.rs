@@ -141,6 +141,18 @@ pub async fn get_patient(
 }
 
 #[tauri::command]
+pub async fn list_recent_patients(
+    offset: u32,
+    limit: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<PatientRecord>, CommandError> {
+    blocking(core(&state)?, move |core| {
+        core.list_recent_patients(offset, limit)
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn close_app(app: AppHandle) {
     app.exit(0);
 }

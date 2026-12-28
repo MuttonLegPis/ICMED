@@ -139,6 +139,16 @@ export class MemoryAdapter implements DataAdapter {
     return { ...patient }
   }
 
+  async listRecentPatients(offset: number, limit: number) {
+    this.check('listRecentPatients')
+    const number = (p: Patient) => Number(p.patientCode?.slice(4) ?? 0)
+    return this.data.patients
+      .filter((p) => p.clinicId === this.data.clinicId)
+      .sort((a, b) => number(b) - number(a) || a.id.localeCompare(b.id))
+      .slice(offset, offset + limit)
+      .map((p) => ({ ...p }))
+  }
+
   private check(method: keyof DataAdapter) {
     const error = this.errors[method]
     if (error) throw error

@@ -52,6 +52,7 @@ pub fn run() {
             commands::reset_pc,
             commands::register_patient,
             commands::get_patient,
+            commands::list_recent_patients,
             commands::close_app
         ])
         .run(context)

@@ -1,6 +1,6 @@
 //! Patients and their case files. The unit and the code are decided here, never by the page.
 
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -177,12 +177,26 @@ impl ClinicCore {
             .ok_or(CoreError::Internal)
     }
 
+    /// Patients registered at this unit, newest first.
     pub fn list_recent_patients(
         &self,
-        _offset: u32,
-        _limit: u32,
+        offset: u32,
+        limit: u32,
     ) -> Result<Vec<PatientRecord>, CoreError> {
-        Ok(Vec::new())
+        let unit = self.new_row_meta()?.clinic_id;
+        // The code's number, as a number: an edit changes updated_at, and as text 10000 sorts low.
+        let sql = format!(
+            "{SELECT_PATIENT} AND p.clinic_id = ?1 \
+             ORDER BY CAST(substr(p.patient_code, 5) AS INTEGER) DESC, p.id LIMIT ?2 OFFSET ?3"
+        );
+        self.patients(&sql, params![unit, limit, offset])
+    }
+
+    fn patients(&self, sql: &str, params: impl Params) -> Result<Vec<PatientRecord>, CoreError> {
+        let db = self.db();
+        let mut query = db.prepare(sql)?;
+        let rows = query.query_map(params, record)?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 }
 
@@ -485,10 +499,16 @@ mod tests {
         insert(&core, "most", Some("VAS-9999"), false);
         insert(&core, "trashed", Some("VAS-9998"), true);
         insert(&core, "other", Some("VAD-0050"), false);
-        sql(&core, "UPDATE patients SET clinic_id = 'vadodara' WHERE id = 'other'");
+        sql(
+            &core,
+            "UPDATE patients SET clinic_id = 'vadodara' WHERE id = 'other'",
+        );
         assert_eq!(listed(&core, 0, 50), ["many", "most", "two"]);
         // An edit changes updated_at, and must not move the patient.
-        sql(&core, "UPDATE patients SET updated_at = 'z' WHERE id = 'two'");
+        sql(
+            &core,
+            "UPDATE patients SET updated_at = 'z' WHERE id = 'two'",
+        );
         assert_eq!(listed(&core, 0, 50), ["many", "most", "two"]);
     }
 

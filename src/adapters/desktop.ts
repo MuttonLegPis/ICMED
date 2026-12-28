@@ -55,4 +55,5 @@ export class DesktopSqliteAdapter implements DataAdapter {
   closeApp = () => call<void>('close_app')
   registerPatient = (input: PatientInput) => call<string>('register_patient', { input })
   getPatient = (id: string) => call<Patient>('get_patient', { id })
+  listRecentPatients = (offset: number, limit: number) => call<Patient[]>('list_recent_patients', { offset, limit })
 }

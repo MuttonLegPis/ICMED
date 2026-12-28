@@ -61,6 +61,8 @@ export interface DataAdapter {
   registerPatient(input: PatientInput): Promise<string>
   /** Rejects if the patient is missing or trashed. */
   getPatient(id: string): Promise<Patient>
+  /** This unit's patients, newest first. */
+  listRecentPatients(offset: number, limit: number): Promise<Patient[]>
 }
 
 export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')

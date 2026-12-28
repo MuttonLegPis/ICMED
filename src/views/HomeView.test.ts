@@ -182,7 +182,7 @@ test('a failed later page keeps the rows and waits to be asked', async () => {
   await scrollToEnd()
   expect(rows(view)).toHaveLength(50)
   expect(list).toHaveBeenCalledTimes(2)
-  expect(view.get('table ~ [role="alert"]').text()).toBe(NOT_LOADED)
+  expect(view.get('table ~ div [role="alert"]').text()).toBe(NOT_LOADED)
   await button(view, 'Try again').trigger('click')
   await flushPromises()
   expect(rows(view)).toHaveLength(60)
