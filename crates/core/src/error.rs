@@ -11,6 +11,10 @@ pub enum CoreError {
     Migration(#[from] rusqlite_migration::Error),
     #[error("the date is not in YYYY-MM-DD form")]
     InvalidDate,
+    #[error("could not hash the secret")]
+    Hashing,
+    #[error("no secure random numbers available")]
+    Random,
 }
 
 impl CoreError {
@@ -22,6 +26,8 @@ impl CoreError {
             Self::NotWal => "not_wal",
             Self::Migration(_) => "migration",
             Self::InvalidDate => "invalid_date",
+            Self::Hashing => "hashing",
+            Self::Random => "random",
         }
     }
 }
