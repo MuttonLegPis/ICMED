@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
-stopped_at: Phase 1 UI-SPEC approved
-last_updated: "2026-12-28T05:25:36.422Z"
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-28T05:30:39.207Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: 0032477fb3a1d67189efef65eb1089bd69a25e15
+state_head: c6ad48ecc419ed214d8df4039ed881f7a9976098
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 11
-  completed_plans: 0
+  completed_plans: 1
 milestone_name: milestone
 ---
 
@@ -29,8 +29,8 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 ## Current Position
 
 Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 1 of 11
-Status: Executing Phase 01
+Plan: 2 of 11
+Status: In progress
 Last activity: 2026-12-28 — Phase 01 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -55,6 +55,11 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: -
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01 P01 | 3 min | 3 tasks | 23 files |
 
 ## Accumulated Context
 
@@ -67,6 +72,8 @@ Recent decisions affecting current work:
 - [Phase 1]: The pull cursor is a server-assigned sequence number, not a timestamp
 - [Phase 1]: No `blood_group` or `allergies` columns
 - [Phase 1]: One row per visit, edited in place
+- [Phase 01]: Worker compatibility_date is 2026-12-17, the newest the installed workerd supports
+- [Phase 01]: Worker error handler logs method, path and error name only, because messages can quote the request body
 
 ### Pending Todos
 
@@ -97,6 +104,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-27T18:01:52.170Z
-Stopped at: Phase 1 UI-SPEC approved
-Resume file: .planning/phases/01-foundation-and-unit-login/01-UI-SPEC.md
+Last session: 2026-12-28T05:30:39.155Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None
