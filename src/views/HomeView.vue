@@ -51,6 +51,18 @@ async function load(limit = PAGE) {
   if (end.value && !ended && !failed.value) observer?.observe(end.value)
 }
 
+// Pressing "Try again" removes the button, which would leave focus on body.
+const failedBlock = ref<HTMLElement>()
+async function retry() {
+  const before = patients.value?.length ?? 0
+  await load()
+  await nextTick()
+  if (failed.value) return failedBlock.value?.querySelector('button')?.focus()
+  if (!before) return lookup.value?.focus()
+  const next = patients.value?.[before] ?? patients.value?.at(-1)
+  if (next) recent.value?.focus(next.id)
+}
+
 function open(patient: Patient) {
   router.push({ name: 'patient', params: { id: patient.id } })
 }
@@ -142,9 +154,9 @@ onUnmounted(() => {
           />
           <PatientTable v-else ref="recent" :patients="patients" @open="openRecent" />
         </template>
-        <div v-if="failed" class="failed">
+        <div v-if="failed" ref="failedBlock" class="failed">
           <p role="alert">Could not load patients.</p>
-          <AppButton variant="secondary" @click="load()">Try again</AppButton>
+          <AppButton variant="secondary" @click="retry">Try again</AppButton>
         </div>
         <!-- When this comes into view, the next page is loaded. -->
         <div ref="end" />

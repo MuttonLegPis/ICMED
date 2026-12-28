@@ -176,10 +176,10 @@ test('a failed first load can be tried again', async () => {
   expect(view.get('[role="alert"]').text()).toBe(NOT_LOADED)
   expect(view.find('table').exists()).toBe(false)
   expect(view.text()).not.toContain('No patients yet')
-  await button(view, 'Try again').trigger('click')
-  await flushPromises()
+  await tryAgain(view)
   expect(rows(view)).toHaveLength(1)
   expect(view.text()).not.toContain(NOT_LOADED)
+  expect(document.activeElement).toBe(lookupField(view).element)
 })
 
 test('a failed later page keeps the rows and waits to be asked', async () => {
@@ -190,10 +190,46 @@ test('a failed later page keeps the rows and waits to be asked', async () => {
   expect(rows(view)).toHaveLength(50)
   expect(list).toHaveBeenCalledTimes(2)
   expect(view.get('table ~ div [role="alert"]').text()).toBe(NOT_LOADED)
-  await button(view, 'Try again').trigger('click')
-  await flushPromises()
+  await tryAgain(view)
   expect(rows(view)).toHaveLength(60)
+  expect(nameIn(view, 50).text()).toBe('Patient 10')
+  expect(document.activeElement).toBe(nameIn(view, 50).element)
 })
+
+test('a retry that finds no more rows leaves focus on the last one', async () => {
+  const { view, list } = await open(withPatients(...many(50)))
+  list.mockRejectedValueOnce(new AdapterError('internal'))
+  await scrollToEnd()
+  await tryAgain(view)
+  expect(rows(view)).toHaveLength(50)
+  expect(document.activeElement).toBe(nameIn(view, 49).element)
+})
+
+test.each([
+  ['the first load', 0],
+  ['a later page', 60],
+])('a retry of %s that fails again leaves focus on Try again', async (_, count) => {
+  const adapter = withPatients(...many(count))
+  const list = vi.spyOn(adapter, 'listRecentPatients')
+  if (!count) list.mockRejectedValueOnce(new AdapterError('internal'))
+  const { view } = await open(adapter)
+  if (count) {
+    list.mockRejectedValueOnce(new AdapterError('internal'))
+    await scrollToEnd()
+  }
+  list.mockRejectedValueOnce(new AdapterError('internal'))
+  await tryAgain(view)
+  expect(view.get('[role="alert"]').text()).toBe(NOT_LOADED)
+  expect(document.activeElement).toBe(button(view, 'Try again').element)
+})
+
+// Focused first: a scripted click does not move focus, and the field's autofocus would pass the test.
+async function tryAgain(view: View) {
+  const again = button(view, 'Try again')
+  again.element.focus()
+  await again.trigger('click')
+  await flushPromises()
+}
 
 const LABEL = 'Find by patient code'
 const NOT_A_CODE = 'Enter a patient code, for example VAS-12 or 12.'
