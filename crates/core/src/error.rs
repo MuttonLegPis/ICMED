@@ -15,6 +15,10 @@ pub enum CoreError {
     Hashing,
     #[error("no secure random numbers available")]
     Random,
+    #[error("the server address must use https")]
+    InvalidServerUrl,
+    #[error("something went wrong inside the app")]
+    Internal,
 }
 
 impl CoreError {
@@ -28,6 +32,8 @@ impl CoreError {
             Self::InvalidDate => "invalid_date",
             Self::Hashing => "hashing",
             Self::Random => "random",
+            Self::InvalidServerUrl => "invalid_server_url",
+            Self::Internal => "internal",
         }
     }
 }

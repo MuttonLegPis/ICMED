@@ -2,6 +2,7 @@ pub mod auth;
 pub mod db;
 pub mod error;
 pub mod model;
+pub mod server;
 pub mod session;
 pub mod sync;
 pub mod time;
@@ -9,6 +10,7 @@ pub mod time;
 pub use db::open_db;
 pub use error::CoreError;
 pub use rusqlite::Connection;
+pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};
 pub use session::SessionState;
 
 #[cfg(test)]
