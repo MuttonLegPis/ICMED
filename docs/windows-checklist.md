@@ -29,7 +29,7 @@ npm ci
 npm run tauri -- build
 ```
 
-- [ ] The build finishes without an error. Expected: the installer is at `target/release/bundle/nsis/icmed_0.1.0_x64-setup.exe`.
+- [ ] The build finishes without an error. Expected: the installer is at `target/release/bundle/nsis/icmed_1.0.0-beta_x64-setup.exe`.
 
 Only the dev PC needs Node, Rust and the C++ tools. To test on another Windows 11 PC, copy only the installer file
 there, for example on a USB stick. Nothing is uploaded anywhere for this.
