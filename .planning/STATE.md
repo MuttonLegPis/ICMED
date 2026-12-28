@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 02
 current_phase_name: Patients and Case Files
 status: executing
-stopped_at: "Paused in phase 02 plan 05 at task 2/2: build the match panel"
-last_updated: "2026-12-28T12:58:42.375Z"
+stopped_at: Completed 02-05-PLAN.md
+last_updated: "2026-12-28T18:29:03.335Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 02 execution started
-state_head: 16bb4f9448b225201359fb2006926318c7887d18
+state_head: a3ee0d500d216769f889f7f5a0b4920a58ba650b
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 17
-  completed_plans: 15
+  completed_plans: 16
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 02 (Patients and Case Files) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: In progress
 Last activity: 2026-12-28 — Phase 02 execution started
 
@@ -74,6 +74,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 PP02 | 6 min | 3 tasks | 8 files |
 | Phase 02 P03 | 4 min | 2 tasks | 11 files |
 | Phase 02 P04 | 6 min | 3 tasks | 16 files |
+| Phase 02 P05 | 10min | 2 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -119,6 +120,7 @@ Recent decisions affecting current work:
 - [Phase 02]: Screen tests of a routed view push the route and mount RouterView; jsdom gaps are stubbed once in src/test-setup.ts
 - [Phase 02]: Every screen starts scrolled to the top (router.afterEach); Home scrolls back to its place itself after Back
 - [Phase 02]: A typed patient code is read by one Rust function, parse_code; the memory adapter keeps only a short pattern
+- [Phase 02]: Possible-patient matching runs in Rust, scanning names on each check with no stored key column; the memory adapter matches same mobile and same words only
 
 ### Pending Todos
 
@@ -145,6 +147,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T12:58:42.165Z
-Stopped at: Paused in phase 02 plan 05 at task 2/2: build the match panel
+Last session: 2026-12-28T18:29:03.148Z
+Stopped at: Completed 02-05-PLAN.md
 Resume file: None
