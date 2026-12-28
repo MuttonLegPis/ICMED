@@ -7,7 +7,7 @@ review: 02-REVIEW.md
 
 | Finding | Severity | Disposition |
 |---|---|---|
-| CR-01 | critical | open |
+| CR-01 | critical | accepted (user override at UAT test 8, 2026-12-29) |
 | WR-01 | warning | open |
 | IN-01 | info | open |
 | IN-02 | info | open |
