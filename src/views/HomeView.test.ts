@@ -187,3 +187,117 @@ test('a failed later page keeps the rows and waits to be asked', async () => {
   await flushPromises()
   expect(rows(view)).toHaveLength(60)
 })
+
+const LABEL = 'Find by patient code'
+const NOT_A_CODE = 'Enter a patient code, for example VAS-12 or 12.'
+
+function lookupField(view: View) {
+  const label = view.findAll('label').find((l) => l.text() === LABEL)
+  expect(label, `a field labelled ${LABEL}`).toBeDefined()
+  const id = label!.attributes('for')
+  return view.get<HTMLInputElement>(`[id="${id}"]`)
+}
+/** What is written under the field and read with it. */
+const described = (view: View) =>
+  lookupField(view)
+    .attributes('aria-describedby')!
+    .split(' ')
+    .map((id) => view.get(`[id="${id}"]`).text())
+async function lookUp(view: View, text: string) {
+  await lookupField(view).setValue(text)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+}
+const twins = () => [
+  patient({ duplicateCode: true }),
+  patient({ id: 'b', fullName: 'Bharat Shah', duplicateCode: true }),
+]
+
+test('the lookup field has focus when Home opens, and says what to type', async () => {
+  const { view } = await open(withPatients(patient()))
+  expect(document.activeElement).toBe(lookupField(view).element)
+  expect(lookupField(view).attributes('autocomplete')).toBe('off')
+  expect(described(view)).toEqual(['For example VAS-12, or 12 for a Vasna patient.'])
+})
+
+test('Open file opens the one patient with the code, and so does Enter', async () => {
+  for (const act of [
+    (view: View) => button(view, 'Open file').trigger('click'),
+    // Enter in the field submits the form, which has a submit button.
+    (view: View) => view.get('form').trigger('submit'),
+  ]) {
+    const { view, router } = await open(withPatients(patient()))
+    expect(button(view, 'Open file').attributes('type')).toBe('submit')
+    await lookupField(view).setValue('12')
+    expect(router.currentRoute.value.name).toBe('home') // not while typing
+    await act(view)
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe('a')
+    expect(view.get('h1').text()).toBe('Asha Patel')
+  }
+})
+
+test.each([
+  ['', NOT_A_CODE],
+  ['Asha', NOT_A_CODE],
+  ['99', 'No patient has the code VAS-0099. Check the number and try again.'],
+])('looking up "%s" explains itself under the field', async (text, message) => {
+  const { view } = await open(withPatients(patient()))
+  await button(view, 'Open file').element.focus()
+  await lookUp(view, text)
+  expect(described(view)).toContain(message)
+  expect(lookupField(view).element.value).toBe(text)
+  expect(document.activeElement).toBe(lookupField(view).element)
+  expect(view.findAll('table')).toHaveLength(1)
+})
+
+test('a search that fails says so and keeps the text', async () => {
+  const { view } = await open(
+    new MemoryAdapter({ patients: [patient()], errors: { findPatientByCode: new AdapterError('internal') } }),
+  )
+  await button(view, 'Open file').element.focus()
+  await lookUp(view, '12')
+  expect(described(view)).toContain('Could not search. Try again.')
+  expect(lookupField(view).element.value).toBe('12')
+  expect(document.activeElement).toBe(lookupField(view).element)
+})
+
+test('a code that two patients have lists both, until the field is edited', async () => {
+  const { view, router } = await open(withPatients(...twins()))
+  await lookUp(view, 'vas 12')
+  const [matches, recent] = view.findAll('table')
+  expect(recent).toBeDefined()
+  const found = matches.findAll('tbody tr')
+  expect(found).toHaveLength(2)
+  expect(found.every((row) => row.text().includes('Duplicate code'))).toBe(true)
+  expect(document.activeElement).toBe(lookupField(view).element)
+
+  await lookupField(view).setValue('vas 1')
+  expect(view.findAll('table')).toHaveLength(1)
+
+  await lookUp(view, '12')
+  await view.findAll('table')[0].findAll('button')[1].trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.params.id).toBe('b')
+})
+
+test('typing removes the error', async () => {
+  const { view } = await open(withPatients(patient()))
+  await lookUp(view, 'Asha')
+  await lookupField(view).setValue('Ash')
+  expect(view.text()).not.toContain(NOT_A_CODE)
+  expect(lookupField(view).attributes('aria-invalid')).toBeUndefined()
+})
+
+test('an answer for text that has since changed is ignored', async () => {
+  const adapter = withPatients(patient())
+  let answer!: (found: { code: string; patients: Patient[] }) => void
+  vi.spyOn(adapter, 'findPatientByCode').mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const { view, router } = await open(adapter)
+  await lookUp(view, '12')
+  await lookupField(view).setValue('123')
+  answer({ code: 'VAS-0012', patients: [patient()] })
+  await flushPromises()
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(view.text()).not.toContain('No patient has')
+})

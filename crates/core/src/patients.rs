@@ -36,6 +36,13 @@ pub struct PatientRecord {
     pub duplicate_code: bool,
 }
 
+#[derive(Serialize)]
+pub struct CodeLookup {
+    /// The code searched for. None when the text is not a code.
+    pub code: Option<String>,
+    pub patients: Vec<PatientRecord>,
+}
+
 // A pulled patient can arrive before its case file, hence the LEFT JOIN.
 const SELECT_PATIENT: &str = "\
     SELECT p.id, p.clinic_id, p.patient_code, p.full_name, p.gender, p.age, p.age_recorded_on, \
@@ -190,6 +197,13 @@ impl ClinicCore {
              ORDER BY CAST(substr(p.patient_code, 5) AS INTEGER) DESC, p.id LIMIT ?2 OFFSET ?3"
         );
         self.patients(&sql, params![unit, limit, offset])
+    }
+
+    pub fn find_patient_by_code(&self, _text: &str) -> Result<CodeLookup, CoreError> {
+        Ok(CodeLookup {
+            code: None,
+            patients: Vec::new(),
+        })
     }
 
     fn patients(&self, sql: &str, params: impl Params) -> Result<Vec<PatientRecord>, CoreError> {
@@ -537,6 +551,53 @@ mod tests {
     }
 
     #[test]
+    fn a_typed_code_is_read_in_any_case_with_or_without_prefix_spaces_and_zeros() {
+        let (_folder, core) = pc("vasna");
+        let read = |typed: &str| core.find_patient_by_code(typed).unwrap().code;
+        for (typed, code) in [
+            ("VAS-12", "VAS-0012"),
+            ("vas 12", "VAS-0012"),
+            ("vas12", "VAS-0012"),
+            ("VAS-0012", "VAS-0012"),
+            ("12", "VAS-0012"),
+            (" 0012 ", "VAS-0012"),
+            ("VAD-3", "VAD-0003"),
+            ("10000", "VAS-10000"),
+        ] {
+            assert_eq!(read(typed).as_deref(), Some(code), "{typed}");
+        }
+        for typed in ["", "   ", "VAS", "Ramesh", "12a", "9876543210"] {
+            assert_eq!(read(typed), None, "{typed}");
+        }
+        let (_folder, core) = pc("vadodara");
+        let found = core.find_patient_by_code("12").unwrap();
+        assert_eq!(found.code.as_deref(), Some("VAD-0012"));
+    }
+
+    #[test]
+    fn a_code_finds_the_patients_that_have_it_and_are_not_trashed() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "b", Some("VAS-0001"), false);
+        insert(&core, "a", Some("VAS-0001"), false);
+        insert(&core, "trashed", Some("VAS-0002"), true);
+        let ids = |typed: &str| -> Vec<(String, bool)> {
+            let found = core.find_patient_by_code(typed).unwrap();
+            found
+                .patients
+                .into_iter()
+                .map(|p| (p.id, p.duplicate_code))
+                .collect()
+        };
+        assert_eq!(ids("1"), [("a".into(), true), ("b".into(), true)]);
+        assert!(ids("2").is_empty());
+        assert!(ids("3").is_empty());
+        assert_eq!(
+            core.find_patient_by_code("3").unwrap().code.as_deref(),
+            Some("VAS-0003")
+        );
+    }
+
+    #[test]
     fn a_locked_app_reads_and_writes_no_patient() {
         let (folder, core) = pc("vasna");
         let id = core.register_patient(&input("Test Patient")).unwrap();
@@ -544,6 +605,7 @@ mod tests {
         let core = start(&folder, &Fake::new());
         assert_eq!(code(core.get_patient(&id)), "internal");
         assert_eq!(code(core.list_recent_patients(0, 50)), "internal");
+        assert_eq!(code(core.find_patient_by_code("1")), "internal");
         refused(&core, &input("Test Patient"), "locked");
     }
 
