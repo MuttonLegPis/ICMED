@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { columns, PUSH_MAX_BYTES, pushSchema, type Table, TABLES } from './schema'
+import { columns, PULL_MAX_ROWS, PUSH_MAX_BYTES, pushSchema, type Table, TABLES } from './schema'
 
 type Row = Record<string, string | number | null>
 
@@ -14,6 +14,10 @@ function upsertSql(table: Table) {
     ON CONFLICT(id) DO UPDATE SET ${[...updates, 'seq'].map((name) => `${name} = excluded.${name}`).join(', ')}
     WHERE excluded.updated_at > ${table}.updated_at
     RETURNING id`
+}
+
+export function pullSql(table: Table) {
+  return `SELECT ${columns(table).join(', ')}, seq FROM ${table} WHERE seq > ? ORDER BY seq LIMIT ${PULL_MAX_ROWS}`
 }
 
 export const syncRoutes = new Hono<{ Bindings: Env }>()
@@ -67,3 +71,26 @@ syncRoutes.post(
     })
   },
 )
+
+syncRoutes.get('/pull', async (c) => {
+  const since = c.req.query('since') ?? '0'
+  // At most 15 digits, so the number is exact.
+  if (!/^\d{1,15}$/.test(since)) return c.json({ error: 'invalid_request' }, 400)
+
+  // One batch is one snapshot: reading table by table could step past a row pushed in between.
+  const results = await c.env.DB.batch<Row & { seq: number }>(
+    TABLES.map((table) => c.env.DB.prepare(pullSql(table)).bind(Number(since))),
+  )
+  const merged = results
+    .flatMap((result, i) => result.results.map(({ seq, ...row }) => ({ table: TABLES[i], seq, row })))
+    .sort((a, b) => a.seq - b.seq)
+  const changes = merged.slice(0, PULL_MAX_ROWS)
+
+  return c.json({
+    changes,
+    // The last row sent, never a table maximum, which could be past rows left for the next page.
+    cursor: changes.at(-1)?.seq ?? Number(since),
+    has_more: merged.length > PULL_MAX_ROWS || results.some((result) => result.results.length === PULL_MAX_ROWS),
+    server_time: new Date().toISOString(),
+  })
+})

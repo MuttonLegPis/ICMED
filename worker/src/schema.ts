@@ -3,6 +3,8 @@ import { z } from 'zod'
 
 export const PUSH_MAX_ROWS = 100
 export const PUSH_MAX_BYTES = 1024 * 1024
+// shortcut: pages are limited by rows, not bytes; add a byte limit if long notes make pulls fail.
+export const PULL_MAX_ROWS = 500
 
 const id = z.uuid()
 // One fixed format: the newest edit is decided by comparing these as strings.

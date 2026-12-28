@@ -54,7 +54,7 @@ describe('POST /auth/login', () => {
     })
     const hours = (Date.parse(body.expires_at) - Date.parse(body.server_time)) / 3_600_000
     expect(hours).toBeCloseTo(12, 2)
-    expect((await pull(`Bearer ${body.token}`)).status).toBe(404)
+    expect((await pull(`Bearer ${body.token}`)).status).toBe(200)
   })
 
   test('a wrong password and an unknown username look the same', async () => {
@@ -130,7 +130,7 @@ describe('POST /auth/login', () => {
 describe('/sync token check', () => {
   test('a valid token passes', async () => {
     const { id } = await seedUser()
-    expect((await pull(`Bearer ${await sign(id)}`)).status).toBe(404)
+    expect((await pull(`Bearer ${await sign(id)}`)).status).toBe(200)
   })
 
   test.each<[string, (id: string) => Promise<string | undefined>]>([
