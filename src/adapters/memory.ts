@@ -1,4 +1,5 @@
 // In-memory adapter for screen tests and the browser preview. Never part of a release build.
+import { istToday } from '../ist-date'
 import type { ClinicId, SessionState } from '../types/session'
 import {
   AdapterError,
@@ -124,7 +125,7 @@ export class MemoryAdapter implements DataAdapter {
     const numbers = this.data.patients
       .filter((p) => p.patientCode?.startsWith(`${prefix}-`))
       .map((p) => Number(p.patientCode!.slice(4)))
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    const today = istToday()
     const id = crypto.randomUUID()
     this.data.patients.push({
       id,
@@ -140,6 +141,19 @@ export class MemoryAdapter implements DataAdapter {
       duplicateCode: false,
     })
     return id
+  }
+
+  async updatePatient(id: string, input: PatientInput, keepAge: boolean) {
+    this.check('updatePatient')
+    const patient = this.data.patients.find((p) => p.id === id)
+    if (!patient) throw new AdapterError('internal')
+    Object.assign(patient, {
+      fullName: input.fullName.trim(),
+      gender: input.gender,
+      phone: input.phone.trim() || null,
+      address: input.address.trim() || null,
+      ...(!keepAge && { age: input.age, ageRecordedOn: input.age === null ? null : istToday() }),
+    })
   }
 
   async getPatient(id: string) {

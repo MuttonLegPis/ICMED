@@ -174,6 +174,19 @@ pub async fn find_patient_matches(
 }
 
 #[tauri::command]
+pub async fn update_patient(
+    id: String,
+    input: PatientInput,
+    keep_age: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    blocking(core(&state)?, move |core| {
+        core.update_patient(&id, &input, keep_age)
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn close_app(app: AppHandle) {
     app.exit(0);
 }

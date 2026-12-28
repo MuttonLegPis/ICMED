@@ -78,6 +78,8 @@ export interface DataAdapter {
   findPatientByCode(text: string): Promise<CodeLookup>
   /** Patients of both units who may be the one being registered. */
   findPatientMatches(name: string, phone: string): Promise<PatientMatches>
+  /** With keepAge, the stored age and its date stay and input.age is ignored. */
+  updatePatient(id: string, input: PatientInput, keepAge: boolean): Promise<void>
 }
 
 export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')

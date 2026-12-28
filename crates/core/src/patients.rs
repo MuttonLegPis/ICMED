@@ -6,7 +6,10 @@ use rusqlite::{OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{ClinicCore, CoreError, time::ist_today};
+use crate::{
+    ClinicCore, CoreError,
+    time::{ist_today, now_utc},
+};
 
 /// What the form sends. No Debug, because it holds patient details.
 #[derive(Deserialize)]
@@ -204,8 +207,8 @@ struct Cleaned<'a> {
 }
 
 /// Every rule for typed patient details. The limits are the Worker's (worker/src/schema.ts),
-/// in UTF-16 units: a longer value could never sync.
-fn clean(input: &PatientInput) -> Result<Cleaned<'_>, CoreError> {
+/// in UTF-16 units: a longer value could never sync. `age` is apart, as an edit may ignore it.
+fn clean(input: &PatientInput, age: Option<i64>) -> Result<Cleaned<'_>, CoreError> {
     let cleaned = Cleaned {
         name: input
             .full_name
@@ -213,7 +216,7 @@ fn clean(input: &PatientInput) -> Result<Cleaned<'_>, CoreError> {
             .collect::<Vec<_>>()
             .join(" "),
         gender: &input.gender,
-        age: input.age,
+        age,
         phone: normalize_mobile(&input.phone),
         address: optional(&input.address),
     };
@@ -232,7 +235,7 @@ impl ClinicCore {
     pub fn register_patient(&self, input: &PatientInput) -> Result<String, CoreError> {
         let meta = self.new_row_meta()?;
         let prefix = unit_prefix(&meta.clinic_id)?;
-        let patient = clean(input)?;
+        let patient = clean(input, input.age)?;
         let today = ist_today();
 
         let mut db = self.db();
@@ -277,13 +280,38 @@ impl ClinicCore {
         Ok(meta.id)
     }
 
-    /// Changes a patient's details, never the code or the unit.
+    /// Changes a patient's details, never the code or the unit. With `keep_age` the stored age
+    /// and its date stay, and `input.age` is not read.
     pub fn update_patient(
         &self,
-        _id: &str,
-        _input: &PatientInput,
-        _keep_age: bool,
+        id: &str,
+        input: &PatientInput,
+        keep_age: bool,
     ) -> Result<(), CoreError> {
+        // Only for the session check: a locked app changes nothing.
+        self.new_row_meta()?;
+        let patient = clean(input, input.age.filter(|_| !keep_age))?;
+        let changed = self.db().execute(
+            "UPDATE patients SET full_name = ?2, phone = ?3, gender = ?4, address = ?5, \
+             age = CASE WHEN ?6 THEN age ELSE ?7 END, \
+             age_recorded_on = CASE WHEN ?6 THEN age_recorded_on ELSE ?8 END, \
+             updated_at = ?9, sync_status = 'pending' \
+             WHERE id = ?1 AND deleted_at IS NULL",
+            params![
+                id,
+                patient.name,
+                patient.phone,
+                patient.gender,
+                patient.address,
+                keep_age,
+                patient.age,
+                patient.age.map(|_| ist_today()),
+                now_utc(),
+            ],
+        )?;
+        if changed == 0 {
+            return Err(CoreError::Internal);
+        }
         Ok(())
     }
 
@@ -831,7 +859,10 @@ mod tests {
     fn an_edit_changes_the_details_and_marks_the_patient_to_be_sent() {
         let (_folder, core) = pc("vasna");
         let id = synced(&core);
-        let case_file = text(&core, "SELECT quote(id) || updated_at || sync_status FROM case_files");
+        let case_file = text(
+            &core,
+            "SELECT quote(id) || updated_at || sync_status FROM case_files",
+        );
         let edited = PatientInput {
             full_name: "  New   Name ".into(),
             gender: "other".into(),
@@ -855,7 +886,10 @@ mod tests {
             "pending 1"
         );
         assert_eq!(
-            text(&core, "SELECT quote(id) || updated_at || sync_status FROM case_files"),
+            text(
+                &core,
+                "SELECT quote(id) || updated_at || sync_status FROM case_files"
+            ),
             case_file
         );
     }

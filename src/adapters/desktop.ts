@@ -60,4 +60,6 @@ export class DesktopSqliteAdapter implements DataAdapter {
   listRecentPatients = (offset: number, limit: number) => call<Patient[]>('list_recent_patients', { offset, limit })
   findPatientByCode = (text: string) => call<CodeLookup>('find_patient_by_code', { text })
   findPatientMatches = (name: string, phone: string) => call<PatientMatches>('find_patient_matches', { name, phone })
+  updatePatient = (id: string, input: PatientInput, keepAge: boolean) =>
+    call<void>('update_patient', { id, input, keepAge })
 }
