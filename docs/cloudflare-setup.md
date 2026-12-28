@@ -26,11 +26,58 @@ The free plan is enough to start. Never paste the token or any password into cha
 
 6. **Say it is done.** Claude loads the file before deploying, so you only need to report that it is done.
 
-## Later, after the Worker code exists
+## Accounts and passwords (you run these)
 
-These commands do not work yet. Exact commands will be added here when Phase 1 builds them.
+Open **PowerShell** (not Git Bash, where the hidden password prompt may not work), go to the project folder with `cd D:\Codespace\ICMED`, and run one command per unit. Type the password (10 characters or more) twice. Use a different password for each unit and keep both somewhere safe: setting up each PC needs them.
 
-7. Create the D1 database (Asia-Pacific location) and apply the table migrations.
-8. Set one Worker secret, `JWT_SECRET`, as a long random value.
-9. Deploy the Worker and note its address.
-10. Run the account script to create the Vasna and Vadodara logins. Type each password when asked (10 characters or more). The same script resets a forgotten password.
+```powershell
+node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit vasna --production
+node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit vadodara --production
+```
+
+**Resetting a forgotten password** is the same command for that unit. A reset signs out the tokens already issued and clears a lockout from wrong tries. A PC picks up the new password at its next online login; until then it still opens with the old one.
+
+## Setup and deploy (done once by Claude)
+
+The live server is `https://icmed-api.ishaclinic.workers.dev`, also saved in `src-tauri/api-url.txt` and built into the app. `icmed-api-staging` is a separate copy with its own database, for testing with made-up rows.
+
+Every command here runs in **Git Bash** from the project folder. Load the credentials first in each new window:
+
+```bash
+cd /d/Codespace/ICMED
+source ~/.config/icmed/cloudflare.env
+npm ci && npm --prefix worker ci   # only if node_modules is missing
+```
+
+Databases (already created; their ids are in `worker/wrangler.jsonc`):
+
+```bash
+npm --prefix worker run wrangler -- d1 create icmed --location apac
+npm --prefix worker run wrangler -- d1 create icmed-staging --location apac
+```
+
+Staging, always first: table migrations, secret (first time only), deploy, test.
+
+```bash
+npm --prefix worker run wrangler -- d1 migrations apply icmed-staging --env staging --remote
+node -e 'process.stdout.write(require("crypto").randomBytes(48).toString("base64url"))' | npm --prefix worker run --silent wrangler -- secret put JWT_SECRET --env staging
+npm --prefix worker run wrangler -- deploy --env staging
+node scripts/smoke.mjs --staging --url https://icmed-api-staging.ishaclinic.workers.dev
+```
+
+The test gives the staging `vasna` login a random password and leaves 1,200 made-up rows in the staging database. Never point it at the live server.
+
+Live, after staging passes. The empty `--env=""` means the live server.
+
+```bash
+npm --prefix worker run wrangler -- d1 migrations apply icmed --env="" --remote
+node -e 'process.stdout.write(require("crypto").randomBytes(48).toString("base64url"))' | npm --prefix worker run --silent wrangler -- secret put JWT_SECRET --env=""
+npm --prefix worker run wrangler -- deploy --env=""
+curl -s -o /dev/null -w '%{http_code}\n' https://icmed-api.ishaclinic.workers.dev/sync/pull   # expect 401
+```
+
+The secret is never shown or saved. Setting a new one later signs everyone out until their next online login.
+
+## Limits to watch
+
+The free plan allows 500 MB per database. At full use the records are estimated to reach that in roughly three years, so check the database size in the dashboard now and then.

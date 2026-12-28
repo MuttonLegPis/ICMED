@@ -4,12 +4,14 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
   "observability": { "enabled": true },
-  // database_id stays all zeros until plan 01-09 creates the databases.
+  // Preview URLs would keep every old version reachable, against the same database.
+  "workers_dev": true,
+  "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "icmed",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "0b4fcc28-5035-4381-a30b-6baccad02db0",
       "migrations_dir": "migrations"
     }
   ],
@@ -21,7 +23,7 @@
         {
           "binding": "DB",
           "database_name": "icmed-staging",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "210f0271-b4be-41cd-a7c3-a276a9898b44",
           "migrations_dir": "migrations"
         }
       ]
