@@ -37,15 +37,15 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
   - The registering unit is assigned from the login
   - Each patient has exactly one case file
   - Blood group and allergies do not appear on the form (R7)
-- [ ] **REQ-duplicate-patient-warning**: The doctor is warned about possible duplicates when adding a patient
+- [x] **REQ-duplicate-patient-warning**: The doctor is warned about possible duplicates when adding a patient
   - A warning appears when the name or mobile number matches an existing patient
   - The warning offers to open that file or continue
-- [ ] **REQ-patient-age**: Age is typed once and shown as an approximate current age
+- [x] **REQ-patient-age**: Age is typed once and shown as an approximate current age
   - The date the age was entered is stored (`age_recorded_on`)
 - [x] **REQ-patient-codes**: Each patient gets a readable code prefixed by unit
   - Codes follow `VAD-0001` (Vadodara) and `VAS-0001` (Vasna), with at least 4 digits
   - Patients can be found by code
-- [ ] **REQ-case-file-page**: Opening a patient goes straight to a document-style, full-screen case file page
+- [x] **REQ-case-file-page**: Opening a patient goes straight to a document-style, full-screen case file page
   - A clear Back action returns to the list
   - Basic info is a slim bar that stays visible while scrolling, with an Edit button for the full form
 
@@ -140,10 +140,10 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-schema-and-sync-api | Phase 1 | Complete |
 | REQ-unit-login | Phase 1 | Complete |
 | REQ-patient-registration | Phase 2 | Complete |
-| REQ-duplicate-patient-warning | Phase 2 | Pending |
-| REQ-patient-age | Phase 2 | Pending |
+| REQ-duplicate-patient-warning | Phase 2 | Complete |
+| REQ-patient-age | Phase 2 | Complete |
 | REQ-patient-codes | Phase 2 | Complete |
-| REQ-case-file-page | Phase 2 | Pending |
+| REQ-case-file-page | Phase 2 | Complete |
 | REQ-visit-entry | Phase 3 | Pending |
 | REQ-visit-history | Phase 3 | Pending |
 | REQ-rich-text | Phase 3 | Pending |

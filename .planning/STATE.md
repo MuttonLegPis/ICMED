@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 02
 current_phase_name: Patients and Case Files
-status: executing
-stopped_at: Completed 02-05-PLAN.md
-last_updated: "2026-12-28T18:29:03.335Z"
+status: verifying
+stopped_at: Completed 02-06-PLAN.md
+last_updated: "2026-12-28T18:35:15.196Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 02 execution started
-state_head: a3ee0d500d216769f889f7f5a0b4920a58ba650b
+state_head: 4f2933a20df6e827b15341fe7b52ac9873395a81
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
 milestone_name: milestone
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 
 Phase: 02 (Patients and Case Files) — EXECUTING
 Plan: 6 of 6
-Status: In progress
+Status: Phase complete — ready for verification
 Last activity: 2026-12-28 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
@@ -75,6 +75,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 02 P03 | 4 min | 2 tasks | 11 files |
 | Phase 02 P04 | 6 min | 3 tasks | 16 files |
 | Phase 02 P05 | 10min | 2 tasks | 14 files |
+| Phase 02 P06 | 5 min | 3 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -121,6 +122,8 @@ Recent decisions affecting current work:
 - [Phase 02]: Every screen starts scrolled to the top (router.afterEach); Home scrolls back to its place itself after Back
 - [Phase 02]: A typed patient code is read by one Rust function, parse_code; the memory adapter keeps only a short pattern
 - [Phase 02]: Possible-patient matching runs in Rust, scanning names on each check with no stored key column; the memory adapter matches same mobile and same words only
+- [Phase 02]: An Age left as shown on Edit keeps the stored age and its date, and is not range checked
+- [Phase 02]: update_patient names neither patient_code nor clinic_id
 
 ### Pending Todos
 
@@ -147,6 +150,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T18:29:03.148Z
-Stopped at: Completed 02-05-PLAN.md
+Last session: 2026-12-28T18:35:15.033Z
+Stopped at: Completed 02-06-PLAN.md
 Resume file: None
