@@ -219,15 +219,24 @@ try {
   await pressEnter(ws)
   await waitFor(ws, 'Back to patients', 'Test Patient')
 
-  step('check clinic.db: WAL mode, and two patients with one case file each')
+  step('edit the patient offline, and see the new name on the case file and the list')
+  await press(ws, 'Edit patient')
+  await waitFor(ws, 'Save changes')
+  await typeInField(ws, 'Name', 'Edited Patient')
+  await press(ws, 'Save changes')
+  await waitFor(ws, 'Back to patients', 'Edited Patient', 'VAS-0001')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients', 'Edited Patient')
+
+  step('check clinic.db: WAL mode, the edited name, and two patients with one case file each')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
-  const patients = db.prepare('SELECT id, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
+  const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
   const caseFiles = db.prepare('SELECT patient_id FROM case_files').all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
-  const rows = patients.map((p) => `${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
-  if (rows !== 'VAS-0001 vasna pending,VAS-0002 vasna pending') {
+  const rows = patients.map((p) => `${p.full_name} ${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
+  if (rows !== 'Edited Patient VAS-0001 vasna pending,Patient Test VAS-0002 vasna pending') {
     throw new Error(`unexpected patients: ${JSON.stringify(patients)}`)
   }
   const ids = (list) => list.sort().join()
