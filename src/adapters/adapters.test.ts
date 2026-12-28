@@ -1,0 +1,124 @@
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { AdapterError, type AdapterErrorCode } from './DataAdapter'
+import { DesktopSqliteAdapter } from './desktop'
+import { createAdapter } from './index'
+import { MemoryAdapter } from './memory'
+
+afterEach(() => {
+  clearMocks()
+  // clearMocks leaves the object behind, and createAdapter tests for it.
+  Reflect.deleteProperty(window, '__TAURI_INTERNALS__')
+  vi.unstubAllEnvs()
+})
+
+const rejectsWith = (call: Promise<unknown>, code: AdapterErrorCode) =>
+  expect(call).rejects.toMatchObject({ name: 'AdapterError', code })
+
+async function setUp(adapter = new MemoryAdapter()) {
+  const { recoveryCode } = await adapter.beginSetup('vasna', 'preview-only', () => {})
+  await adapter.finishSetup()
+  return { adapter, recoveryCode }
+}
+
+describe('MemoryAdapter', () => {
+  test('goes from setup_required to unlocked, and a restart is locked', async () => {
+    const adapter = new MemoryAdapter()
+    expect(await adapter.getSession()).toEqual({ kind: 'setup_required' })
+    const onProgress = vi.fn()
+    const { clinicId, recoveryCode } = await adapter.beginSetup('vasna', 'preview-only', onProgress)
+    expect(clinicId).toBe('vasna')
+    expect(recoveryCode).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/)
+    expect(onProgress).toHaveBeenCalled()
+    const unlocked = { kind: 'unlocked', clinicId: 'vasna', notice: null }
+    expect(await adapter.finishSetup()).toEqual(unlocked)
+    expect(await adapter.getSession()).toEqual(unlocked)
+    const restarted = new MemoryAdapter(adapter.saved)
+    expect(await restarted.getSession()).toEqual({ kind: 'locked', clinicId: 'vasna' })
+    expect(await restarted.loginWithPassword('preview-only')).toEqual(unlocked)
+  })
+
+  test('stays setup_required without finishSetup', async () => {
+    const adapter = new MemoryAdapter()
+    await adapter.beginSetup('vasna', 'preview-only', () => {})
+    expect(await adapter.getSession()).toEqual({ kind: 'setup_required' })
+    expect(await new MemoryAdapter(adapter.saved).getSession()).toEqual({ kind: 'setup_required' })
+  })
+
+  test('rejects wrong setup, login and reset inputs with the matching code', async () => {
+    await rejectsWith(new MemoryAdapter().beginSetup('vasna', 'nope', () => {}), 'invalid_credentials')
+    await rejectsWith(new MemoryAdapter().beginSetup('vadodara', 'preview-only', () => {}), 'invalid_credentials')
+    const { adapter } = await setUp()
+    await rejectsWith(adapter.loginWithPassword('nope'), 'wrong_password')
+    await rejectsWith(adapter.loginWithRecoveryCode('0000-0000-0000-0000'), 'wrong_recovery_code')
+    await rejectsWith(adapter.resetPc('nope', 'RESET'), 'wrong_secret')
+    await rejectsWith(adapter.resetPc('preview-only', 'reset'), 'wrong_confirmation')
+  })
+
+  test('a recovery code login is unlocked with a notice', async () => {
+    const { adapter, recoveryCode } = await setUp()
+    const typed = ` ${recoveryCode.toLowerCase().replaceAll('-', ' ')} `
+    expect(await adapter.loginWithRecoveryCode(typed)).toEqual({
+      kind: 'unlocked',
+      clinicId: 'vasna',
+      notice: 'recovery_session',
+    })
+  })
+
+  test('resetPc with the recovery code returns to setup', async () => {
+    const { adapter, recoveryCode } = await setUp()
+    expect(await adapter.resetPc(recoveryCode, 'RESET')).toEqual({ kind: 'setup_required' })
+    expect(adapter.saved.setupComplete).toBe(false)
+  })
+
+  test('forced errors and emitted states reach the caller', async () => {
+    const adapter = new MemoryAdapter({ errors: { resetPc: new AdapterError('pending_changes', 3) } })
+    await expect(adapter.resetPc('preview-only', 'RESET')).rejects.toMatchObject({ code: 'pending_changes', count: 3 })
+    const seen = vi.fn()
+    const stop = await adapter.onSessionChanged(seen)
+    const state = { kind: 'startup_error', path: 'C:/x.db', code: 'E1' } as const
+    adapter.emit(state)
+    stop()
+    adapter.emit({ kind: 'setup_required' })
+    expect(seen.mock.calls).toEqual([[state]])
+  })
+})
+
+describe('createAdapter', () => {
+  test('uses the desktop adapter under Tauri, and getSession calls get_session', async () => {
+    const commands: string[] = []
+    mockIPC((cmd) => {
+      commands.push(cmd)
+      return { kind: 'setup_required' }
+    })
+    const adapter = await createAdapter()
+    expect(adapter).toBeInstanceOf(DesktopSqliteAdapter)
+    expect(await adapter.getSession()).toEqual({ kind: 'setup_required' })
+    expect(commands).toEqual(['get_session'])
+    await rejectsWith(adapter.closeApp(), 'internal')
+  })
+
+  test('uses memory in a dev browser and throws in a production one', async () => {
+    expect(await createAdapter()).toBeInstanceOf(MemoryAdapter)
+    vi.stubEnv('DEV', false)
+    await expect(createAdapter()).rejects.toThrow('Tauri')
+  })
+})
+
+const sources = import.meta.glob<string>('/src/**/*.{ts,vue}', { query: '?raw', import: 'default', eager: true })
+
+const importsTauri = (path: string, source: string) =>
+  path !== '/src/adapters/desktop.ts' && !path.endsWith('.test.ts') && /['"`]@tauri-apps\//.test(source)
+
+describe('import rule', () => {
+  test('fails on a sample that imports the Tauri API', () => {
+    expect(importsTauri('/src/views/Sample.vue', "import { invoke } from '@tauri-apps/api/core'")).toBe(true)
+    expect(importsTauri('/src/sample.ts', "await import('@tauri-apps/api/event')")).toBe(true)
+  })
+
+  test('passes on the real tree', () => {
+    expect(Object.keys(sources)).toContain('/src/adapters/desktop.ts')
+    expect(Object.keys(sources)).toContain('/src/App.vue')
+    expect(Object.entries(sources).filter(([path, source]) => importsTauri(path, source)).map(([path]) => path)).toEqual([])
+  })
+})
