@@ -1,0 +1,35 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-28T12:58:27.968Z",
+  "session_id": "9eaebfb9-b39e-4704-908f-f5bbe68ee174",
+  "role": null,
+  "role_id": null,
+  "phase": "02",
+  "phase_name": "Patients and Case Files",
+  "phase_dir": ".planning/phases/02-patients-and-case-files",
+  "plan": 5,
+  "task": 2,
+  "total_tasks": 2,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "02-01..02-04", "name": "Plans 1-4, SUMMARY.md written", "status": "done", "commit": "8faf8c6"},
+    {"id": "02-05 task 1", "name": "Match patient by mobile and name: core, command, both adapters", "status": "done", "commit": "16bb4f9"}
+  ],
+  "remaining_tasks": [
+    {"id": "02-05 task 2", "name": "MatchPanel on the New patient form, then SUMMARY and state updates", "status": "not_started"},
+    {"id": "02-06", "name": "Edit patient details, then check the whole phase", "status": "not_started"}
+  ],
+  "blockers": [
+    {"description": "Port 8787 is held by another project's workerd (D:/Codespace/nut-cracker)", "type": "external", "workaround": "Run a temporary copy of the smoke script on port 8797 with ICMED_API_URL set, delete it, rebuild normally. Never stop that process."}
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Look at the layout at 1024x640 and 125%/150% scaling", "context": "Nobody has checked it by eye; part of 02-06", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Run plans one at a time on main, no worktrees", "rationale": "GSD base check: local main is far ahead of origin", "phase": "02"}
+  ],
+  "uncommitted_files": [" M .gitattributes", "?? .graphifyignore", "?? .planning/state.json", "?? graphify-out/"],
+  "next_action": "Run /gsd-execute-phase 2 and have the 02-05 executor start at Task 2",
+  "context_notes": "Uncommitted files predate this session; never stage them."
+}
