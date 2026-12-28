@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
-stopped_at: Completed 01-02-PLAN.md
-last_updated: "2026-12-28T05:35:34.427Z"
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-12-28T05:40:13.171Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: 70719fbe8d4606e9467743b22f148dc2d5510a95
+state_head: ddbbe4668d438f97fa467a70b4dbfb54b437f7eb
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 11
-  completed_plans: 2
+  completed_plans: 3
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 ## Current Position
 
 Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 3 of 11
+Plan: 4 of 11
 Status: In progress
 Last activity: 2026-12-28 — Phase 01 execution started
 
@@ -61,6 +61,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 01 P01 | 3 min | 3 tasks | 23 files |
 | Phase 01 P02 | 3 min | 3 tasks | 12 files |
+| Phase 01 P04 | 3min | 3 tasks | 19 files |
 
 ## Accumulated Context
 
@@ -77,6 +78,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Worker error handler logs method, path and error name only, because messages can quote the request body
 - [Phase 01]: A login attempt is counted in one UPDATE before the password is checked, so a parallel burst gets at most 10 checks
 - [Phase 01]: The account script refuses passwords over 256 characters, the most the login route accepts
+- [Phase 01]: MemoryAdapter normalizes recovery codes as Rust will, because screens send the input as typed
+- [Phase 01]: AppDialog listens for Esc and Tab on the document, so they work after a focused control is disabled
 
 ### Pending Todos
 
@@ -107,6 +110,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T05:35:34.369Z
-Stopped at: Completed 01-02-PLAN.md
+Last session: 2026-12-28T05:40:13.109Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
