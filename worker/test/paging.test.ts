@@ -63,15 +63,15 @@ describe('GET /sync/pull', () => {
     await pushAll(changes)
 
     const pages = await pullAll()
-    for (const p of pages) expect(p.changes.length).toBeLessThanOrEqual(500)
-    expect(pages.map((p) => p.changes.length)).toEqual([500, 500, 200])
+    for (const p of pages) expect(p.changes.length).toBeLessThanOrEqual(100)
+    expect(pages.map((p) => p.changes.length)).toEqual(Array(12).fill(100))
     expectRisingSeq(pages)
     expect(keys(pages).sort()).toEqual(changes.map(key).sort())
     // The row is exactly what was pushed, with no seq or sync_status inside it.
     expect(pages[0].changes[0]).toEqual({ table: 'patients', seq: 1, row: changes[0].row })
   })
 
-  test.each([500, 501])('%i rows end with has_more false and nothing missing', async (count) => {
+  test.each([100, 101])('%i rows end with has_more false and nothing missing', async (count) => {
     const changes = visits(count)
     await pushAll(changes)
     const pages = await pullAll()

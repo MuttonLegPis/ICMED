@@ -43,6 +43,13 @@ describe('TextField', () => {
 })
 
 describe('PasswordField', () => {
+  test('hides the text again once the field is cleared', async () => {
+    const field = mount(PasswordField, { props: { label: 'Password', modelValue: 'typed' } })
+    await field.find('button').trigger('click')
+    await field.setProps({ modelValue: '' })
+    expect(field.find('input').attributes('type')).toBe('password')
+  })
+
   test('starts hidden, and Show reveals the text and reads Hide', async () => {
     const field = mount(PasswordField, { props: { label: 'Password', modelValue: 'secret' } })
     const input = field.get('input')

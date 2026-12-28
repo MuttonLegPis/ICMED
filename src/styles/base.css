@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  accent-color: var(--color-accent);
 }
 
 *,
@@ -39,6 +40,11 @@ p {
 :focus-visible {
   outline: var(--focus-width) solid var(--color-accent);
   outline-offset: var(--focus-offset);
+}
+
+/* Headings are focused by script only, and are not controls. */
+h1[tabindex='-1']:focus {
+  outline: none;
 }
 
 /* WebView2 adds its own reveal button, which would sit on top of Show/Hide. */

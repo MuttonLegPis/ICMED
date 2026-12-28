@@ -18,6 +18,7 @@ const { session } = useSession()
 const home = computed(() => (session.value?.kind === 'unlocked' ? session.value : null))
 
 const today = ref('')
+const heading = ref<HTMLElement>()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function refresh() {
@@ -31,7 +32,10 @@ function onVisible() {
 }
 
 refresh()
-onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onMounted(() => {
+  heading.value?.focus()
+  document.addEventListener('visibilitychange', onVisible)
+})
 onUnmounted(() => {
   clearTimeout(timer)
   document.removeEventListener('visibilitychange', onVisible)
@@ -43,7 +47,7 @@ onUnmounted(() => {
     <AppHeader :clinic-id="home.clinicId" />
     <NoticeBanner v-if="home.notice">{{ NOTICES[home.notice] }}</NoticeBanner>
     <main>
-      <h1>Today's visits</h1>
+      <h1 ref="heading" tabindex="-1">Today's visits</h1>
       <p class="date">{{ today }}</p>
       <EmptyState
         heading="No visits today"

@@ -60,7 +60,7 @@ function makeRows() {
   return Array.from({ length: ROWS / 3 }, (_, i) => {
     const patient = { ...base(), patient_code: null, full_name: `Smoke Test ${i + 1}`, phone: null, age: null, age_recorded_on: null, gender: 'female', address: null }
     const file = { ...base(), patient_id: patient.id, opened_date: day }
-    const visit = { ...base(), case_file_id: file.id, visit_date: at, complain: '<p>made-up</p>', treatment: null, footnote: null }
+    const visit = { ...base(), case_file_id: file.id, visit_date: at, complain: `<p>${'made-up '.repeat(150)}</p>`, treatment: `<p>${'made-up '.repeat(150)}</p>`, footnote: null }
     return [
       { table: 'patients', row: patient },
       { table: 'case_files', row: file },

@@ -107,6 +107,8 @@ test('Home rechecks the date when the window becomes visible, and stops its time
   await flushPromises()
   expect(app.text()).toContain('Tuesday, 29 December 2026')
   mounted.splice(0).forEach((w) => w.unmount())
+  // jsdom queues a zero-delay timer for the focused heading. The midnight timer is not zero-delay.
+  vi.advanceTimersByTime(0)
   expect(vi.getTimerCount()).toBe(0)
 })
 

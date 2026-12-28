@@ -25,5 +25,6 @@ const MESSAGES: Record<AdapterErrorCode, string> = {
 
 export function errorMessage(error: unknown): string {
   if (!(error instanceof AdapterError)) return MESSAGES.internal
-  return MESSAGES[error.code].replace('{n}', String(error.count ?? 0))
+  const text = MESSAGES[error.code].replace('{n}', String(error.count ?? 0))
+  return error.count === 1 ? text.replace('changes on this PC have', 'change on this PC has') : text
 }

@@ -232,8 +232,7 @@ impl ClinicCore {
             })?;
         let token = Token::new(&login);
         on_progress(0);
-        self.download(login.token.expose(), on_progress)
-            .map_err(|_| CoreError::DownloadFailed)?;
+        self.download(login.token.expose(), on_progress)?;
 
         let recovery_code = generate_recovery_code()?;
         let normalized = normalize_recovery_code(&recovery_code).ok_or(CoreError::Internal)?;
@@ -327,6 +326,10 @@ impl ClinicCore {
                 .login(&account.username, password)
                 .map_err(|error| match error {
                     ServerError::InvalidCredentials => CoreError::WrongPassword,
+                    // The lock does not stop the local check, so waiting is not needed.
+                    ServerError::LockedOut if !account.password_invalidated => {
+                        CoreError::WrongPassword
+                    }
                     ServerError::LockedOut => CoreError::LockedOut,
                     _ if account.password_invalidated => CoreError::PasswordChangedOffline,
                     _ => CoreError::WrongPasswordOffline,

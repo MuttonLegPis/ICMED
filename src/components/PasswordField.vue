@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import TextField from './TextField.vue'
 
 const props = defineProps<{
@@ -12,6 +12,10 @@ const props = defineProps<{
 const model = defineModel<string>({ default: '' })
 
 const shown = ref(false)
+// A screen clears the field after a failure; the retype must not show.
+watch(model, (value) => {
+  if (!value) shown.value = false
+})
 const capsLock = ref(false)
 const field = ref<InstanceType<typeof TextField>>()
 defineExpose({ focus: () => field.value?.focus() })

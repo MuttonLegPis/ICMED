@@ -256,6 +256,22 @@ fn a_download_that_fails_can_be_run_again() {
 }
 
 #[test]
+fn a_local_database_fault_is_not_reported_as_a_download_failure() {
+    let (folder, server) = (Folder::new(), Fake::new());
+    let core = start(&folder, &server);
+    rusqlite::Connection::open(folder.db())
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER broken BEFORE INSERT ON patients BEGIN SELECT RAISE(ABORT, 'broken'); END",
+        )
+        .unwrap();
+    assert_eq!(
+        code(core.begin_setup("vasna", PASSWORD, &|_| {})),
+        "database"
+    );
+}
+
+#[test]
 fn a_cursor_that_does_not_move_ends_the_download() {
     let (folder, server) = (Folder::new(), Fake::new());
     let core = start(&folder, &server);
@@ -389,7 +405,7 @@ fn a_wrong_password_reports_what_the_server_said() {
     for (error, expected) in [
         (Some(ServerError::Unreachable), "wrong_password_offline"),
         (Some(ServerError::Failed), "wrong_password_offline"),
-        (Some(ServerError::LockedOut), "locked_out"),
+        (Some(ServerError::LockedOut), "wrong_password"),
         (None, "wrong_password"),
     ] {
         server.fail_logins(error);

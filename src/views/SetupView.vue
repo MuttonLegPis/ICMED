@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref } from 'vue'
+import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { useAdapter } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AuthCard from '../components/AuthCard.vue'
@@ -16,6 +16,10 @@ const { setSession } = useSession()
 const step = ref<'form' | 'downloading' | 'code'>('form')
 const busy = ref(false)
 const error = ref('')
+
+// Tells keyboard and screen-reader users that the step changed.
+const heading = ref<HTMLElement>()
+watch(step, () => step.value !== 'form' && heading.value?.focus(), { flush: 'post' })
 
 const unitId = ref('')
 const password = ref('')
@@ -110,13 +114,13 @@ onUnmounted(() => {
     </template>
 
     <template v-else-if="step === 'downloading'">
-      <h1>Downloading records</h1>
+      <h1 ref="heading" tabindex="-1">Downloading records</h1>
       <div class="progress" role="progressbar" aria-label="Downloading records" />
-      <p>{{ rows }} records received. Keep the app open.</p>
+      <p role="status">{{ rows }} records received. Keep the app open.</p>
     </template>
 
     <template v-else>
-      <h1>Save your recovery code</h1>
+      <h1 ref="heading" tabindex="-1">Save your recovery code</h1>
       <p>
         This PC is set up for {{ unit }}. If you forget the password, this code opens the app. Write it down or print it,
         and keep it away from this PC. It will not be shown again.
