@@ -12,7 +12,7 @@ const SCREENS: Record<SessionState['kind'], string> = {
   startup_error: 'startup-error',
 }
 // An unlocked session may also be on a patient screen.
-const UNLOCKED_ROUTES = ['home', 'patient-new', 'patient']
+const UNLOCKED_ROUTES = ['home', 'patient-new', 'patient', 'patient-edit']
 
 const adapter = useAdapter()
 const { session, setSession } = useSession()

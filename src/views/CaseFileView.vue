@@ -56,6 +56,13 @@ onUnmounted(() => {
           </template>
           <h1 v-else-if="failed" ref="heading" tabindex="-1">This case file could not be opened.</h1>
         </div>
+        <AppButton
+          v-if="patient"
+          variant="secondary"
+          @click="router.push({ name: 'patient-edit', params: { id: patient.id } })"
+        >
+          Edit patient
+        </AppButton>
       </div>
     </div>
     <main>
@@ -112,6 +119,7 @@ main {
 
 .who {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--space-xs);
   min-width: 0;

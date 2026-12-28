@@ -18,6 +18,7 @@ export function createAppRouter() {
       { path: '/home', name: 'home', component: HomeView },
       { path: '/patients/new', name: 'patient-new', component: PatientFormView },
       { path: '/patients/:id', name: 'patient', component: CaseFileView },
+      { path: '/patients/:id/edit', name: 'patient-edit', component: PatientFormView },
       { path: '/startup-error', name: 'startup-error', component: StartupErrorView },
     ],
   })

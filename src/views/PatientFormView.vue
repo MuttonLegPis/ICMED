@@ -1,21 +1,30 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useId } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref, useId } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
 import AppHeader from '../components/AppHeader.vue'
 import MatchPanel from '../components/MatchPanel.vue'
+import PatientCode from '../components/PatientCode.vue'
 import TextField from '../components/TextField.vue'
+import { istToday } from '../ist-date'
 import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
+import { currentAge } from '../patient'
 import { useSession } from '../session'
 
 const GENDERS = { male: 'Male', female: 'Female', other: 'Other' }
 
 const adapter = useAdapter()
 const router = useRouter()
+const route = useRoute()
 const { session } = useSession()
 const unit = computed(() => (session.value?.kind === 'unlocked' ? session.value.clinicId : null))
+// The patient being edited; null on New patient. One view serves both.
+const id = route.name === 'patient-edit' ? String(route.params.id) : null
+const patient = ref<Patient>()
+const failed = ref(false)
+const heading = ref<HTMLElement>()
 
 const form = reactive({ name: '', gender: '', age: '', phone: '', address: '' })
 const errors = reactive({ name: '', gender: '', age: '' })
@@ -40,6 +49,33 @@ onBeforeRouteLeave(() => {
   return new Promise<boolean>((resolve) => (answer.value = resolve))
 })
 
+// The fields appear only once they are filled in, so blanks can never be saved over a patient.
+onMounted(async () => {
+  if (!id) return
+  try {
+    const found = await adapter.getPatient(id)
+    const age = currentAge(found.age, found.ageRecordedOn, istToday())
+    Object.assign(form, {
+      name: found.fullName,
+      gender: Object.hasOwn(GENDERS, found.gender) ? found.gender : '',
+      age: age ? String(age.years) : '',
+      phone: found.phone ?? '',
+      address: found.address ?? '',
+    })
+    Object.assign(opened, form)
+    patient.value = found
+  } catch {
+    failed.value = true
+    await nextTick()
+    heading.value?.focus()
+  }
+})
+
+function back() {
+  if (id && !failed.value) router.replace({ name: 'patient', params: { id } })
+  else router.push({ name: 'home' })
+}
+
 function leave(yes: boolean) {
   answer.value?.(yes)
   answer.value = undefined
@@ -49,10 +85,12 @@ function leave(yes: boolean) {
 async function save() {
   if (busy.value) return
   const age = form.age.trim()
+  // An age left as shown keeps the stored one and its date, so it is not checked either.
+  const keepAge = id !== null && age === opened.age
   // White_Space is what Rust calls white space. trim() would let U+0085 through.
   errors.name = /\P{White_Space}/u.test(form.name) ? '' : EMPTY_NAME
   errors.gender = Object.hasOwn(GENDERS, form.gender) ? '' : NO_GENDER
-  errors.age = !age || (/^[0-9]+$/.test(age) && Number(age) <= 120) ? '' : INVALID_AGE
+  errors.age = keepAge || !age || (/^[0-9]+$/.test(age) && Number(age) <= 120) ? '' : INVALID_AGE
   error.value = ''
 
   if (errors.name || errors.gender || errors.age) {
@@ -65,15 +103,21 @@ async function save() {
   }
 
   busy.value = true
-  let id: string
+  const input = {
+    fullName: form.name,
+    gender: form.gender,
+    age: age ? Number(age) : null,
+    phone: form.phone,
+    address: form.address,
+  }
+  let saved: string
   try {
-    id = await adapter.registerPatient({
-      fullName: form.name,
-      gender: form.gender,
-      age: age ? Number(age) : null,
-      phone: form.phone,
-      address: form.address,
-    })
+    if (id) {
+      await adapter.updatePatient(id, input, keepAge)
+      saved = id
+    } else {
+      saved = await adapter.registerPatient(input)
+    }
   } catch {
     error.value = PATIENT_NOT_SAVED
     busy.value = false
@@ -85,7 +129,7 @@ async function save() {
   // Outside the try: the patient exists now, so nothing may offer to save it again.
   done = true
   // Replace, so Back from the case file does not return to the filled form.
-  await router.replace({ name: 'patient', params: { id } })
+  await router.replace({ name: 'patient', params: { id: saved } })
 }
 
 function openMatch(patient: Patient) {
@@ -107,9 +151,15 @@ function submitOnEnter(event: KeyboardEvent) {
   <template v-if="unit">
     <AppHeader :clinic-id="unit" />
     <main>
-      <AppButton variant="link" :disabled="busy" @click="router.push({ name: 'home' })">Back to patients</AppButton>
-      <h1>New patient</h1>
-      <div class="columns">
+      <AppButton variant="link" :disabled="busy" @click="back">
+        {{ id && !failed ? 'Back to case file' : 'Back to patients' }}
+      </AppButton>
+      <h1 ref="heading" tabindex="-1">
+        {{ failed ? 'This case file could not be opened.' : id ? 'Edit patient' : 'New patient' }}
+      </h1>
+      <!-- Text, not a field: an edit never changes the code. -->
+      <p v-if="patient" class="code"><PatientCode :patient="patient" /></p>
+      <div v-if="!id || patient" class="columns">
         <form novalidate @submit.prevent="save" @keydown.enter="submitOnEnter">
           <TextField
             ref="nameField"
@@ -161,10 +211,19 @@ function submitOnEnter(event: KeyboardEvent) {
             maxlength="1000"
           />
           <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <AppButton type="submit" :disabled="busy">{{ busy ? 'Saving…' : 'Save patient' }}</AppButton>
+          <AppButton type="submit" :disabled="busy">
+            {{ busy ? 'Saving…' : id ? 'Save changes' : 'Save patient' }}
+          </AppButton>
         </form>
         <!-- After the form, so it never comes before "Save patient" in tab order. -->
-        <MatchPanel class="matches" :name="form.name" :phone="form.phone" :disabled="busy" @open="openMatch" />
+        <MatchPanel
+          v-if="!id"
+          class="matches"
+          :name="form.name"
+          :phone="form.phone"
+          :disabled="busy"
+          @open="openMatch"
+        />
       </div>
     </main>
     <AppDialog v-if="answer" title="Discard what you typed?" @close="leave(false)">
@@ -186,6 +245,15 @@ main {
 
 h1 {
   margin: var(--space-md) 0 var(--space-lg);
+  overflow-wrap: anywhere;
+}
+
+h1:has(+ .code) {
+  margin-bottom: var(--space-xs);
+}
+
+.code {
+  margin-bottom: var(--space-lg);
 }
 
 .columns {
