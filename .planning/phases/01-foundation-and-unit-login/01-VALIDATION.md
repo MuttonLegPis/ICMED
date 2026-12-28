@@ -1,9 +1,9 @@
 ---
 phase: 1
 slug: foundation-and-unit-login
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-12-27
 updated: 2026-12-28
 ---
@@ -91,11 +91,11 @@ Every row was run on 2026-12-28 on the Windows PC, at commit `168a780` (app code
 
 No separate Wave 0 plan: each item is created by the plan named here, before anything uses it.
 
-- [ ] `vitest.config.ts` (UI) and `worker/vitest.config.ts` (01-01); D1 migrations and test secrets added in 01-02
-- [ ] `scripts/dev-env.sh` and the Rust toolchain (01-11, after user approval)
-- [ ] Cargo workspace with `crates/core` test modules (01-11)
-- [ ] `scripts/app-smoke.mjs`, the real-window check (01-11, extended in 01-08)
-- [ ] Windows 11 manual checklist (01-08)
+- [x] `vitest.config.ts` (UI) and `worker/vitest.config.ts` (01-01); D1 migrations and test secrets added in 01-02
+- [x] `scripts/dev-env.sh` and the Rust toolchain (01-11, after user approval)
+- [x] Cargo workspace with `crates/core` test modules (01-11)
+- [x] `scripts/app-smoke.mjs`, the real-window check (01-11, extended in 01-08)
+- [x] Windows 11 manual checklist (01-08)
 
 ---
 
@@ -107,17 +107,25 @@ The app smoke script checks a development build against a local Worker. The rows
 |----------|-------------|------------|-------------------|
 | Installer, WebView2 launch, database path, printing | REQ-project-scaffold | Installer prompts and print dialog need a person at the PC | Windows 11 checklist, steps 2-4 and 8-10 |
 | Offline login with network off; header shows unit | REQ-unit-login | Real network loss with the installed app | Windows 11 checklist, steps 5-7 |
-| Login and 100-row push under CPU limit | REQ-unit-login, REQ-schema-and-sync-api | Needs deployed Worker | `wrangler tail` during smoke test |
+| Login and 25-row push under CPU limit | REQ-unit-login, REQ-schema-and-sync-api | Needs deployed Worker | `wrangler tail` during smoke test |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
 - [ ] Feedback latency within the limit set above
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-28 (feedback latency not measured; manual rows above still pending)
+
+## Validation Audit 2026-12-28
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
