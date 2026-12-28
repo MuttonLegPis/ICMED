@@ -87,11 +87,11 @@ Plans:
   4. The doctor can find a patient by code, open the full-screen case file, and use Back to return to the list
   5. Basic info stays visible in a slim bar while scrolling, and Edit opens the full form to change it
 
-**Plans**: 6 plans
+**Plans**: 1/6 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Register a patient and open the case file, end to end, with the numbering rules
+- [x] 02-01-PLAN.md — Register a patient and open the case file, end to end, with the numbering rules
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — Complete New patient form, discard confirmation and the one-PC sentence in setup
@@ -216,7 +216,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation and Unit Login | 11/11 | Complete    | 2026-12-28 |
-| 2. Patients and Case Files | 0/TBD | Not started | - |
+| 2. Patients and Case Files | 1/6 | In Progress | - |
 | 3. Visit Notes | 0/TBD | Not started | - |
 | 4. Cross-Unit Sync | 0/TBD | Not started | - |
 | 5. Finding and Navigating | 0/TBD | Not started | - |

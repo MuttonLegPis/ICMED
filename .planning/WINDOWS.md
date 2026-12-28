@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 0
+open_count: 2
 waived_count: 0
 fixed_count: 1
-total_count: 1
-last_updated: 2026-12-28T06:29:15.374Z
+total_count: 3
+last_updated: 2026-12-28T12:31:02.683Z
 ---
 
 # Broken Windows Ledger
@@ -16,6 +16,8 @@ last_updated: 2026-12-28T06:29:15.374Z
 | id | phase | kind | file | line | description | status | reason | recorded_at | resolved_at |
 |----|-------|------|------|------|-------------|--------|--------|-------------|-------------|
 | 1 | 01 | stub | src-tauri/src/commands.rs |  | an opened database always answers setup_required (plan 01-06) | fixed |  | 2026-12-28T05:53:31.241Z | 2026-12-28T06:29:15.374Z |
+| 2 | 2 | stub | src/views/PatientFormView.vue |  | Sends age: null, phone: '', address: ''; the three fields are not on the form yet (plan 02-02) | open |  | 2026-12-28T12:31:02.353Z |  |
+| 3 | 2 | stub | src/views/HomeView.vue |  | Empty state still says adding patients is not available in this version (plan 02-03 replaces it) | open |  | 2026-12-28T12:31:02.683Z |  |
 
 ````json
 [
@@ -30,6 +32,32 @@ last_updated: 2026-12-28T06:29:15.374Z
     "reason": "",
     "recorded_at": "2026-12-28T05:53:31.241Z",
     "resolved_at": "2026-12-28T06:29:15.374Z",
+    "milestone": "v1.0"
+  },
+  {
+    "id": 2,
+    "kind": "stub",
+    "phase": "2",
+    "file": "src/views/PatientFormView.vue",
+    "line": null,
+    "description": "Sends age: null, phone: '', address: ''; the three fields are not on the form yet (plan 02-02)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-28T12:31:02.353Z",
+    "resolved_at": null,
+    "milestone": "v1.0"
+  },
+  {
+    "id": 3,
+    "kind": "stub",
+    "phase": "2",
+    "file": "src/views/HomeView.vue",
+    "line": null,
+    "description": "Empty state still says adding patients is not available in this version (plan 02-03 replaces it)",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-28T12:31:02.683Z",
+    "resolved_at": null,
     "milestone": "v1.0"
   }
 ]

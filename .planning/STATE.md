@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 02
 current_phase_name: Patients and Case Files
-status: planned
-stopped_at: Phase 2 UI-SPEC approved
-last_updated: "2026-12-28T11:59:11.112Z"
+status: executing
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-28T12:31:11.280Z"
 last_activity: 2026-12-28
-last_activity_desc: Phase 1 complete, transitioned to Phase 2
-state_head: 803b50d2f5c8220a41056f3e32e765d1f93624ce
+last_activity_desc: Phase 02 execution started
+state_head: 18c3079465412a49148a79d933b07514d95ef5ea
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 17
-  completed_plans: 11
+  completed_plans: 12
 milestone_name: milestone
 ---
 
@@ -24,14 +24,14 @@ milestone_name: milestone
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
-**Current focus:** Phase 2 — Patients and Case Files
+**Current focus:** Phase 02 — Patients and Case Files
 
 ## Current Position
 
-Phase: 02 (Patients and Case Files) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-28 — Phase 1 complete, transitioned to Phase 2
+Phase: 02 (Patients and Case Files) — EXECUTING
+Plan: 2 of 6
+Status: In progress
+Last activity: 2026-12-28 — Phase 02 execution started
 
 Progress: [██░░░░░░░░] 17%
 
@@ -70,6 +70,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 01 P08 | 9 min | 3 tasks | 12 files |
 | Phase 01 P09 | 100min | 3 tasks | 11 files |
 | Phase 01 P10 | 7min | 2 tasks | 2 files |
+| Phase 02 P01 | 9 min | 2 tasks | 17 files |
 
 ## Accumulated Context
 
@@ -108,6 +109,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Phase 4 keeps local records marked unsent until the server confirms them; a resent saved row returns as rejected with the identical server row, which is fine
 - [Phase 01]: All Windows 11 checks passed (01-UAT.md, 2026-12-28)
 - [Phase 01]: Pull page lowered to 100 rows; a server lockout during daily login now reads as a wrong password while the local password still works (differs from 01-UI-SPEC)
+- [Phase 02]: No new error code for patients: refused input and a missing patient both return internal
+- [Phase 02]: Patient length limits are measured on the cleaned value, in UTF-16 units
 
 ### Pending Todos
 
@@ -134,6 +137,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T11:32:02.615Z
-Stopped at: Phase 2 UI-SPEC approved
-Resume file: .planning/phases/02-patients-and-case-files/02-UI-SPEC.md
+Last session: 2026-12-28T12:31:11.075Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None
