@@ -71,6 +71,21 @@ describe('MemoryAdapter', () => {
     expect(adapter.saved.setupComplete).toBe(false)
   })
 
+  test('matches the same mobile, or the same words in any order, five names at most', async () => {
+    const adapter = new MemoryAdapter()
+    const add = (fullName: string, phone = '') =>
+      adapter.registerPatient({ fullName, gender: 'female', age: null, phone, address: '' })
+    await add('Kiran Shah', '98765 43210')
+    for (let n = 0; n < 7; n++) await add('Asha Patel')
+    const found = await adapter.findPatientMatches('patel  ASHA', '+91 9876543210')
+    expect(found.sameMobile.map((p) => p.patientCode)).toEqual(['VAS-0001'])
+    expect(found.similarName.map((p) => p.patientCode)).toEqual(['VAS-0008', 'VAS-0007', 'VAS-0006', 'VAS-0005', 'VAS-0004'])
+    expect(found.moreSimilar).toBe(2)
+    const nothing = { sameMobile: [], similarName: [], moreSimilar: 0 }
+    expect(await adapter.findPatientMatches('', '987654321')).toEqual(nothing)
+    expect(await adapter.findPatientMatches('Asha', '')).toEqual(nothing)
+  })
+
   test('forced errors and emitted states reach the caller', async () => {
     const adapter = new MemoryAdapter({ errors: { resetPc: new AdapterError('pending_changes', 3) } })
     await expect(adapter.resetPc('preview-only', 'RESET')).rejects.toMatchObject({ code: 'pending_changes', count: 3 })

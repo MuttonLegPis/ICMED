@@ -637,6 +637,10 @@ mod tests {
         assert_eq!(code(core.get_patient(&id)), "internal");
         assert_eq!(code(core.list_recent_patients(0, 50)), "internal");
         assert_eq!(code(core.find_patient_by_code("1")), "internal");
+        assert_eq!(
+            code(core.find_patient_matches("Test Patient", "")),
+            "internal"
+        );
         refused(&core, &input("Test Patient"), "locked");
     }
 
@@ -667,6 +671,210 @@ mod tests {
                 "patientCode",
                 "phone",
             ]
+        );
+    }
+
+    #[test]
+    fn spellings_of_one_name_get_one_key_and_other_names_do_not() {
+        let key = |word: &str| word_key(&word.to_lowercase());
+        for (a, b) in [
+            ("Shah", "Sha"),
+            ("Bhavna", "Bhavana"),
+            ("Rameshbhai", "Ramesh"),
+            ("Meena", "Mina"),
+            ("Joshi", "Joshy"),
+            ("Trivedi", "Trivedy"),
+            ("Aswin", "Ashvin"),
+            ("Kailashben", "Kailash"),
+            ("Gourav", "Gaurav"),
+        ] {
+            assert_eq!(key(a), key(b), "{a} {b}");
+        }
+        for (a, b) in [
+            ("Ramesh", "Rajesh"),
+            ("Ramesh", "Rakesh"),
+            ("Shah", "Soni"),
+            ("Patel", "Parmar"),
+            ("Mehta", "Mehra"),
+            ("Amit", "Mit"),
+            ("Jay", "Jaya"),
+            ("Nita", "Nitin"),
+        ] {
+            assert_ne!(key(a), key(b), "{a} {b}");
+        }
+    }
+
+    /// A patient of this unit with a name and the number in their code.
+    fn named(core: &ClinicCore, id: &str, number: u32, name: &str) {
+        insert(core, id, Some(&format!("VAS-{number:04}")), false);
+        core.db()
+            .execute(
+                "UPDATE patients SET full_name = ?1 WHERE id = ?2",
+                [name, id],
+            )
+            .unwrap();
+    }
+
+    fn ids(patients: &[PatientRecord]) -> Vec<&str> {
+        patients.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    /// The ids found by name alone, and the count of the rest.
+    fn similar(core: &ClinicCore, name: &str) -> (Vec<String>, usize) {
+        let found = core.find_patient_matches(name, "").unwrap();
+        assert!(found.same_mobile.is_empty());
+        let ids = found.similar_name.into_iter().map(|p| p.id).collect();
+        (ids, found.more_similar)
+    }
+
+    #[test]
+    fn a_name_matches_in_any_order_and_as_a_part_of_a_longer_one() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "two", 1, "Ramesh Patel");
+        for typed in [
+            "Ramesh Patel",
+            "Patel Ramesh",
+            "RAMESH  PATEL",
+            "patel, ramesh.",
+            "Ramesh Bhai Patel",
+            "Rameshbhai Patel",
+        ] {
+            assert_eq!(similar(&core, typed).0, ["two"], "{typed}");
+        }
+        assert!(similar(&core, "Ramesh Shah").0.is_empty());
+        named(&core, "two", 1, "Ramesh Bhai Patel");
+        assert_eq!(similar(&core, "Ramesh Patel").0, ["two"]);
+        assert!(similar(&core, "Ramesh Shah").0.is_empty());
+        // A repeated word has to be there as often.
+        assert!(similar(&core, "Patel Patel").0.is_empty());
+    }
+
+    #[test]
+    fn same_words_come_first_then_part_names_then_spellings_newest_code_first() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "spelling-new", 9, "Ramesh Sha");
+        named(&core, "part-old", 2, "Ramesh Kumar Shah");
+        named(&core, "same-old", 1, "Shah Ramesh");
+        named(&core, "part-new", 8, "Ramesh Bhai Shah");
+        named(&core, "same-new", 3, "Ramesh Shah");
+        named(&core, "other", 10, "Rajesh Shah");
+        assert_eq!(
+            similar(&core, "Ramesh Shah").0,
+            ["same-new", "same-old", "part-new", "part-old", "spelling-new"]
+        );
+    }
+
+    #[test]
+    fn a_single_word_matches_only_a_whole_one_word_name() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "one", 1, "ramesh");
+        named(&core, "full", 2, "Ramesh Patel");
+        named(&core, "joined", 3, "Rameshbhai");
+        assert_eq!(similar(&core, "Ramesh").0, ["one"]);
+        assert_eq!(similar(&core, " RAMESH ").0, ["one"]);
+        assert_eq!(similar(&core, "Ramesh Patel").0, ["full"]);
+    }
+
+    #[test]
+    fn five_similar_names_show_and_the_rest_are_counted() {
+        let (_folder, core) = pc("vasna");
+        for n in 1..=5 {
+            named(&core, &format!("id-{n}"), n, "Asha Patel");
+        }
+        let (shown, more) = similar(&core, "Asha Patel");
+        assert_eq!((shown.len(), more), (5, 0));
+        named(&core, "id-6", 6, "Asha Patel");
+        named(&core, "id-7", 7, "Asha Patel");
+        let (shown, more) = similar(&core, "Asha Patel");
+        assert_eq!(shown, ["id-7", "id-6", "id-5", "id-4", "id-3"]);
+        assert_eq!(more, 2);
+    }
+
+    #[test]
+    fn a_mobile_finds_every_patient_with_that_number_at_both_units() {
+        let (_folder, core) = pc("vasna");
+        for n in 1..=7 {
+            named(&core, &format!("id-{n}"), n, "Asha Patel");
+        }
+        sql(
+            &core,
+            "UPDATE patients SET phone = '9876543210'; \
+             UPDATE patients SET clinic_id = 'vadodara' WHERE id = 'id-7'",
+        );
+        for typed in ["98765 43210", "+91 9876543210", "09876543210"] {
+            let found = core.find_patient_matches("", typed).unwrap();
+            assert_eq!(
+                ids(&found.same_mobile),
+                ["id-7", "id-6", "id-5", "id-4", "id-3", "id-2", "id-1"],
+                "{typed}"
+            );
+            assert!(found.similar_name.is_empty());
+        }
+        // Stored as typed, so only the 10-digit rule keeps these from matching.
+        sql(&core, "UPDATE patients SET phone = '987654321'");
+        for typed in ["987654321", "98765-4321"] {
+            sql(&core, &format!("UPDATE patients SET phone = '{typed}'"));
+            let found = core.find_patient_matches("", typed).unwrap();
+            assert!(found.same_mobile.is_empty(), "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_patient_found_by_mobile_is_not_listed_or_counted_again() {
+        let (_folder, core) = pc("vasna");
+        for n in 1..=8 {
+            named(&core, &format!("id-{n}"), n, "Asha Patel");
+        }
+        sql(
+            &core,
+            "UPDATE patients SET phone = '9876543210' WHERE id IN ('id-8', 'id-1')",
+        );
+        let found = core
+            .find_patient_matches("Asha Patel", "9876543210")
+            .unwrap();
+        assert_eq!(ids(&found.same_mobile), ["id-8", "id-1"]);
+        assert_eq!(
+            ids(&found.similar_name),
+            ["id-7", "id-6", "id-5", "id-4", "id-3"]
+        );
+        assert_eq!(found.more_similar, 1);
+    }
+
+    #[test]
+    fn trashed_patients_and_empty_input_match_nothing() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "gone", 1, "Asha Patel");
+        sql(
+            &core,
+            "UPDATE patients SET deleted_at = 't', phone = '9876543210'",
+        );
+        let found = core
+            .find_patient_matches("Asha Patel", "9876543210")
+            .unwrap();
+        assert!(found.same_mobile.is_empty() && found.similar_name.is_empty());
+        named(&core, "kept", 2, "- .");
+        for blank in ["", "   ", " . "] {
+            let found = core.find_patient_matches(blank, "").unwrap();
+            assert!(found.same_mobile.is_empty() && found.similar_name.is_empty());
+            assert_eq!(found.more_similar, 0);
+        }
+    }
+
+    #[test]
+    fn gujarati_words_stay_whole_and_match_in_any_order() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "gu", 1, "રમેશ પટેલ");
+        assert_eq!(similar(&core, "પટેલ રમેશ").0, ["gu"]);
+        assert_eq!(words("રમેશ પટેલ"), ["રમેશ", "પટેલ"]);
+    }
+
+    #[test]
+    fn the_matches_have_exactly_the_keys_the_page_reads() {
+        let (_folder, core) = pc("vasna");
+        let found = core.find_patient_matches("", "").unwrap();
+        assert_eq!(
+            serde_json::to_value(found).unwrap(),
+            serde_json::json!({ "sameMobile": [], "similarName": [], "moreSimilar": 0 })
         );
     }
 }
