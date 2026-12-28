@@ -55,8 +55,8 @@ test('the first run creates the account and the second resets it', () => {
 
 test('bad values never reach the SQL', () => {
   assert.throws(() => buildAccountSql({ ...account, unit: 'surat' }), /vasna or vadodara/)
-  assert.throws(() => buildAccountSql({ ...account, password: 'short-pw1' }), /10 to 256/)
-  assert.throws(() => buildAccountSql({ ...account, password: 'a'.repeat(257) }), /10 to 256/)
+  assert.throws(() => buildAccountSql({ ...account, password: '' }), /1 to 256/)
+  assert.throws(() => buildAccountSql({ ...account, password: 'a'.repeat(257) }), /1 to 256/)
   for (const bad of [{ saltHex: "'; --" }, { id: "x' OR 1" }, { now: "2026'" }]) {
     assert.throws(() => buildAccountSql({ ...account, ...bad }), /Invalid/)
   }
@@ -68,7 +68,7 @@ test('arguments and entries are checked', () => {
   assert.throws(() => parseArgs(['--unit', 'vasna']), /exactly one/)
   assert.throws(() => parseArgs(['--unit', 'vasna', '--local', '--production']), /exactly one/)
   assert.throws(() => checkPasswords('test-password-1', 'test-password-2'), /do not match/)
-  assert.throws(() => checkPasswords('short', 'short'), /10 to 256/)
+  assert.throws(() => checkPasswords('', ''), /1 to 256/)
 })
 
 test('a password given as an argument is refused and not repeated', () => {

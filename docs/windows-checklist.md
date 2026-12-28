@@ -56,7 +56,7 @@ On the dev PC, the folder ending in `.dev` belongs to development runs, not to t
 ## 7. Password reset
 
 On the dev PC, open **PowerShell** (not Git Bash), go to the project folder and run this, with `vadodara` in place of
-`vasna` if that is the unit under test. Type the new password (10 characters or more) twice.
+`vasna` if that is the unit under test. Type the new password twice.
 
 ```powershell
 node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit vasna --production

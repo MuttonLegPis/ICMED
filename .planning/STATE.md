@@ -5,10 +5,10 @@ current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
 stopped_at: Completed 01-08-PLAN.md
-last_updated: "2026-12-28T06:29:14.846Z"
+last_updated: "2026-12-28T08:06:39.712Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: 80170e190c7a3207f12e4b37c4b1c954cfd6cb6b
+state_head: 2397780d557bf36837de6ab38032d4221c5473c3
 progress:
   total_phases: 6
   completed_phases: 0
@@ -101,6 +101,7 @@ Recent decisions affecting current work:
 - [Phase 01]: A reset refuses to run if its target file name exists, because a Windows rename would replace it
 - [Phase 01]: A release build takes the server address from ICMED_API_URL or src-tauri/api-url.txt and needs https; a debug build uses 127.0.0.1:8787 unless ICMED_API_URL is set
 - [Phase 01]: The desktop adapter drops progress messages that arrive after the setup answer
+- [Phase 01]: User removed the 10-character minimum for unit passwords (only empty is refused); the 10-try, 15-minute lockout stays
 
 ### Pending Todos
 

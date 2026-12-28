@@ -28,7 +28,7 @@ The free plan is enough to start. Never paste the token or any password into cha
 
 ## Accounts and passwords (you run these)
 
-Open **PowerShell** (not Git Bash, where the hidden password prompt may not work), go to the project folder with `cd D:\Codespace\ICMED`, and run one command per unit. Type the password (10 characters or more) twice. Use a different password for each unit and keep both somewhere safe: setting up each PC needs them.
+Open **PowerShell** (not Git Bash, where the hidden password prompt may not work), go to the project folder with `cd D:\Codespace\ICMED`, and run one command per unit. Type the password twice. Use a different password for each unit and keep both somewhere safe: setting up each PC needs them.
 
 ```powershell
 node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit vasna --production

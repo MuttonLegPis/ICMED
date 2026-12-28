@@ -22,7 +22,7 @@ function checkUnit(unit) {
 
 // The Worker refuses a password over 256, so a longer one would make an unusable account.
 function checkPassword(password) {
-  if (password.length < 10 || password.length > 256) throw new Error('The password must be 10 to 256 characters.')
+  if (password.length < 1 || password.length > 256) throw new Error('The password must be 1 to 256 characters.')
 }
 
 export function checkPasswords(first, second) {
