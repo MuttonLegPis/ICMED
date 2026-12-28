@@ -1,7 +1,9 @@
 pub mod auth;
 pub mod db;
 pub mod error;
+pub mod model;
 pub mod session;
+pub mod sync;
 pub mod time;
 
 pub use db::open_db;

@@ -1,0 +1,192 @@
+use rusqlite::Connection;
+
+use crate::{CoreError, model::PullPage};
+
+/// Saves a pulled page and its cursor together, or neither.
+pub fn apply_page(_c: &mut Connection, _page: &PullPage) -> Result<(), CoreError> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::{OptionalExtension, types::ValueRef};
+    use serde_json::{Map, Value, json};
+
+    use super::*;
+    use crate::{
+        db::{meta_get, meta_key},
+        open_db,
+    };
+
+    fn with_db(test: impl FnOnce(&mut Connection)) {
+        let folder = std::env::temp_dir().join(format!("icmed-sync-{}", uuid::Uuid::new_v4()));
+        let mut conn = open_db(&folder.join("clinic.db")).unwrap();
+        test(&mut conn);
+        drop(conn);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    fn page(cursor: i64, changes: &[(&str, &Value)]) -> PullPage {
+        let changes: Vec<Value> = changes
+            .iter()
+            .map(|(table, row)| json!({"table": table, "seq": cursor, "row": row}))
+            .collect();
+        let body = json!({"changes": changes, "cursor": cursor, "has_more": false, "server_time": "t"});
+        serde_json::from_value(body).unwrap()
+    }
+
+    fn patient() -> Value {
+        json!({"id": "p", "clinic_id": "vasna", "updated_at": "2026-12-27T10:00:00.000Z",
+            "deleted_at": null, "trash_group_id": null, "patient_code": "VS-001", "full_name": "A",
+            "phone": "1", "age": 40, "age_recorded_on": "2026-12-27", "gender": "f", "address": "x"})
+    }
+
+    fn case_file() -> Value {
+        json!({"id": "c", "clinic_id": "vasna", "updated_at": "2026-12-27T10:00:00.000Z",
+            "deleted_at": null, "trash_group_id": null, "patient_id": "p", "opened_date": "2026-12-27"})
+    }
+
+    fn visit() -> Value {
+        json!({"id": "v", "clinic_id": "vasna", "updated_at": "2026-12-27T10:00:00.000Z",
+            "deleted_at": null, "trash_group_id": null, "case_file_id": "c",
+            "visit_date": "2026-12-27T10:00:00.000Z", "complain": "a", "treatment": "b", "footnote": "c"})
+    }
+
+    /// The row with every field changed except its id.
+    fn edited(mut row: Value) -> Value {
+        for (name, value) in row.as_object_mut().unwrap() {
+            *value = match name.as_str() {
+                "id" => continue,
+                "clinic_id" => json!("vadodara"),
+                "updated_at" => json!("2026-12-28T10:00:00.000Z"),
+                "age" => json!(41),
+                _ => json!(format!("new {name}")),
+            };
+        }
+        row
+    }
+
+    fn synced(mut row: Value) -> Value {
+        row["sync_status"] = json!("synced");
+        row
+    }
+
+    /// Every column of a stored row, or null if there is no such row.
+    fn stored(c: &Connection, table: &str, id: &str) -> Value {
+        let mut statement = c.prepare(&format!("SELECT * FROM {table} WHERE id = ?1")).unwrap();
+        let names: Vec<String> = statement.column_names().into_iter().map(String::from).collect();
+        let row = statement.query_row([id], |row| {
+            let mut object = Map::new();
+            for (i, name) in names.iter().enumerate() {
+                let value = match row.get_ref(i)? {
+                    ValueRef::Null => Value::Null,
+                    ValueRef::Integer(n) => n.into(),
+                    ValueRef::Text(t) => String::from_utf8_lossy(t).into(),
+                    other => panic!("unexpected {other:?}"),
+                };
+                object.insert(name.clone(), value);
+            }
+            Ok(Value::Object(object))
+        });
+        row.optional().unwrap().unwrap_or(Value::Null)
+    }
+
+    fn cursor(c: &Connection) -> Option<String> {
+        meta_get(c, meta_key::PULL_CURSOR).unwrap()
+    }
+
+    #[test]
+    fn applies_a_visit_before_its_case_file_and_patient() {
+        with_db(|c| {
+            let rows = page(7, &[("visits", &visit()), ("case_files", &case_file()), ("patients", &patient())]);
+            apply_page(c, &rows).unwrap();
+            assert_eq!(stored(c, "visits", "v"), synced(visit()));
+            assert_eq!(stored(c, "case_files", "c"), synced(case_file()));
+            assert_eq!(stored(c, "patients", "p"), synced(patient()));
+            assert_eq!(cursor(c).as_deref(), Some("7"));
+        });
+    }
+
+    #[test]
+    fn a_newer_or_equal_row_replaces_every_column() {
+        with_db(|c| {
+            for (table, row) in [("patients", patient()), ("case_files", case_file()), ("visits", visit())] {
+                let id = row["id"].as_str().unwrap().to_owned();
+                apply_page(c, &page(1, &[(table, &row)])).unwrap();
+                let newer = edited(row);
+                apply_page(c, &page(2, &[(table, &newer)])).unwrap();
+                assert_eq!(stored(c, table, &id), synced(newer.clone()), "newer {table}");
+
+                let mut tie = newer;
+                tie["clinic_id"] = json!("vasna");
+                apply_page(c, &page(3, &[(table, &tie)])).unwrap();
+                assert_eq!(stored(c, table, &id), synced(tie), "equal {table}");
+            }
+        });
+    }
+
+    #[test]
+    fn an_older_row_leaves_the_local_one_and_its_sync_status() {
+        with_db(|c| {
+            let local = edited(visit());
+            apply_page(c, &page(1, &[("visits", &local)])).unwrap();
+            c.execute("UPDATE visits SET sync_status = 'pending'", []).unwrap();
+            apply_page(c, &page(2, &[("visits", &visit())])).unwrap();
+            let mut expected = local;
+            expected["sync_status"] = json!("pending");
+            assert_eq!(stored(c, "visits", "v"), expected);
+            assert_eq!(cursor(c).as_deref(), Some("2"));
+        });
+    }
+
+    #[test]
+    fn stores_tombstones_and_their_trash_group() {
+        with_db(|c| {
+            apply_page(c, &page(1, &[("visits", &visit())])).unwrap();
+            let mut trashed = visit();
+            trashed["updated_at"] = json!("2026-12-28T10:00:00.000Z");
+            trashed["deleted_at"] = json!("2026-12-28T10:00:00.000Z");
+            trashed["trash_group_id"] = json!("group");
+            apply_page(c, &page(2, &[("visits", &trashed)])).unwrap();
+            assert_eq!(stored(c, "visits", "v"), synced(trashed));
+        });
+    }
+
+    #[test]
+    fn a_failing_row_keeps_nothing_from_the_page_and_the_old_cursor() {
+        with_db(|c| {
+            apply_page(c, &page(5, &[])).unwrap();
+            let mut bad = visit();
+            bad["clinic_id"] = json!("surat");
+            let result = apply_page(c, &page(9, &[("patients", &patient()), ("visits", &bad)]));
+            assert_eq!(result.err().map(|e| e.code()), Some("database"));
+            assert_eq!(stored(c, "patients", "p"), Value::Null);
+            assert_eq!(cursor(c).as_deref(), Some("5"));
+        });
+    }
+
+    #[test]
+    fn applying_a_page_twice_changes_nothing() {
+        with_db(|c| {
+            let rows = page(7, &[("patients", &patient()), ("visits", &visit())]);
+            apply_page(c, &rows).unwrap();
+            apply_page(c, &rows).unwrap();
+            let visits: i64 = c.query_row("SELECT count(*) FROM visits", [], |r| r.get(0)).unwrap();
+            assert_eq!(visits, 1);
+            assert_eq!(stored(c, "patients", "p"), synced(patient()));
+            assert_eq!(cursor(c).as_deref(), Some("7"));
+        });
+    }
+
+    #[test]
+    fn an_unknown_table_is_an_error_and_unknown_fields_are_not() {
+        let body = |table: &str| {
+            let mut row = visit();
+            row["added_later"] = json!(1);
+            json!({"changes": [{"table": table, "seq": 1, "row": row}], "cursor": 1,
+                "has_more": false, "server_time": "t", "added_later": 1})
+        };
+        assert!(serde_json::from_value::<PullPage>(body("visits")).is_ok());
+        assert!(serde_json::from_value::<PullPage>(body("users")).is_err());
+    }
+}
