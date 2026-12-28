@@ -90,6 +90,7 @@ onUnmounted(() => {
     <template v-if="step === 'form'">
       <h1>Set up this PC</h1>
       <p>Enter the ID and password for this clinic. You need internet for this step only.</p>
+      <p>Use this unit's login on one PC only. Two PCs with the same login can give two patients the same code.</p>
       <form novalidate @submit.prevent="signIn">
         <TextField
           v-model="unitId"

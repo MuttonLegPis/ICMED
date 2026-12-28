@@ -62,6 +62,15 @@ test('the form asks only for the unit ID and password, with focus on the ID', ()
   expect(document.activeElement).toBe(unitId(view).element)
 })
 
+test('the sign-in step, and only it, says to use the login on one PC', async () => {
+  const sentence = "Use this unit's login on one PC only. Two PCs with the same login can give two patients the same code."
+  const view = start()
+  expect(view.text()).toContain(sentence)
+  await signIn(view)
+  expect(view.get('h1').text()).toBe('Save your recovery code')
+  expect(view.text()).not.toContain(sentence)
+})
+
 test('empty fields show their errors and the adapter is not called', async () => {
   const adapter = new MemoryAdapter()
   const begin = vi.spyOn(adapter, 'beginSetup')
