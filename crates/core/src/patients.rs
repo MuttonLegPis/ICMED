@@ -176,6 +176,14 @@ impl ClinicCore {
             .optional()?
             .ok_or(CoreError::Internal)
     }
+
+    pub fn list_recent_patients(
+        &self,
+        _offset: u32,
+        _limit: u32,
+    ) -> Result<Vec<PatientRecord>, CoreError> {
+        Ok(Vec::new())
+    }
 }
 
 #[cfg(test)]
@@ -463,6 +471,51 @@ mod tests {
         assert!(!core.get_patient("one").unwrap().duplicate_code);
     }
 
+    /// The ids of one page of the recent list.
+    fn listed(core: &ClinicCore, offset: u32, limit: u32) -> Vec<String> {
+        let page = core.list_recent_patients(offset, limit).unwrap();
+        page.into_iter().map(|p| p.id).collect()
+    }
+
+    #[test]
+    fn the_recent_list_is_this_units_patients_by_code_number() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "two", Some("VAS-0002"), false);
+        insert(&core, "many", Some("VAS-10000"), false);
+        insert(&core, "most", Some("VAS-9999"), false);
+        insert(&core, "trashed", Some("VAS-9998"), true);
+        insert(&core, "other", Some("VAD-0050"), false);
+        sql(&core, "UPDATE patients SET clinic_id = 'vadodara' WHERE id = 'other'");
+        assert_eq!(listed(&core, 0, 50), ["many", "most", "two"]);
+        // An edit changes updated_at, and must not move the patient.
+        sql(&core, "UPDATE patients SET updated_at = 'z' WHERE id = 'two'");
+        assert_eq!(listed(&core, 0, 50), ["many", "most", "two"]);
+    }
+
+    #[test]
+    fn patients_with_one_number_keep_one_order_by_id() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "b", Some("VAS-0001"), false);
+        insert(&core, "c", Some("VAS-0001"), false);
+        insert(&core, "a", Some("VAS-0001"), false);
+        assert_eq!(listed(&core, 0, 50), ["a", "b", "c"]);
+        assert!(core.list_recent_patients(0, 1).unwrap()[0].duplicate_code);
+    }
+
+    #[test]
+    fn two_pages_of_50_over_60_patients_miss_and_repeat_none() {
+        let (_folder, core) = pc("vasna");
+        for n in 0..60 {
+            // Every number is shared by two patients, across the page boundary.
+            let code = format!("VAS-{:04}", n / 2);
+            insert(&core, &format!("id-{n:02}"), Some(&code), false);
+        }
+        let (first, second) = (listed(&core, 0, 50), listed(&core, 50, 50));
+        assert_eq!((first.len(), second.len()), (50, 10));
+        let ids: std::collections::HashSet<_> = first.into_iter().chain(second).collect();
+        assert_eq!(ids.len(), 60);
+    }
+
     #[test]
     fn a_locked_app_reads_and_writes_no_patient() {
         let (folder, core) = pc("vasna");
@@ -470,6 +523,7 @@ mod tests {
         drop(core);
         let core = start(&folder, &Fake::new());
         assert_eq!(code(core.get_patient(&id)), "internal");
+        assert_eq!(code(core.list_recent_patients(0, 50)), "internal");
         refused(&core, &input("Test Patient"), "locked");
     }
 
