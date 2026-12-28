@@ -7,6 +7,10 @@ pub enum CoreError {
     Database(#[from] rusqlite::Error),
     #[error("the database is not in WAL mode")]
     NotWal,
+    #[error("could not update the database layout")]
+    Migration(#[from] rusqlite_migration::Error),
+    #[error("the date is not in YYYY-MM-DD form")]
+    InvalidDate,
 }
 
 impl CoreError {
@@ -16,6 +20,8 @@ impl CoreError {
             Self::DataFolder(_) => "data_folder",
             Self::Database(_) => "database",
             Self::NotWal => "not_wal",
+            Self::Migration(_) => "migration",
+            Self::InvalidDate => "invalid_date",
         }
     }
 }

@@ -1,6 +1,7 @@
 pub mod db;
 pub mod error;
 pub mod session;
+pub mod time;
 
 pub use db::open_db;
 pub use error::CoreError;

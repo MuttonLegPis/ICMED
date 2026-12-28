@@ -4,6 +4,16 @@ use rusqlite::Connection;
 
 use crate::CoreError;
 
+/// Keys of the `app_meta` table.
+pub mod meta_key {
+    pub const CLINIC_ID: &str = "clinic_id";
+    pub const USERNAME: &str = "username";
+    pub const RECOVERY_HASH: &str = "recovery_hash";
+    pub const SETUP_COMPLETE: &str = "setup_complete";
+    pub const PULL_CURSOR: &str = "pull_cursor";
+    pub const PASSWORD_INVALIDATED: &str = "password_invalidated";
+}
+
 pub fn open_db(path: &Path) -> Result<Connection, CoreError> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(CoreError::DataFolder)?;
@@ -18,6 +28,23 @@ pub fn open_db(path: &Path) -> Result<Connection, CoreError> {
     Ok(conn)
 }
 
+pub fn meta_get(_c: &Connection, _key: &str) -> Result<Option<String>, CoreError> {
+    Ok(None)
+}
+
+pub fn meta_set(_c: &Connection, _key: &str, _value: &str) -> Result<(), CoreError> {
+    Ok(())
+}
+
+pub fn meta_delete(_c: &Connection, _key: &str) -> Result<(), CoreError> {
+    Ok(())
+}
+
+/// Record rows not yet accepted by the server.
+pub fn count_pending(_c: &Connection) -> Result<u64, CoreError> {
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -28,6 +55,12 @@ mod tests {
         std::env::temp_dir().join(format!("icmed-db-{}", uuid::Uuid::new_v4()))
     }
 
+    fn strings(c: &Connection, sql: &str) -> Vec<String> {
+        let mut statement = c.prepare(sql).unwrap();
+        let rows = statement.query_map([], |r| r.get(0)).unwrap();
+        rows.map(Result::unwrap).collect()
+    }
+
     #[test]
     fn opens_a_new_file_in_wal_mode_with_full_sync() {
         let folder = temp_folder();
@@ -35,6 +68,102 @@ mod tests {
         let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
         let sync: i64 = conn.query_row("PRAGMA synchronous", [], |r| r.get(0)).unwrap();
         assert_eq!((mode.as_str(), sync), ("wal", 2));
+        drop(conn);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn creates_every_table_and_index_without_foreign_keys() {
+        const SYNCED: &str = "id clinic_id updated_at deleted_at trash_group_id sync_status";
+        let tables = [
+            ("app_meta", "key value".to_string()),
+            ("case_files", format!("{SYNCED} patient_id opened_date")),
+            ("clinic_settings", "key value".to_string()),
+            ("patients", format!("{SYNCED} patient_code full_name phone age age_recorded_on gender address")),
+            ("users", "id username password_hash clinic_id updated_at deleted_at sync_status".to_string()),
+            ("visits", format!("{SYNCED} case_file_id visit_date complain treatment footnote")),
+        ];
+        let folder = temp_folder();
+        let conn = open_db(&folder.join("clinic.db")).unwrap();
+
+        let names = strings(&conn, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
+        assert_eq!(names, tables.each_ref().map(|t| t.0));
+        for (table, columns) in &tables {
+            let actual = strings(&conn, &format!("SELECT name FROM pragma_table_info('{table}')"));
+            assert_eq!(actual.join(" "), *columns, "{table}");
+            let keys = strings(&conn, &format!("SELECT \"from\" FROM pragma_foreign_key_list('{table}')"));
+            assert!(keys.is_empty(), "{table} has a foreign key on {keys:?}");
+        }
+
+        let indexes = strings(
+            &conn,
+            "SELECT tbl_name || '(' || (SELECT group_concat(name) FROM pragma_index_info(m.name)) || ')' \
+                 || iif(sql LIKE '%WHERE sync_status = ''pending''', ' pending', '') \
+             FROM sqlite_master m WHERE type='index' AND sql IS NOT NULL ORDER BY 1",
+        );
+        assert_eq!(
+            indexes,
+            [
+                "case_files(sync_status) pending",
+                "case_files(updated_at)",
+                "patients(full_name)",
+                "patients(patient_code)",
+                "patients(phone)",
+                "patients(sync_status) pending",
+                "patients(updated_at)",
+                "visits(case_file_id)",
+                "visits(sync_status) pending",
+                "visits(updated_at)",
+                "visits(visit_date)",
+            ]
+        );
+        drop(conn);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn reopening_keeps_data() {
+        let folder = temp_folder();
+        let path = folder.join("clinic.db");
+        let conn = open_db(&path).unwrap();
+        meta_set(&conn, meta_key::USERNAME, "vasna").unwrap();
+        drop(conn);
+        // A second run of the migration would fail on CREATE TABLE.
+        let conn = open_db(&path).unwrap();
+        assert_eq!(meta_get(&conn, meta_key::USERNAME).unwrap().as_deref(), Some("vasna"));
+        drop(conn);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn meta_values_can_be_replaced_and_deleted() {
+        let folder = temp_folder();
+        let conn = open_db(&folder.join("clinic.db")).unwrap();
+        assert_eq!(meta_get(&conn, meta_key::PULL_CURSOR).unwrap(), None);
+        meta_set(&conn, meta_key::PULL_CURSOR, "1").unwrap();
+        meta_set(&conn, meta_key::PULL_CURSOR, "2").unwrap();
+        assert_eq!(meta_get(&conn, meta_key::PULL_CURSOR).unwrap().as_deref(), Some("2"));
+        meta_delete(&conn, meta_key::PULL_CURSOR).unwrap();
+        assert_eq!(meta_get(&conn, meta_key::PULL_CURSOR).unwrap(), None);
+        drop(conn);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn counts_pending_rows_in_the_three_record_tables() {
+        let folder = temp_folder();
+        let conn = open_db(&folder.join("clinic.db")).unwrap();
+        let count = count_pending(&conn).unwrap();
+        assert_eq!(count, 0);
+        let inserted = conn.execute_batch(
+            "INSERT INTO patients (id, clinic_id, updated_at, full_name, gender) VALUES ('p', 'vasna', 't', 'n', 'f');
+             INSERT INTO case_files (id, clinic_id, updated_at, patient_id) VALUES ('c', 'vasna', 't', 'p');
+             INSERT INTO visits (id, clinic_id, updated_at, case_file_id, visit_date) VALUES ('v', 'vasna', 't', 'c', 't');
+             INSERT INTO visits (id, clinic_id, updated_at, case_file_id, visit_date, sync_status)
+                 VALUES ('s', 'vasna', 't', 'c', 't', 'synced');",
+        );
+        assert!(inserted.is_ok(), "{inserted:?}");
+        assert_eq!(count_pending(&conn).unwrap(), 3);
         drop(conn);
         fs::remove_dir_all(folder).unwrap();
     }
