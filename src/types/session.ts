@@ -5,3 +5,5 @@ export type SessionState =
   | { kind: 'locked'; clinicId: ClinicId }
   | { kind: 'unlocked'; clinicId: ClinicId; notice: Notice | null }
   | { kind: 'startup_error'; path: string; code: string }
+
+export const UNIT_NAMES: Record<ClinicId, string> = { vasna: 'Vasna', vadodara: 'Vadodara' }
