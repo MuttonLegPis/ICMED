@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatIstDate, msUntilIstMidnight } from './ist-date'
+import { formatIstDate, istToday, msUntilIstMidnight } from './ist-date'
 
 test('the date line turns over at IST midnight', () => {
   const before = new Date('2026-12-27T18:29:59Z')
@@ -7,4 +7,9 @@ test('the date line turns over at IST midnight', () => {
   expect(msUntilIstMidnight(before)).toBe(1000)
   expect(formatIstDate(new Date('2026-12-27T18:30:00Z'))).toBe('Monday, 28 December 2026')
   expect(msUntilIstMidnight(new Date('2026-12-27T18:30:00Z'))).toBe(86_400_000)
+})
+
+test("India's date turns over at 18:30 UTC", () => {
+  expect(istToday(new Date('2026-12-27T18:29:59Z'))).toBe('2026-12-27')
+  expect(istToday(new Date('2026-12-27T18:30:00Z'))).toBe('2026-12-28')
 })
