@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RouterView } from 'vue-router'
-import { AdapterError, adapterKey } from '../adapters/DataAdapter'
+import { AdapterError, adapterKey, type Patient, type PatientMatches } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
@@ -12,6 +12,7 @@ const mounted: { unmount(): void }[] = []
 beforeEach(() => setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null }))
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -300,4 +301,173 @@ test('leaving never asks once the session is no longer unlocked', async () => {
   setSession({ kind: 'locked', clinicId: 'vasna' })
   await router.push('/login')
   expect(router.currentRoute.value.name).toBe('login')
+})
+
+const patient = (n: number, fullName: string, more: Partial<Patient> = {}): Patient => ({
+  id: `p${n}`,
+  clinicId: 'vasna',
+  patientCode: `VAS-${String(n).padStart(4, '0')}`,
+  fullName,
+  gender: 'female',
+  age: null,
+  ageRecordedOn: null,
+  phone: null,
+  address: null,
+  openedDate: null,
+  duplicateCode: false,
+  ...more,
+})
+const found = (matches: Partial<PatientMatches> = {}): PatientMatches => ({
+  sameMobile: [],
+  similarName: [],
+  moreSimilar: 0,
+  ...matches,
+})
+
+// Fake timers for the debounce only; flushPromises keeps working.
+async function startMatching(matches = found(), adapter = new MemoryAdapter()) {
+  const started = await start(adapter)
+  const find = vi.spyOn(adapter, 'findPatientMatches').mockResolvedValue(matches)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  return { ...started, find }
+}
+
+async function wait(ms = 250) {
+  await vi.advanceTimersByTimeAsync(ms)
+  await flushPromises()
+}
+
+async function typeName(view: View, name: string) {
+  await field(view, 'Name').setValue(name)
+  await wait()
+}
+
+const status = (view: View) => view.get('[role="status"]').text()
+
+test('one check runs 250 ms after typing stops, and none for a blank name and mobile', async () => {
+  const { view, find } = await startMatching(found({ similarName: [patient(1, 'Asha Patel')] }))
+  await field(view, 'Name').setValue('Asha')
+  await wait(200)
+  await field(view, 'Name').setValue('Asha Patel')
+  await wait(249)
+  expect(find).not.toHaveBeenCalled()
+  await wait(1)
+  expect(find.mock.calls).toEqual([['Asha Patel', '']])
+
+  await field(view, 'Mobile no. (optional)').setValue('98765 43210')
+  await wait()
+  expect(find.mock.calls[1]).toEqual(['Asha Patel', '98765 43210'])
+
+  await field(view, 'Name').setValue('  ')
+  await field(view, 'Mobile no. (optional)').setValue('')
+  await wait()
+  expect(find).toHaveBeenCalledTimes(2)
+  expect(view.text()).not.toContain('Asha Patel')
+  expect(status(view)).toBe('')
+})
+
+test('the newest text wins, and results stay until a newer answer', async () => {
+  const { view, find } = await startMatching()
+  const answers: ((matches: PatientMatches) => void)[] = []
+  find.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+  const answer = async (n: number, name: string) => {
+    answers[n]!(found({ similarName: [patient(n + 1, name)] }))
+    await flushPromises()
+  }
+
+  await typeName(view, 'first')
+  await answer(0, 'First Match')
+  await typeName(view, 'second')
+  expect(view.text()).toContain('First Match')
+  await typeName(view, 'third')
+  await answer(2, 'Third Match')
+  await answer(1, 'Second Match')
+  expect(view.text()).toContain('Third Match')
+  expect(view.text()).not.toContain('Second Match')
+})
+
+test('leaving within 250 ms runs no check', async () => {
+  const { view, router, find } = await startMatching()
+  await field(view, 'Name').setValue('Asha')
+  setSession({ kind: 'locked', clinicId: 'vasna' })
+  await router.push('/login')
+  await wait()
+  expect(find).not.toHaveBeenCalled()
+})
+
+test('one match has a singular heading, its group, details and a named button', async () => {
+  const match = patient(12, 'Asha Patel', { age: 40, phone: '9876543210' })
+  const { view } = await startMatching(found({ sameMobile: [match] }))
+  await typeName(view, 'Asha')
+  expect(view.get('h2').text()).toBe('Possible existing patient')
+  expect(view.findAll('h3').map((h) => h.text())).toEqual(['Same mobile number'])
+  expect(view.get('li').text()).toContain('Asha Patel')
+  expect(view.get('li').text()).toContain('VAS-0012 · 40 yrs · Female · 9876543210')
+  expect(button(view, 'Open file').attributes('aria-label')).toBe('Open file for Asha Patel, VAS-0012')
+  expect(status(view)).toBe('1 possible match')
+})
+
+test('several matches are grouped, and the status counts the rest too', async () => {
+  const similar = [2, 3, 4, 5, 6].map((n) => patient(n, `Asha Patel ${n}`))
+  const { view } = await startMatching(
+    found({ sameMobile: [patient(1, 'Mina Patel')], similarName: similar, moreSimilar: 2 }),
+  )
+  await typeName(view, 'Asha Patel')
+  expect(view.get('h2').text()).toBe('Possible existing patients')
+  expect(view.findAll('h3').map((h) => h.text())).toEqual(['Same mobile number', 'Similar name'])
+  expect(view.findAll('li')).toHaveLength(6)
+  expect(view.text()).toContain('and 2 more with a similar name')
+  expect(status(view)).toBe('8 possible matches')
+})
+
+test('no matches leave the panel blank', async () => {
+  const { view } = await startMatching()
+  await typeName(view, 'Asha Patel')
+  expect(view.find('h2').exists()).toBe(false)
+  expect(status(view)).toBe('')
+})
+
+test('Open file opens that case file without asking, and Back goes to Home', async () => {
+  const adapter = new MemoryAdapter({ patients: [patient(1, 'Asha Patel')] })
+  const { view, router } = await start(adapter)
+  await fromHome(router)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await typeName(view, 'patel asha')
+  await press(view, 'Open file')
+  expect(dialog(view).exists()).toBe(false)
+  expect(router.currentRoute.value).toMatchObject({ name: 'patient', params: { id: 'p1' } })
+  router.back()
+  await flushPromises()
+  expect(router.currentRoute.value.name).toBe('home')
+})
+
+test('with matches showing, Save patient registers without a question', async () => {
+  const { view, router, register } = await startMatching(found({ similarName: [patient(1, 'Asha Patel')] }))
+  await fillRequired(view)
+  await wait()
+  await submit(view)
+  expect(register).toHaveBeenCalledOnce()
+  expect(dialog(view).exists()).toBe(false)
+  expect(router.currentRoute.value.name).toBe('patient')
+})
+
+test('a failed check says so and Save still works', async () => {
+  const { view, router, find } = await startMatching()
+  find.mockRejectedValue(new AdapterError('internal'))
+  await fillRequired(view)
+  await wait()
+  expect(view.text()).toContain('Could not check for existing patients. You can still save.')
+  await submit(view)
+  expect(router.currentRoute.value.name).toBe('patient')
+})
+
+test('Open file comes after Save patient, and is disabled while saving', async () => {
+  const { view, register } = await startMatching(found({ similarName: [patient(1, 'Asha Patel')] }))
+  register.mockReturnValue(new Promise(() => {}))
+  await fillRequired(view)
+  await wait()
+  const buttons = view.findAll('button').map((b) => b.text())
+  expect(buttons[buttons.indexOf('Save patient') + 1]).toBe('Open file')
+  await submit(view)
+  expect(button(view, 'Open file').element.hasAttribute('disabled')).toBe(true)
 })
