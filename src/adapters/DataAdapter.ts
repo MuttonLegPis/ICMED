@@ -1,0 +1,43 @@
+import { inject, type InjectionKey } from 'vue'
+import type { ClinicId, SessionState } from '../types/session'
+
+export type AdapterErrorCode =
+  | 'invalid_credentials' | 'server_unreachable' | 'server_error' | 'locked_out'
+  | 'download_failed' | 'wrong_password' | 'wrong_password_offline'
+  | 'password_changed_offline' | 'wrong_recovery_code' | 'wrong_secret'
+  | 'wrong_confirmation' | 'pending_changes' | 'internal'
+
+export class AdapterError extends Error {
+  code: AdapterErrorCode
+  count?: number
+
+  constructor(code: AdapterErrorCode, count?: number) {
+    super(code)
+    this.name = 'AdapterError'
+    this.code = code
+    this.count = count
+  }
+}
+
+export interface DataAdapter {
+  getSession(): Promise<SessionState>
+  onSessionChanged(cb: (s: SessionState) => void): Promise<() => void>
+  beginSetup(
+    username: string,
+    password: string,
+    onProgress: (rows: number) => void,
+  ): Promise<{ clinicId: ClinicId; recoveryCode: string }>
+  finishSetup(): Promise<SessionState>
+  loginWithPassword(password: string): Promise<SessionState>
+  loginWithRecoveryCode(code: string): Promise<SessionState>
+  resetPc(secret: string, confirmation: string): Promise<SessionState>
+  closeApp(): Promise<void>
+}
+
+export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')
+
+export function useAdapter(): DataAdapter {
+  const adapter = inject(adapterKey)
+  if (!adapter) throw new Error('No DataAdapter was provided')
+  return adapter
+}
