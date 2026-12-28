@@ -1,0 +1,91 @@
+import { emit } from '@tauri-apps/api/event'
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { DesktopSqliteAdapter } from './desktop'
+
+afterEach(() => {
+  clearMocks()
+  Reflect.deleteProperty(window, '__TAURI_INTERNALS__')
+})
+
+const adapter = new DesktopSqliteAdapter()
+
+/** What Rust does with `Channel::send`. */
+function send(channel: unknown, index: number, message: number) {
+  const { runCallback } = (window as any).__TAURI_INTERNALS__
+  runCallback((channel as { id: number }).id, { index, message })
+}
+
+test('each method calls its command with camelCase arguments', async () => {
+  const calls: unknown[][] = []
+  mockIPC((cmd, args) => {
+    calls.push([cmd, { ...(args as object) }])
+    return null
+  })
+  await adapter.getSession()
+  await adapter.finishSetup()
+  await adapter.loginWithPassword('pw')
+  await adapter.loginWithRecoveryCode('code')
+  await adapter.resetPc('pw', 'RESET')
+  await adapter.closeApp()
+  await adapter.beginSetup('vasna', 'pw', () => {})
+  expect(calls).toEqual([
+    ['get_session', {}],
+    ['finish_setup', {}],
+    ['login_with_password', { password: 'pw' }],
+    ['login_with_recovery_code', { code: 'code' }],
+    ['reset_pc', { secret: 'pw', confirmation: 'RESET' }],
+    ['close_app', {}],
+    ['begin_setup', { username: 'vasna', password: 'pw', onProgress: expect.anything() }],
+  ])
+})
+
+test('progress messages reach onProgress as numbers, and none after the answer', async () => {
+  const onProgress = vi.fn()
+  let channel: unknown
+  mockIPC((_cmd, args) => {
+    channel = (args as { onProgress: unknown }).onProgress
+    send(channel, 0, 0)
+    send(channel, 1, 500)
+    return { clinicId: 'vasna', recoveryCode: 'x' }
+  })
+  expect(await adapter.beginSetup('vasna', 'pw', onProgress)).toEqual({ clinicId: 'vasna', recoveryCode: 'x' })
+  // A late message would put the screen back to "Downloading" and hide the recovery code.
+  send(channel, 2, 900)
+  expect(onProgress.mock.calls).toEqual([[0], [500]])
+})
+
+describe('a rejected call becomes an AdapterError', () => {
+  const failingWith = (value: unknown) =>
+    mockIPC(() => {
+      throw value
+    })
+
+  test('with its code and count', async () => {
+    failingWith({ code: 'pending_changes', count: 3 })
+    await expect(adapter.resetPc('pw', 'RESET')).rejects.toMatchObject({
+      name: 'AdapterError',
+      code: 'pending_changes',
+      count: 3,
+    })
+  })
+
+  test.each([[{ code: 'database' }], ['missing required key password'], [null]])(
+    'and %j becomes internal',
+    async (value) => {
+      failingWith(value)
+      await expect(adapter.loginWithPassword('pw')).rejects.toMatchObject({ name: 'AdapterError', code: 'internal' })
+    },
+  )
+})
+
+test('onSessionChanged delivers payloads until it is stopped', async () => {
+  mockIPC(() => {}, { shouldMockEvents: true })
+  const seen = vi.fn()
+  const stop = await adapter.onSessionChanged(seen)
+  const state = { kind: 'unlocked', clinicId: 'vasna', notice: 'password_changed' }
+  await emit('session-changed', state)
+  await stop()
+  await emit('session-changed', { kind: 'setup_required' })
+  expect(seen.mock.calls).toEqual([[state]])
+})
