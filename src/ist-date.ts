@@ -19,3 +19,8 @@ const IST_OFFSET_MS = 5.5 * 3_600_000
 export function msUntilIstMidnight(date = new Date()): number {
   return DAY_MS - ((date.getTime() + IST_OFFSET_MS) % DAY_MS)
 }
+
+/** India's date as YYYY-MM-DD. */
+export function istToday(date = new Date()): string {
+  return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)
+}

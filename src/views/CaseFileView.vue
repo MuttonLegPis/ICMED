@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
+import PatientDetails from '../components/PatientDetails.vue'
 import { useSession } from '../session'
 
 const adapter = useAdapter()
@@ -34,7 +35,7 @@ onMounted(async () => {
       <AppButton variant="link" @click="router.push({ name: 'home' })">Back to patients</AppButton>
       <template v-if="patient">
         <h1 ref="heading" tabindex="-1">{{ patient.fullName }}</h1>
-        <p>{{ patient.patientCode }}</p>
+        <PatientDetails :patient="patient" />
       </template>
       <h1 v-else-if="failed" ref="heading" tabindex="-1">This case file could not be opened.</h1>
     </main>
