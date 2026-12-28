@@ -1,3 +1,12 @@
+pub mod db;
+pub mod error;
+pub mod session;
+
+pub use db::open_db;
+pub use error::CoreError;
+pub use rusqlite::Connection;
+pub use session::SessionState;
+
 #[cfg(test)]
 mod tests {
     // SQLite before 3.51.3 has a WAL-reset corruption bug.
