@@ -100,6 +100,9 @@ describe('createAdapter', () => {
 
   test('uses memory in a dev browser and throws in a production one', async () => {
     expect(await createAdapter()).toBeInstanceOf(MemoryAdapter)
+    window.history.replaceState(null, '', '/?locked')
+    expect(await (await createAdapter()).getSession()).toEqual({ kind: 'locked', clinicId: 'vasna' })
+    window.history.replaceState(null, '', '/')
     vi.stubEnv('DEV', false)
     await expect(createAdapter()).rejects.toThrow('Tauri')
   })

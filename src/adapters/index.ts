@@ -6,7 +6,8 @@ export async function createAdapter(): Promise<DataAdapter> {
   // Inside the DEV branch so the memory adapter is dropped from production bundles.
   if (import.meta.env.DEV) {
     const { MemoryAdapter } = await import('./memory')
-    return new MemoryAdapter()
+    // A reload forgets memory, so ?locked is the only way to see Login in the browser preview.
+    return new MemoryAdapter({ setupComplete: new URLSearchParams(window.location.search).has('locked') })
   }
   throw new Error('icmed needs the Tauri runtime')
 }
