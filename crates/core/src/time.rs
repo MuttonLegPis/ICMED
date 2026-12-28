@@ -1,18 +1,33 @@
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveTime, SecondsFormat, TimeDelta, Utc};
+
 use crate::CoreError;
+
+// India has no daylight saving, so a fixed offset is enough.
+const IST: FixedOffset = FixedOffset::east_opt(5 * 3600 + 30 * 60).unwrap();
+
+fn format(instant: DateTime<Utc>) -> String {
+    instant.to_rfc3339_opts(SecondsFormat::Millis, true)
+}
 
 /// UTC with milliseconds and a Z. Last-edit-wins compares these as strings.
 pub fn now_utc() -> String {
-    String::new()
+    format(Utc::now())
 }
 
 /// Today's date in India as YYYY-MM-DD.
 pub fn ist_today() -> String {
-    String::new()
+    Utc::now().with_timezone(&IST).date_naive().to_string()
 }
 
 /// The UTC instants `[start, end)` that make up one India calendar day.
-pub fn ist_day_range(_date: &str) -> Result<(String, String), CoreError> {
-    Ok(Default::default())
+pub fn ist_day_range(date: &str) -> Result<(String, String), CoreError> {
+    // The length check keeps years to four digits, so the results stay comparable as strings.
+    let day = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .ok()
+        .filter(|_| date.len() == 10)
+        .ok_or(CoreError::InvalidDate)?;
+    let start = day.and_time(NaiveTime::MIN).and_local_timezone(IST).unwrap().to_utc();
+    Ok((format(start), format(start + TimeDelta::days(1))))
 }
 
 #[cfg(test)]

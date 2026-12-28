@@ -1,8 +1,12 @@
 use std::{fs, path::Path};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
+use rusqlite_migration::{M, Migrations};
 
 use crate::CoreError;
+
+const STEPS: &[M] = &[M::up(include_str!("../migrations/0001_initial.sql"))];
+const MIGRATIONS: Migrations = Migrations::from_slice(STEPS);
 
 /// Keys of the `app_meta` table.
 pub mod meta_key {
@@ -18,31 +22,43 @@ pub fn open_db(path: &Path) -> Result<Connection, CoreError> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(CoreError::DataFolder)?;
     }
-    let conn = Connection::open(path)?;
+    let mut conn = Connection::open(path)?;
     let mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
     if mode != "wal" {
         return Err(CoreError::NotWal);
     }
     // FULL, not NORMAL: a saved visit must survive a power cut.
     conn.execute_batch("PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;")?;
+    MIGRATIONS.to_latest(&mut conn)?;
     Ok(conn)
 }
 
-pub fn meta_get(_c: &Connection, _key: &str) -> Result<Option<String>, CoreError> {
-    Ok(None)
+pub fn meta_get(c: &Connection, key: &str) -> Result<Option<String>, CoreError> {
+    let sql = "SELECT value FROM app_meta WHERE key = ?1";
+    Ok(c.query_row(sql, [key], |row| row.get(0)).optional()?)
 }
 
-pub fn meta_set(_c: &Connection, _key: &str, _value: &str) -> Result<(), CoreError> {
+pub fn meta_set(c: &Connection, key: &str, value: &str) -> Result<(), CoreError> {
+    c.execute(
+        "INSERT INTO app_meta (key, value) VALUES (?1, ?2) \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [key, value],
+    )?;
     Ok(())
 }
 
-pub fn meta_delete(_c: &Connection, _key: &str) -> Result<(), CoreError> {
+pub fn meta_delete(c: &Connection, key: &str) -> Result<(), CoreError> {
+    c.execute("DELETE FROM app_meta WHERE key = ?1", [key])?;
     Ok(())
 }
 
 /// Record rows not yet accepted by the server.
-pub fn count_pending(_c: &Connection) -> Result<u64, CoreError> {
-    Ok(0)
+pub fn count_pending(c: &Connection) -> Result<u64, CoreError> {
+    let sql = "SELECT (SELECT count(*) FROM patients WHERE sync_status = 'pending') \
+                    + (SELECT count(*) FROM case_files WHERE sync_status = 'pending') \
+                    + (SELECT count(*) FROM visits WHERE sync_status = 'pending')";
+    let count: i64 = c.query_row(sql, [], |row| row.get(0))?;
+    Ok(count.unsigned_abs())
 }
 
 #[cfg(test)]
