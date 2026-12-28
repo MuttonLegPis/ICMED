@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 02
 current_phase_name: Patients and Case Files
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-12-28T12:31:11.280Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-12-28T12:38:28.733Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 02 execution started
-state_head: 18c3079465412a49148a79d933b07514d95ef5ea
+state_head: c2d34cfd96746bb8de75a5c80b03f02b2651c6b6
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 17
-  completed_plans: 12
+  completed_plans: 13
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 02 (Patients and Case Files) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: In progress
 Last activity: 2026-12-28 — Phase 02 execution started
 
@@ -71,6 +71,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 01 P09 | 100min | 3 tasks | 11 files |
 | Phase 01 P10 | 7min | 2 tasks | 2 files |
 | Phase 02 P01 | 9 min | 2 tasks | 17 files |
+| Phase 02 PP02 | 6 min | 3 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -111,6 +112,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Pull page lowered to 100 rows; a server lockout during daily login now reads as a wrong password while the local password still works (differs from 01-UI-SPEC)
 - [Phase 02]: No new error code for patients: refused input and a missing patient both return internal
 - [Phase 02]: Patient length limits are measured on the cleaned value, in UTF-16 units
+- [Phase 02]: Enter is handled once on the patient form for every input; Address and input method composing are left alone
+- [Phase 02]: A saved patient is never reported as not saved: the route change is outside the save try block
 
 ### Pending Todos
 
@@ -137,6 +140,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T12:31:11.075Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-12-28T12:38:28.529Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None
