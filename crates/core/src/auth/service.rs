@@ -497,4 +497,4 @@ impl ClinicCore {
 
 #[cfg(test)]
 #[path = "service_tests.rs"]
-mod tests;
+pub(crate) mod tests;

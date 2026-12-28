@@ -18,12 +18,12 @@ use uuid::{Uuid, Version};
 use super::*;
 use crate::{LoginOk, Secret, ServerError, ServerUser, model::PullPage, time::now_utc};
 
-const PASSWORD: &str = "cloud-pass";
+pub(crate) const PASSWORD: &str = "cloud-pass";
 
 /// A Worker with one account and three rows in two pages.
-struct Fake {
+pub(crate) struct Fake {
     password: Mutex<String>,
-    clinic_id: Mutex<&'static str>,
+    pub(crate) clinic_id: Mutex<&'static str>,
     login_error: Mutex<Option<ServerError>>,
     failing_pull: Mutex<Option<i64>>,
     stuck_cursor: AtomicBool,
@@ -32,7 +32,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn new() -> Arc<Self> {
+    pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             password: Mutex::new(PASSWORD.into()),
             clinic_id: Mutex::new("vasna"),
@@ -123,10 +123,10 @@ impl ServerApi for Fake {
 }
 
 /// A temporary data folder. Declare it first, so the database closes before it is removed.
-struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
 
 impl Folder {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(std::env::temp_dir().join(format!("icmed-auth-{}", Uuid::new_v4())))
     }
 
@@ -141,7 +141,7 @@ impl Drop for Folder {
     }
 }
 
-fn start(folder: &Folder, server: &Arc<Fake>) -> ClinicCore {
+pub(crate) fn start(folder: &Folder, server: &Arc<Fake>) -> ClinicCore {
     ClinicCore::new(folder.db(), server.clone()).unwrap()
 }
 
@@ -153,7 +153,7 @@ fn set_up() -> (Folder, Arc<Fake>, ClinicCore, String) {
     (folder, server, core, started.recovery_code)
 }
 
-fn code<T>(result: Result<T, CoreError>) -> &'static str {
+pub(crate) fn code<T>(result: Result<T, CoreError>) -> &'static str {
     result.err().expect("an error").code()
 }
 

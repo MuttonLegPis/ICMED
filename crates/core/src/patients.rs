@@ -137,3 +137,329 @@ impl ClinicCore {
             .ok_or(CoreError::Internal)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::service::tests::{Fake, Folder, PASSWORD, code, start};
+
+    /// A PC set up for one unit, with none of the fake server's records.
+    fn pc(unit: &'static str) -> (Folder, ClinicCore) {
+        let (folder, server) = (Folder::new(), Fake::new());
+        *server.clinic_id.lock().unwrap() = unit;
+        let core = start(&folder, &server);
+        core.begin_setup("vasna", PASSWORD, &|_| {}).unwrap();
+        core.finish_setup().unwrap();
+        sql(
+            &core,
+            "DELETE FROM patients; DELETE FROM case_files; DELETE FROM visits",
+        );
+        (folder, core)
+    }
+
+    fn sql(core: &ClinicCore, batch: &str) {
+        core.db().execute_batch(batch).unwrap();
+    }
+
+    fn text(core: &ClinicCore, query: &str) -> String {
+        core.db().query_row(query, [], |r| r.get(0)).unwrap()
+    }
+
+    fn row_counts(core: &ClinicCore) -> String {
+        text(
+            core,
+            "SELECT (SELECT count(*) FROM patients) || ' ' || (SELECT count(*) FROM case_files)",
+        )
+    }
+
+    /// A row as another PC, or an earlier day, would have left it.
+    fn insert(core: &ClinicCore, id: &str, patient_code: Option<&str>, trashed: bool) {
+        core.db()
+            .execute(
+                "INSERT INTO patients (id, clinic_id, updated_at, deleted_at, patient_code, \
+                 full_name, gender) VALUES (?1, 'vasna', 't', ?2, ?3, 'Old Row', 'male')",
+                params![id, trashed.then_some("t"), patient_code],
+            )
+            .unwrap();
+    }
+
+    fn input(name: &str) -> PatientInput {
+        PatientInput {
+            full_name: name.into(),
+            gender: "female".into(),
+            age: None,
+            phone: String::new(),
+            address: String::new(),
+        }
+    }
+
+    fn register(core: &ClinicCore, input: &PatientInput) -> PatientRecord {
+        let id = core.register_patient(input).unwrap();
+        core.get_patient(&id).unwrap()
+    }
+
+    fn next_code(core: &ClinicCore) -> String {
+        register(core, &input("Test Patient")).patient_code.unwrap()
+    }
+
+    fn refused(core: &ClinicCore, input: &PatientInput, label: &str) {
+        let before = row_counts(core);
+        assert_eq!(code(core.register_patient(input)), "internal", "{label}");
+        assert_eq!(row_counts(core), before, "{label}");
+    }
+
+    #[test]
+    fn a_name_and_a_gender_make_one_pending_patient_and_one_case_file() {
+        let (_folder, core) = pc("vasna");
+        let patient = register(&core, &input("Test Patient"));
+        assert_eq!(row_counts(&core), "1 1");
+        assert_eq!(patient.clinic_id, "vasna");
+        assert_eq!(patient.age, None);
+        assert_eq!(patient.age_recorded_on, None);
+        assert_eq!(patient.phone, None);
+        assert_eq!(patient.address, None);
+        assert_eq!(patient.opened_date, Some(ist_today()));
+        assert!(!patient.duplicate_code);
+        assert_eq!(
+            text(
+                &core,
+                "SELECT p.clinic_id || ' ' || p.sync_status || ' ' || c.clinic_id || ' ' \
+                 || c.sync_status || ' ' || (p.updated_at = c.updated_at) || ' ' || (p.id <> c.id) \
+                 FROM patients p JOIN case_files c ON c.patient_id = p.id"
+            ),
+            "vasna pending vasna pending 1 1"
+        );
+    }
+
+    #[test]
+    fn each_unit_counts_its_own_codes() {
+        let (_folder, core) = pc("vasna");
+        assert_eq!(next_code(&core), "VAS-0001");
+        assert_eq!(next_code(&core), "VAS-0002");
+        let (_folder, core) = pc("vadodara");
+        insert(&core, "pulled", Some("VAS-0007"), false);
+        let patient = register(&core, &input("Test Patient"));
+        assert_eq!(patient.patient_code.as_deref(), Some("VAD-0001"));
+        assert_eq!(patient.clinic_id, "vadodara");
+    }
+
+    #[test]
+    fn codes_grow_past_9999() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "old", Some("VAS-9999"), false);
+        assert_eq!(next_code(&core), "VAS-10000");
+        assert_eq!(next_code(&core), "VAS-10001");
+    }
+
+    #[test]
+    fn a_trashed_patients_number_is_not_given_out_again() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "kept", Some("VAS-0001"), false);
+        insert(&core, "trashed", Some("VAS-0005"), true);
+        assert_eq!(next_code(&core), "VAS-0006");
+    }
+
+    #[test]
+    fn rows_without_a_code_of_this_form_do_not_affect_numbering() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "none", None, false);
+        insert(&core, "short", Some("VS-001"), false);
+        assert_eq!(next_code(&core), "VAS-0001");
+    }
+
+    #[test]
+    fn the_name_loses_extra_spaces_and_keeps_its_capitals() {
+        let (_folder, core) = pc("vasna");
+        let patient = register(&core, &input("  asha   PATEL "));
+        assert_eq!(patient.full_name, "asha PATEL");
+        for blank in ["", "   "] {
+            refused(&core, &input(blank), blank);
+        }
+    }
+
+    #[test]
+    fn length_limits_count_utf16_units_as_the_server_does() {
+        let (_folder, core) = pc("vasna");
+        type Field = fn(&mut PatientInput, String);
+        let fields: [(&str, Field, usize); 3] = [
+            ("name", |i, v| i.full_name = v, 200),
+            ("mobile", |i, v| i.phone = v, 64),
+            ("address", |i, v| i.address = v, 1000),
+        ];
+        for (label, set, limit) in fields {
+            // One emoji is two units.
+            for longest in ["x".repeat(limit), "😀".repeat(limit / 2)] {
+                let mut fits = input("Test Patient");
+                set(&mut fits, longest.clone());
+                core.register_patient(&fits).expect(label);
+                let mut too_long = input("Test Patient");
+                set(&mut too_long, longest + "x");
+                refused(&core, &too_long, label);
+            }
+        }
+    }
+
+    #[test]
+    fn an_age_from_0_to_120_is_dated_today_and_others_are_refused() {
+        let (_folder, core) = pc("vasna");
+        for age in [0, 120] {
+            let patient = register(
+                &core,
+                &PatientInput {
+                    age: Some(age),
+                    ..input("Test Patient")
+                },
+            );
+            assert_eq!(patient.age, Some(age));
+            assert_eq!(patient.age_recorded_on, Some(ist_today()));
+        }
+        for age in [-1, 121] {
+            let mut bad = input("Test Patient");
+            bad.age = Some(age);
+            refused(&core, &bad, "age");
+        }
+    }
+
+    #[test]
+    fn a_gender_outside_the_three_values_is_refused() {
+        let (_folder, core) = pc("vasna");
+        for gender in ["male", "female", "other"] {
+            let mut good = input("Test Patient");
+            good.gender = gender.into();
+            assert_eq!(register(&core, &good).gender, gender);
+        }
+        for gender in ["", "Female", "f"] {
+            let mut bad = input("Test Patient");
+            bad.gender = gender.into();
+            refused(&core, &bad, gender);
+        }
+    }
+
+    #[test]
+    fn a_ten_digit_mobile_is_stored_as_digits_and_anything_else_as_typed() {
+        let (_folder, core) = pc("vasna");
+        for (typed, stored) in [
+            ("98765 43210", Some("9876543210")),
+            ("+91 98765-43210", Some("9876543210")),
+            ("09876543210", Some("9876543210")),
+            ("079-2658 1234", Some("7926581234")),
+            (" 12345 ", Some("12345")),
+            ("0091 98765 43210", Some("0091 98765 43210")),
+            ("same as Asha", Some("same as Asha")),
+            ("   ", None),
+        ] {
+            let mut with_mobile = input("Test Patient");
+            with_mobile.phone = typed.into();
+            assert_eq!(
+                register(&core, &with_mobile).phone.as_deref(),
+                stored,
+                "{typed}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_address_keeps_its_line_breaks_and_loses_outer_spaces() {
+        let (_folder, core) = pc("vasna");
+        let mut with_address = input("Test Patient");
+        with_address.address = "  1 Test Road\nSecond  line \n ".into();
+        assert_eq!(
+            register(&core, &with_address).address.as_deref(),
+            Some("1 Test Road\nSecond  line")
+        );
+    }
+
+    #[test]
+    fn a_failed_case_file_leaves_no_patient() {
+        let (_folder, core) = pc("vasna");
+        sql(
+            &core,
+            "CREATE TRIGGER broken BEFORE INSERT ON case_files BEGIN SELECT RAISE(ABORT, 'broken'); END",
+        );
+        assert_eq!(
+            code(core.register_patient(&input("Test Patient"))),
+            "database"
+        );
+        assert_eq!(row_counts(&core), "0 0");
+    }
+
+    #[test]
+    fn the_same_name_and_mobile_twice_are_two_patients() {
+        let (_folder, core) = pc("vasna");
+        let mut twin = input("Test Patient");
+        twin.phone = "9876543210".into();
+        let (first, second) = (register(&core, &twin), register(&core, &twin));
+        assert_ne!(first.id, second.id);
+        assert_ne!(first.patient_code, second.patient_code);
+        assert_eq!(row_counts(&core), "2 2");
+    }
+
+    #[test]
+    fn an_unknown_or_trashed_patient_cannot_be_read() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "trashed", Some("VAS-0001"), true);
+        for id in ["nobody", "trashed"] {
+            assert_eq!(code(core.get_patient(id)), "internal", "{id}");
+        }
+    }
+
+    #[test]
+    fn a_patient_whose_case_file_has_not_arrived_has_no_opened_date() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "pulled", Some("VAS-0001"), false);
+        assert_eq!(core.get_patient("pulled").unwrap().opened_date, None);
+    }
+
+    #[test]
+    fn a_shared_code_is_flagged_while_both_patients_are_kept() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "one", Some("VAS-0001"), false);
+        insert(&core, "two", Some("VAS-0001"), false);
+        assert!(core.get_patient("one").unwrap().duplicate_code);
+        sql(
+            &core,
+            "UPDATE patients SET deleted_at = 't' WHERE id = 'two'",
+        );
+        assert!(!core.get_patient("one").unwrap().duplicate_code);
+    }
+
+    #[test]
+    fn a_locked_app_reads_and_writes_no_patient() {
+        let (folder, core) = pc("vasna");
+        let id = core.register_patient(&input("Test Patient")).unwrap();
+        drop(core);
+        let core = start(&folder, &Fake::new());
+        assert_eq!(code(core.get_patient(&id)), "internal");
+        refused(&core, &input("Test Patient"), "locked");
+    }
+
+    #[test]
+    fn the_record_has_exactly_the_keys_the_page_reads() {
+        let (_folder, core) = pc("vasna");
+        let patient = register(&core, &input("Test Patient"));
+        let json = serde_json::to_value(patient).unwrap();
+        let mut keys: Vec<&str> = json
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            [
+                "address",
+                "age",
+                "ageRecordedOn",
+                "clinicId",
+                "duplicateCode",
+                "fullName",
+                "gender",
+                "id",
+                "openedDate",
+                "patientCode",
+                "phone",
+            ]
+        );
+    }
+}
