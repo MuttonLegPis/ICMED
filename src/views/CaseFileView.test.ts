@@ -179,3 +179,25 @@ test('the page keeps the bar height clear while it is open', async () => {
   expect(disconnect).toHaveBeenCalled()
   expect(document.documentElement.style.scrollPaddingTop).toBe('')
 })
+
+const edit = (view: View) => view.findAll('button').find((b) => b.text() === 'Edit patient')
+
+test('the bar offers Edit patient once the patient has loaded, and it opens the edit form', async () => {
+  const adapter = withPatients(patient())
+  let answer!: (p: Patient) => void
+  vi.spyOn(adapter, 'getPatient').mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  const { view, router } = await open(adapter)
+  expect(edit(view)).toBeUndefined()
+  answer(patient())
+  await flushPromises()
+  await edit(view)!.trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value).toMatchObject({ name: 'patient-edit', params: { id: 'a' } })
+  expect(view.get('h1').text()).toBe('Edit patient')
+})
+
+test('a case file that cannot be read offers no Edit patient', async () => {
+  const adapter = new MemoryAdapter({ errors: { getPatient: new AdapterError('internal') } })
+  const { view } = await open(adapter)
+  expect(edit(view)).toBeUndefined()
+})

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 import { AdapterError, adapterKey, type Patient, type PatientMatches } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
+import { istToday } from '../ist-date'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
 
@@ -470,4 +471,164 @@ test('Open file comes after Save patient, and is disabled while saving', async (
   expect(buttons[buttons.indexOf('Save patient') + 1]).toBe('Open file')
   await submit(view)
   expect(button(view, 'Open file').element.hasAttribute('disabled')).toBe(true)
+})
+
+// Typed two years ago, so the age shown is two more than the age stored.
+const stored = (changes: Partial<Patient> = {}) =>
+  patient(12, 'Asha Patel', {
+    age: 40,
+    ageRecordedOn: `${Number(istToday().slice(0, 4)) - 2}-01-01`,
+    phone: '9876543210',
+    address: '12 Station Road',
+    ...changes,
+  })
+
+// Reached from the case file, as in the app.
+async function startEdit(changes: Partial<Patient> = {}, adapter = new MemoryAdapter({ patients: [stored(changes)] })) {
+  const router = createAppRouter()
+  const view = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [router], provide: { [adapterKey as symbol]: adapter } },
+  })
+  mounted.push(view)
+  await router.push('/home')
+  await router.push('/patients/p12')
+  await router.push('/patients/p12/edit')
+  await flushPromises()
+  return { view, router, adapter, update: vi.spyOn(adapter, 'updatePatient') }
+}
+
+const caseFile = { name: 'patient', params: { id: 'p12' } }
+
+test('the edit form shows the stored details, the current age and the code as text', async () => {
+  const { view } = await startEdit()
+  expect(view.get('h1').text()).toBe('Edit patient')
+  expect(button(view, 'Back to case file')).toBeDefined()
+  expect(button(view, 'Save changes')).toBeDefined()
+  expect(view.text()).toContain('VAS-0012')
+  expect(view.findAll('input').map((i) => i.element.value)).not.toContain('VAS-0012')
+  expect(view.text()).not.toContain('Duplicate code')
+  expect(field(view, 'Name').element.value).toBe('Asha Patel')
+  expect(radio(view, 'female').element.checked).toBe(true)
+  expect(field(view, 'Age (optional)').element.value).toBe('42')
+  expect(field(view, 'Mobile no. (optional)').element.value).toBe('9876543210')
+  expect(field(view, 'Address (optional)').element.value).toBe('12 Station Road')
+  expect(document.activeElement).toBe(field(view, 'Name').element)
+})
+
+test('there is no form to save until the patient has arrived', async () => {
+  const adapter = new MemoryAdapter()
+  vi.spyOn(adapter, 'getPatient').mockReturnValue(new Promise(() => {}))
+  const { view } = await startEdit({}, adapter)
+  expect(view.get('h1').text()).toBe('Edit patient')
+  expect(view.find('form').exists()).toBe(false)
+  expect(button(view, 'Back to case file')).toBeDefined()
+})
+
+test.each<[string, [string, string][], boolean, number | null]>([
+  ['only the address changed', [['Address (optional)', '2 New Road']], true, 42],
+  [
+    'the age changed and typed back',
+    [
+      ['Age (optional)', '7'],
+      ['Age (optional)', ' 42 '],
+    ],
+    true,
+    42,
+  ],
+  ['the age changed', [['Age (optional)', '43']], false, 43],
+  ['the age cleared', [['Age (optional)', '']], false, null],
+])('with %s, keepAge and the age sent follow', async (_how, typed, keepAge, age) => {
+  const { view, update } = await startEdit()
+  for (const [label, value] of typed) await field(view, label).setValue(value)
+  await submit(view)
+  expect(update).toHaveBeenCalledOnce()
+  const [id, input, kept] = update.mock.calls[0]!
+  expect([id, input.age, kept]).toEqual(['p12', age, keepAge])
+})
+
+test('an unchanged age above 120 can be saved, and a changed one is checked', async () => {
+  const { view, router, update } = await startEdit({ age: 130 })
+  await field(view, 'Age (optional)').setValue('133')
+  await submit(view)
+  expect(view.text()).toContain(AGE_ERROR)
+  expect(update).not.toHaveBeenCalled()
+  await field(view, 'Age (optional)').setValue('132')
+  await submit(view)
+  expect(update.mock.calls[0]![2]).toBe(true)
+  expect(router.currentRoute.value).toMatchObject(caseFile)
+})
+
+test('a blank name and an unknown stored gender are stopped at their fields', async () => {
+  const { view, update } = await startEdit({ gender: 'unknown' })
+  expect(view.findAll('input[type="radio"]:checked')).toHaveLength(0)
+  await submit(view)
+  expect(view.text()).toContain('Choose a gender.')
+  await field(view, 'Name').setValue('   ')
+  await radio(view, 'male').setValue()
+  await submit(view)
+  expect(view.text()).toContain('Enter the name.')
+  expect(update).not.toHaveBeenCalled()
+})
+
+test('a code that another patient has is tagged on the edit form', async () => {
+  const { view } = await startEdit({ duplicateCode: true })
+  expect(view.text()).toContain('VAS-0012 Duplicate code')
+})
+
+test('Save changes opens the case file with the new details, and Back to patients goes Home', async () => {
+  const { view, router } = await startEdit()
+  await field(view, 'Name').setValue('Asha Shah')
+  await submit(view)
+  expect(dialog(view).exists()).toBe(false)
+  expect(router.currentRoute.value).toMatchObject(caseFile)
+  expect(view.get('h1').text()).toBe('Asha Shah')
+  await back(view)
+  expect(router.currentRoute.value.name).toBe('home')
+})
+
+test('a failed edit says so and keeps everything typed', async () => {
+  const { view, router, update } = await startEdit()
+  update.mockRejectedValueOnce(new AdapterError('internal'))
+  await field(view, 'Name').setValue('Asha Shah')
+  await submit(view)
+  expect(view.get('[role="alert"]').text()).toBe('The patient was not saved. Try again.')
+  expect(field(view, 'Name').element.value).toBe('Asha Shah')
+  expect(router.currentRoute.value.name).toBe('patient-edit')
+})
+
+test('Back to case file leaves an unchanged form at once', async () => {
+  const { view, router } = await startEdit()
+  await press(view, 'Back to case file')
+  expect(router.currentRoute.value).toMatchObject(caseFile)
+})
+
+test('Back to case file asks about changes, and Discard leaves the patient as it was', async () => {
+  const { view, router, update } = await startEdit()
+  await field(view, 'Name').setValue('Asha Shah')
+  await press(view, 'Back to case file')
+  expect(dialog(view).exists()).toBe(true)
+  await press(view, 'Discard')
+  expect(router.currentRoute.value).toMatchObject(caseFile)
+  expect(view.get('h1').text()).toBe('Asha Patel')
+  expect(update).not.toHaveBeenCalled()
+})
+
+test('the edit form never checks for existing patients', async () => {
+  const adapter = new MemoryAdapter({ patients: [stored()] })
+  const find = vi.spyOn(adapter, 'findPatientMatches')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { view } = await startEdit({}, adapter)
+  await typeName(view, 'Asha Shah')
+  expect(find).not.toHaveBeenCalled()
+  expect(view.find('[role="status"]').exists()).toBe(false)
+})
+
+test('a patient who cannot be loaded says so and leads back to the list', async () => {
+  const { view, router } = await startEdit({}, new MemoryAdapter({ errors: { getPatient: new AdapterError('internal') } }))
+  expect(view.get('h1').text()).toBe('This case file could not be opened.')
+  expect(document.activeElement).toBe(view.get('h1').element)
+  expect(view.find('form').exists()).toBe(false)
+  await back(view)
+  expect(router.currentRoute.value.name).toBe('home')
 })
