@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-28T05:30:39.207Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-12-28T05:35:34.427Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: c6ad48ecc419ed214d8df4039ed881f7a9976098
+state_head: 70719fbe8d4606e9467743b22f148dc2d5510a95
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 11
-  completed_plans: 1
+  completed_plans: 2
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 ## Current Position
 
 Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 2 of 11
+Plan: 3 of 11
 Status: In progress
 Last activity: 2026-12-28 — Phase 01 execution started
 
@@ -60,6 +60,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 3 min | 3 tasks | 23 files |
+| Phase 01 P02 | 3 min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -74,6 +75,8 @@ Recent decisions affecting current work:
 - [Phase 1]: One row per visit, edited in place
 - [Phase 01]: Worker compatibility_date is 2026-12-17, the newest the installed workerd supports
 - [Phase 01]: Worker error handler logs method, path and error name only, because messages can quote the request body
+- [Phase 01]: A login attempt is counted in one UPDATE before the password is checked, so a parallel burst gets at most 10 checks
+- [Phase 01]: The account script refuses passwords over 256 characters, the most the login route accepts
 
 ### Pending Todos
 
@@ -104,6 +107,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T05:30:39.155Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-12-28T05:35:34.369Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None
