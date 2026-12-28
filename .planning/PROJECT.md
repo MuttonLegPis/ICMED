@@ -25,15 +25,15 @@ In `.planning/` files, "Phase N" means a roadmap phase unless it says "the brief
 
 ### Validated
 
-(None yet. Ship to validate.)
+- ✓ Tauri v2 + Vue 3 + SQLite project with a data-adapter layer — Phase 1
+- ✓ Full local and D1 schema, with a Worker push/pull sync API — Phase 1
+- ✓ One login per unit, usable offline — Phase 1 (tagging new visits with the unit is completed in Phase 3)
 
 ### Active
 
 Acceptance criteria are in `.planning/REQUIREMENTS.md` (25 requirements).
 
-- [ ] Tauri v2 + Vue 3 + SQLite project with a data-adapter layer
-- [ ] Full local and D1 schema, with a Worker push/pull sync API
-- [ ] One login per unit, usable offline, that tags each new visit with its unit
+- [ ] New visits are tagged with the logged-in unit (Phase 3)
 - [ ] Patient registration with duplicate warning, approximate current age and unit-prefixed codes
 - [ ] Document-style case file page, one per patient
 - [ ] Visits with rich-text Complain, Treatment and Footnote, auto-save and full visit history
@@ -81,7 +81,7 @@ Excluded by the user's resolutions:
 - A mobile-accessible website on the same database is planned. Keep components, forms, rich-text editors and types reusable by a Vue 3 web app on Cloudflare Pages.
 
 **Development environment**
-- Development happens on Linux; the target is Windows 11 only. Installer, WebView2 behaviour, printing, file paths and on-close backups need checking on a Windows 11 machine.
+- Development happens on Windows 11 (Phase 1, D-19); the target is Windows 11 only. Installer, WebView2 behaviour, printing, file paths and on-close backups need checking on a Windows 11 machine.
 
 ## Constraints
 
@@ -92,7 +92,7 @@ Excluded by the user's resolutions:
 - **Data adapter**: Vue components never call Tauri `invoke(...)` directly. Database operations go through an adapter interface (`DesktopSqliteAdapter` now, `WebApiAdapter` later).
 - **Worker API**: REST endpoints (`/patients`, `/case-files`, `/visits`) must be easy to add later over the same indexed tables. They are not built in this milestone.
 - **Sync metadata**: Synced rows carry a UUIDv4 `id`, `clinic_id`, `updated_at` (UTC), a server-assigned sequence number and `deleted_at`. `sync_status` is local only.
-- **Sync queries**: The pull cursor column is indexed and pulls are limited to 500 rows, to avoid full table scans on the D1 free tier.
+- **Sync queries**: The pull cursor column is indexed and pulls are limited to 500 rows (lowered to 100 in Phase 1 for the CPU limit), to avoid full table scans on the D1 free tier.
 - **No hard deletes**: Deletion sets `deleted_at`; rows are never removed.
 - **Clocks**: Conflicts are decided by client edit time, so both PCs must keep Windows automatic time sync on.
 - **Security**: The server also verifies the hashed password and issues a signed token over HTTPS, so the future website does not need new auth.
@@ -137,6 +137,14 @@ Full text: `.planning/intel/resolutions.md`.
 | Age is typed once and shown as an approximate current age (section 7F, "Confirmed") | User's choice | — Pending |
 | Prints contain the clinic header, Treatment, patient name and visit date only (section 7F, "Confirmed") | Complain and Footnote are not printed | — Pending |
 
+### Added in Phase 1
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| No minimum password length; the 10-try, 15-minute lockout stays | User's choice (accepted risk R-09) | Shipped |
+| No database or backup encryption (D-09) | Anyone who can copy the files can read patient records; accepted | Shipped |
+| Push limited to 25 rows and pull to 100 | Free-plan 10 ms CPU limit; the Phase 4 client must send at most 25 | Verified on staging |
+
 ## Evolution
 
 This document evolves at phase transitions and milestone boundaries.
@@ -155,4 +163,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-27 after initialization*
+*Last updated: 2026-12-28 after Phase 1*

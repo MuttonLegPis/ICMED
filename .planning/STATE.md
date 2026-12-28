@@ -1,19 +1,20 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 01
-current_phase_name: Foundation and Unit Login
-status: verifying
-stopped_at: Completed 01-10-PLAN.md
-last_updated: "2026-12-28T09:09:10.743Z"
+current_phase: 2
+current_phase_name: Patients and Case Files
+status: planning
+stopped_at: Phase 1 complete, ready to plan Phase 2
+last_updated: "2026-12-28T11:05:03.947Z"
 last_activity: 2026-12-28
-last_activity_desc: Phase 01 execution started
-state_head: 6bf30bc7f55bffd8a238b9ee42e36c523dd21d7d
+last_activity_desc: Phase 1 complete, transitioned to Phase 2
+state_head: 952e6b6d9ba1070b3c4fea4f3f6b578a3ce1a180
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 11
   completed_plans: 11
+  percent: 17
 milestone_name: milestone
 ---
 
@@ -21,25 +22,25 @@ milestone_name: milestone
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-27)
+See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
-**Current focus:** Phase 01 — Foundation and Unit Login
+**Current focus:** Phase 2 — Patients and Case Files
 
 ## Current Position
 
-Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 11 of 11
-Status: Phase complete — ready for verification
-Last activity: 2026-12-28 — Phase 01 execution started
+Phase: 2 — Patients and Case Files
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-28 — Phase 1 complete, transitioned to Phase 2
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 17%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 0
+- Total plans completed: 11
 - Average duration: -
 - Total execution time: 0 hours
 
@@ -47,7 +48,7 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 1 | 11 | - | - |
 
 **Recent Trend:**
 
@@ -106,7 +107,7 @@ Recent decisions affecting current work:
 - [Phase 01]: User removed the 10-character minimum for unit passwords (only empty is refused); the 10-try, 15-minute lockout stays
 - [Phase 01]: A push is limited to 25 rows (was 100) to fit the free plan's 10 ms CPU limit, with no margin; the Phase 4 push client must send at most 25
 - [Phase 01]: Phase 4 keeps local records marked unsent until the server confirms them; a resent saved row returns as rejected with the identical server row, which is fine
-- [Phase 01]: REQ-project-scaffold and REQ-unit-login stay open until the user reports the Windows 11 checks
+- [Phase 01]: All Windows 11 checks passed (01-UAT.md, 2026-12-28)
 - [Phase 01]: Pull page lowered to 100 rows; a server lockout during daily login now reads as a wrong password while the local password still works (differs from 01-UI-SPEC)
 
 ### Pending Todos
@@ -117,10 +118,6 @@ None yet.
 
 No blockers. Details for each item are in the ROADMAP.md planning notes.
 
-- [Phase 1]: Choose the rich-text format and the time zone for "today" before fixing the schema
-- [Phase 1]: Settle how unit accounts are created and whether `users` syncs normally
-- [Phase 1]: Cloudflare free-tier limits are unverified
-- [Phase 1]: Encryption of patient data on the PC is not covered by the brief
 - [Phase 2]: Patient codes must work past 999; one unit's login used on two PCs could duplicate codes
 - [Phase 4]: Edits made during a push must stay pending; equal edit times need a tie-break
 - [Phase 4]: No indicator state exists for being online while sync fails
@@ -139,5 +136,5 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-12-28T08:19:41.042Z
-Stopped at: Completed 01-10-PLAN.md
+Stopped at: Phase 1 complete, ready to plan Phase 2
 Resume file: None

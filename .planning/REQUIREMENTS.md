@@ -11,7 +11,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 
 ### Foundation
 
-- [ ] **REQ-project-scaffold**: The app runs as a Tauri v2 desktop app on Windows 11, with a Vue 3 UI, Rust-managed SQLite and a data-adapter layer
+- [x] **REQ-project-scaffold**: The app runs as a Tauri v2 desktop app on Windows 11, with a Vue 3 UI, Rust-managed SQLite and a data-adapter layer
   - Vue components do not call Tauri `invoke(...)` directly; database operations go through the adapter interface
   - The local database is a single `.db` file with WAL mode enabled
 - [x] **REQ-schema-and-sync-api**: The full schema exists in local SQLite and D1, and the Worker provides the push/pull sync API
@@ -24,7 +24,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
   - Records can be read and written with no internet connection
   - Changes made offline sync automatically once internet is available
   - Internet is needed only for first-time setup (R1)
-- [ ] **REQ-unit-login**: Each unit has one ID and password login (Vasna, Vadodara) that sets the unit identity
+- [x] **REQ-unit-login**: Each unit has one ID and password login (Vasna, Vadodara) that sets the unit identity
   - Login is asked each time the app opens and lasts until it closes
   - The password is checked on the PC against a locally stored hash, so login works offline (R1)
   - When online, the server verifies the password separately and issues a signed token (R1)
@@ -136,9 +136,9 @@ Deferred by the brief. Not in the current roadmap.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| REQ-project-scaffold | Phase 1 | Pending |
+| REQ-project-scaffold | Phase 1 | Complete |
 | REQ-schema-and-sync-api | Phase 1 | Complete |
-| REQ-unit-login | Phase 1 | Pending |
+| REQ-unit-login | Phase 1 | Complete |
 | REQ-patient-registration | Phase 2 | Pending |
 | REQ-duplicate-patient-warning | Phase 2 | Pending |
 | REQ-patient-age | Phase 2 | Pending |
