@@ -6,6 +6,8 @@ defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   label: string
   error?: string
+  // For an error that can appear while focus is already on the field.
+  announce?: boolean
   helper?: string
   disabled?: boolean
   autofocus?: boolean
@@ -55,7 +57,7 @@ onMounted(() => {
       />
       <slot name="suffix" />
     </div>
-    <p v-if="error" :id="`${id}-error`" class="error">{{ error }}</p>
+    <p v-if="error" :id="`${id}-error`" class="error" :role="announce ? 'alert' : undefined">{{ error }}</p>
     <p v-if="helper" :id="`${id}-helper`" class="helper">{{ helper }}</p>
   </div>
 </template>

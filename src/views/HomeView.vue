@@ -120,6 +120,7 @@ onUnmounted(() => {
               label="Find by patient code"
               :helper="`For example VAS-12, or 12 for a ${UNIT_NAMES[home.clinicId]} patient.`"
               :error="lookupError"
+              announce
               autocomplete="off"
               :autofocus="!back"
             />

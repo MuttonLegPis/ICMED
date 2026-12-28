@@ -53,7 +53,7 @@ const groups = computed(() =>
     <!-- Always in the page and only its text changes, so screen readers announce it. -->
     <p class="count" role="status">{{ total ? `${total} possible ${total === 1 ? 'match' : 'matches'}` : '' }}</p>
     <div v-if="failed || total" class="panel">
-      <p v-if="failed">Could not check for existing patients. You can still save.</p>
+      <p v-if="failed" role="alert">Could not check for existing patients. You can still save.</p>
       <template v-else>
         <h2>{{ total === 1 ? 'Possible existing patient' : 'Possible existing patients' }}</h2>
         <section v-for="group in groups" :key="group.title">
