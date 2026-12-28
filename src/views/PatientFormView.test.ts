@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RouterView } from 'vue-router'
-import { adapterKey } from '../adapters/DataAdapter'
+import { AdapterError, adapterKey } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
@@ -173,4 +173,122 @@ test('a corrected field loses its error on the next submit', async () => {
   expect(view.text()).not.toContain('Enter the name.')
   expect(view.text()).not.toContain('Choose a gender.')
   expect(view.text()).toContain(AGE_ERROR)
+})
+
+const VALUES = {
+  Name: 'Asha Patel',
+  'Age (optional)': '40',
+  'Mobile no. (optional)': '98765 43210',
+  'Address (optional)': '12 Station Road',
+}
+async function fillAll(view: View) {
+  for (const [label, value] of Object.entries(VALUES)) await field(view, label).setValue(value)
+  await radio(view, 'female').setValue()
+}
+
+const button = (view: View, text: string) => view.findAll('button').find((b) => b.text() === text)!
+const dialog = (view: View) => view.find('[role="dialog"]')
+
+async function back(view: View) {
+  await button(view, 'Back to patients').trigger('click')
+  await flushPromises()
+}
+
+async function press(view: View, text: string) {
+  await button(view, text).trigger('click')
+  await flushPromises()
+}
+
+test('while saving, everything is disabled and a second submit does nothing', async () => {
+  const adapter = new MemoryAdapter()
+  vi.spyOn(adapter, 'registerPatient').mockReturnValue(new Promise(() => {}))
+  const { view } = await start(adapter)
+  await fillAll(view)
+  // Twice before the page can redraw, like a double Enter.
+  view.get('form').trigger('submit')
+  await submit(view)
+  await submit(view)
+  expect(adapter.registerPatient).toHaveBeenCalledOnce()
+  for (const label of Object.keys(VALUES)) expect(field(view, label).element.disabled).toBe(true)
+  expect(view.get('fieldset').element.disabled).toBe(true)
+  expect(button(view, 'Back to patients').element.hasAttribute('disabled')).toBe(true)
+  expect(button(view, 'Saving…').element.hasAttribute('disabled')).toBe(true)
+})
+
+test('a save opens the new case file without asking, and Back does not return to the form', async () => {
+  const { view, router, register } = await start()
+  await fillAll(view)
+  await submit(view)
+  const id = await register.mock.results[0]!.value
+  expect(router.currentRoute.value).toMatchObject({ name: 'patient', params: { id } })
+  expect(dialog(view).exists()).toBe(false)
+  router.back()
+  await flushPromises()
+  expect(router.currentRoute.value.name).not.toBe('patient-new')
+})
+
+test('a failed save says so, keeps everything typed and can be repeated', async () => {
+  const adapter = new MemoryAdapter()
+  const { view, router, register } = await start(adapter)
+  register.mockRejectedValueOnce(new AdapterError('internal'))
+  await fillAll(view)
+  field(view, 'Name').element.blur()
+  await submit(view)
+  expect(view.get('[role="alert"]').text()).toBe('The patient was not saved. Try again.')
+  for (const [label, value] of Object.entries(VALUES)) {
+    expect(field(view, label).element.value).toBe(value)
+    expect(field(view, label).element.disabled).toBe(false)
+  }
+  expect(radio(view, 'female').element.checked).toBe(true)
+  expect(view.get('fieldset').element.disabled).toBe(false)
+  expect(document.activeElement).toBe(field(view, 'Name').element)
+
+  await submit(view)
+  expect(router.currentRoute.value.name).toBe('patient')
+})
+
+test('Back leaves an untouched form, or one changed and changed back, at once', async () => {
+  const untouched = await start()
+  await back(untouched.view)
+  expect(untouched.router.currentRoute.value.name).toBe('home')
+
+  const { view, router } = await start()
+  await field(view, 'Name').setValue('Asha')
+  await field(view, 'Name').setValue('')
+  await back(view)
+  expect(router.currentRoute.value.name).toBe('home')
+})
+
+test.each(['the button', 'Esc'])('Back on a changed form asks, and %s keeps editing', async (how) => {
+  const { view, router } = await start()
+  await field(view, 'Address (optional)').setValue('12 Station Road')
+  await back(view)
+  expect(dialog(view).get('h2').text()).toBe('Discard what you typed?')
+  expect(document.activeElement).toBe(button(view, 'Keep editing').element)
+  if (how === 'Esc') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  else await button(view, 'Keep editing').trigger('click')
+  await flushPromises()
+  expect(dialog(view).exists()).toBe(false)
+  expect(router.currentRoute.value.name).toBe('patient-new')
+  expect(field(view, 'Address (optional)').element.value).toBe('12 Station Road')
+})
+
+test('Discard goes to Home, and history Back asks too', async () => {
+  const { view, router } = await start()
+  await radio(view, 'other').setValue()
+  router.back()
+  await flushPromises()
+  expect(dialog(view).exists()).toBe(true)
+  await press(view, 'Keep editing')
+  await back(view)
+  await press(view, 'Discard')
+  expect(router.currentRoute.value.name).toBe('home')
+})
+
+test('leaving never asks once the session is no longer unlocked', async () => {
+  const { view, router } = await start()
+  await field(view, 'Name').setValue('Asha')
+  setSession({ kind: 'locked', clinicId: 'vasna' })
+  await router.push('/login')
+  expect(router.currentRoute.value.name).toBe('login')
 })
