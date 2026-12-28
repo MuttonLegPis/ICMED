@@ -1,23 +1,30 @@
 //! Login on this PC: setup, sessions and row tags.
 
 use std::{
-    path::PathBuf,
+    fs, io,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
     time::{Duration, Instant},
 };
 
-use chrono::DateTime;
+use chrono::{DateTime, Utc};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
     CoreError, LoginOk, Notice, Secret, ServerApi, ServerError, ServerUser, SessionState,
-    auth::credentials::{generate_recovery_code, hash_secret, normalize_recovery_code},
-    db::{meta_delete, meta_get, meta_key, meta_set, open_db},
+    auth::credentials::{
+        generate_recovery_code, hash_secret, normalize_recovery_code, verify_secret,
+    },
+    db::{count_pending, meta_delete, meta_get, meta_key, meta_set, open_db},
     sync::apply_page,
     time::now_utc,
 };
+
+/// A token with less than this left is fetched again.
+const TOKEN_MARGIN: Duration = Duration::from_secs(5 * 60);
 
 /// The recovery code is shown once, so this has no Debug that could print it.
 #[derive(Serialize)]
@@ -115,6 +122,32 @@ impl Session {
         let state = open.state();
         self.open = Some(open);
         state
+    }
+}
+
+/// What this PC stored at setup.
+struct Account {
+    clinic_id: String,
+    username: String,
+    password_hash: String,
+    recovery_hash: String,
+    password_invalidated: bool,
+}
+
+impl Account {
+    fn opens_with_code(&self, typed: &str) -> bool {
+        normalize_recovery_code(typed).is_some_and(|code| verify_secret(&code, &self.recovery_hash))
+    }
+}
+
+/// Antivirus software may hold a file for a moment.
+fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match fs::rename(from, to) {
+            Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(100)),
+            result => return result,
+        }
     }
 }
 
@@ -264,20 +297,187 @@ impl ClinicCore {
         }))
     }
 
-    pub fn login_with_password(&self, _password: &str) -> Result<SessionState, CoreError> {
-        Err(CoreError::Internal)
+    fn account(&self) -> Result<Account, CoreError> {
+        let clinic_id = self.stored_clinic()?.ok_or(CoreError::Internal)?;
+        let db = self.db();
+        let meta = |key| meta_get(&db, key)?.ok_or(CoreError::Internal);
+        Ok(Account {
+            clinic_id,
+            username: meta(meta_key::USERNAME)?,
+            password_hash: db.query_row("SELECT password_hash FROM users", [], |r| r.get(0))?,
+            recovery_hash: meta(meta_key::RECOVERY_HASH)?,
+            password_invalidated: meta_get(&db, meta_key::PASSWORD_INVALIDATED)?.is_some(),
+        })
     }
 
-    pub fn login_with_recovery_code(&self, _code: &str) -> Result<SessionState, CoreError> {
-        Err(CoreError::Internal)
+    /// Checks this PC's own hash first, so the right password never waits for the server. The
+    /// server is asked only when that fails, which is how a changed password arrives (D-06).
+    pub fn login_with_password(&self, password: &str) -> Result<SessionState, CoreError> {
+        let account = self.account()?;
+        if !account.password_invalidated && verify_secret(password, &account.password_hash) {
+            return Ok(self.session().start(Open {
+                clinic_id: account.clinic_id,
+                notice: None,
+                password: Some(Secret::new(password)),
+                token: None,
+            }));
+        }
+        let login =
+            self.server
+                .login(&account.username, password)
+                .map_err(|error| match error {
+                    ServerError::InvalidCredentials => CoreError::WrongPassword,
+                    ServerError::LockedOut => CoreError::LockedOut,
+                    _ if account.password_invalidated => CoreError::PasswordChangedOffline,
+                    _ => CoreError::WrongPasswordOffline,
+                })?;
+        // D-03: this PC stays on its unit.
+        if login.user.clinic_id != account.clinic_id {
+            return Err(CoreError::ServerFailed);
+        }
+        let token = Token::new(&login);
+        let password_hash = hash_secret(password)?;
+        {
+            let mut db = self.db();
+            let tx = db.transaction()?;
+            write_user(&tx, &login.user, &password_hash)?;
+            meta_delete(&tx, meta_key::PASSWORD_INVALIDATED)?;
+            tx.commit()?;
+        }
+        Ok(self.session().start(Open {
+            clinic_id: account.clinic_id,
+            notice: None,
+            password: Some(Secret::new(password)),
+            token: Some(token),
+        }))
     }
 
-    pub fn reset_pc(&self, _secret: &str, _confirmation: &str) -> Result<SessionState, CoreError> {
-        Err(CoreError::Internal)
+    /// Opens one session without the password, and changes nothing that is stored (D-08).
+    pub fn login_with_recovery_code(&self, code: &str) -> Result<SessionState, CoreError> {
+        let account = self.account()?;
+        if !account.opens_with_code(code) {
+            return Err(CoreError::WrongRecoveryCode);
+        }
+        Ok(self.session().start(Open {
+            clinic_id: account.clinic_id,
+            notice: Some(Notice::RecoverySession),
+            password: None,
+            token: None,
+        }))
     }
 
+    /// Makes sure the session holds a server token. Login never waits for this.
     pub fn obtain_token(&self) -> TokenOutcome {
-        TokenOutcome::RetryLater
+        let (generation, password) = {
+            let session = self.session();
+            let Some(open) = &session.open else {
+                return TokenOutcome::NotApplicable;
+            };
+            let fresh = |token: &Token| {
+                token.expires.saturating_duration_since(Instant::now()) > TOKEN_MARGIN
+            };
+            if open.token.as_ref().is_some_and(fresh) {
+                return TokenOutcome::Ready;
+            }
+            let Some(password) = open.password.clone() else {
+                return TokenOutcome::NotApplicable;
+            };
+            (session.generation, password)
+        };
+        let Ok(account) = self.account() else {
+            return TokenOutcome::RetryLater;
+        };
+        let answer = self.server.login(&account.username, password.expose());
+
+        let mut session = self.session();
+        if session.generation != generation {
+            return TokenOutcome::NotApplicable;
+        }
+        let Some(open) = &mut session.open else {
+            return TokenOutcome::NotApplicable;
+        };
+        match answer {
+            Ok(login) if login.user.clinic_id == open.clinic_id => {
+                open.token = Some(Token::new(&login));
+                TokenOutcome::Ready
+            }
+            // Only a definite refusal. A timeout or a server fault invalidates nothing.
+            Err(ServerError::InvalidCredentials) => {
+                // If this write fails, the next start's token attempt is refused and writes it.
+                let _ = meta_set(&self.db(), meta_key::PASSWORD_INVALIDATED, "1");
+                open.notice = Some(Notice::PasswordChanged);
+                open.password = None;
+                open.token = None;
+                TokenOutcome::PasswordRejected
+            }
+            _ => TokenOutcome::RetryLater,
+        }
+    }
+
+    /// Returns the PC to first-time setup (D-03). Never contacts the server.
+    pub fn reset_pc(&self, secret: &str, confirmation: &str) -> Result<SessionState, CoreError> {
+        if confirmation != "RESET" {
+            return Err(CoreError::WrongConfirmation);
+        }
+        let account = self.account()?;
+        let by_password =
+            !account.password_invalidated && verify_secret(secret, &account.password_hash);
+        if !by_password && !account.opens_with_code(secret) {
+            return Err(CoreError::WrongSecret);
+        }
+        {
+            let mut db = self.db();
+            let pending = count_pending(&db)?;
+            if pending > 0 {
+                return Err(CoreError::PendingChanges(pending));
+            }
+            self.replace_database(&mut db)?;
+        }
+        let mut session = self.session();
+        *session = Session {
+            generation: session.generation + 1,
+            ..Session::default()
+        };
+        Ok(SessionState::SetupRequired)
+    }
+
+    /// Renames the records file aside, never deleting it, and opens an empty one. On failure
+    /// the old file stays in use.
+    fn replace_database(&self, db: &mut Connection) -> Result<(), CoreError> {
+        let name = format!("clinic-reset-{}.db", Utc::now().format("%Y%m%dT%H%M%SZ"));
+        let kept = self.db_path.with_file_name(name);
+        // A rename would replace an existing file.
+        if kept.exists() {
+            return Err(CoreError::Internal);
+        }
+        // Everything must be in the one file that is renamed.
+        let busy: i64 = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+        if busy != 0 {
+            return Err(CoreError::Internal);
+        }
+        // Windows cannot rename an open file.
+        let open = std::mem::replace(db, Connection::open_in_memory()?);
+        if let Err((open, error)) = open.close() {
+            *db = open;
+            return Err(error.into());
+        }
+        if rename_patiently(&self.db_path, &kept).is_err() {
+            *db = open_db(&self.db_path)?;
+            return Err(CoreError::Internal);
+        }
+        match open_db(&self.db_path) {
+            Ok(new) => {
+                *db = new;
+                Ok(())
+            }
+            Err(error) => {
+                // A log left by the failed new file must not be applied to the old one.
+                let _ = fs::remove_file(self.db_path.with_extension("db-wal"));
+                fs::rename(&kept, &self.db_path).map_err(|_| CoreError::Internal)?;
+                *db = open_db(&self.db_path)?;
+                Err(error)
+            }
+        }
     }
 
     /// The id, unit and time of a new row. The unit comes from the session, never from the UI.
