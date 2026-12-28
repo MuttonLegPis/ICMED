@@ -277,6 +277,16 @@ impl ClinicCore {
         Ok(meta.id)
     }
 
+    /// Changes a patient's details, never the code or the unit.
+    pub fn update_patient(
+        &self,
+        _id: &str,
+        _input: &PatientInput,
+        _keep_age: bool,
+    ) -> Result<(), CoreError> {
+        Ok(())
+    }
+
     /// One patient that is not trashed.
     pub fn get_patient(&self, id: &str) -> Result<PatientRecord, CoreError> {
         // Only for the session check: a locked app answers nothing.
@@ -781,6 +791,155 @@ mod tests {
             "internal"
         );
         refused(&core, &input("Test Patient"), "locked");
+        assert_eq!(
+            code(core.update_patient(&id, &input("Other Name"), false)),
+            "internal"
+        );
+        assert_eq!(
+            text(&core, "SELECT full_name FROM patients"),
+            "Test Patient"
+        );
+    }
+
+    /// Every column of every patient and case file, to tell that nothing changed.
+    fn stored(core: &ClinicCore) -> String {
+        text(
+            core,
+            "SELECT (SELECT coalesce(group_concat(quote(id) || quote(clinic_id) || quote(updated_at) \
+                    || quote(patient_code) || quote(full_name) || quote(phone) || quote(age) \
+                    || quote(age_recorded_on) || quote(gender) || quote(address) \
+                    || quote(deleted_at) || quote(sync_status)), '') FROM patients) \
+             || (SELECT coalesce(group_concat(quote(id) || quote(clinic_id) || quote(updated_at) \
+                    || quote(patient_id) || quote(opened_date) || quote(sync_status)), '') \
+                 FROM case_files)",
+        )
+    }
+
+    /// A patient aged 40, typed long ago and since uploaded.
+    fn synced(core: &ClinicCore) -> String {
+        let id = core.register_patient(&input("Test Patient")).unwrap();
+        sql(
+            core,
+            "UPDATE patients SET age = 40, age_recorded_on = '2020-01-05', \
+             updated_at = '2020-01-05T00:00:00.000Z', sync_status = 'synced'; \
+             UPDATE case_files SET sync_status = 'synced'",
+        );
+        id
+    }
+
+    #[test]
+    fn an_edit_changes_the_details_and_marks_the_patient_to_be_sent() {
+        let (_folder, core) = pc("vasna");
+        let id = synced(&core);
+        let case_file = text(&core, "SELECT quote(id) || updated_at || sync_status FROM case_files");
+        let edited = PatientInput {
+            full_name: "  New   Name ".into(),
+            gender: "other".into(),
+            age: Some(7),
+            phone: "+91 98765-43210".into(),
+            address: " 2 New Road \n".into(),
+        };
+        core.update_patient(&id, &edited, true).unwrap();
+        let patient = core.get_patient(&id).unwrap();
+        assert_eq!(patient.full_name, "New Name");
+        assert_eq!(patient.gender, "other");
+        assert_eq!(patient.phone.as_deref(), Some("9876543210"));
+        assert_eq!(patient.address.as_deref(), Some("2 New Road"));
+        assert_eq!(patient.patient_code.as_deref(), Some("VAS-0001"));
+        assert_eq!(patient.clinic_id, "vasna");
+        assert_eq!(
+            text(
+                &core,
+                "SELECT sync_status || ' ' || (updated_at > '2020-01-05T00:00:00.000Z') FROM patients"
+            ),
+            "pending 1"
+        );
+        assert_eq!(
+            text(&core, "SELECT quote(id) || updated_at || sync_status FROM case_files"),
+            case_file
+        );
+    }
+
+    #[test]
+    fn an_edit_at_one_unit_keeps_the_other_units_code_and_unit() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "other", Some("VAD-0007"), false);
+        sql(&core, "UPDATE patients SET clinic_id = 'vadodara'");
+        core.update_patient("other", &input("New Name"), false)
+            .unwrap();
+        let patient = core.get_patient("other").unwrap();
+        assert_eq!(patient.full_name, "New Name");
+        assert_eq!(patient.patient_code.as_deref(), Some("VAD-0007"));
+        assert_eq!(patient.clinic_id, "vadodara");
+    }
+
+    #[test]
+    fn a_kept_age_keeps_its_date_whatever_the_input_holds() {
+        let (_folder, core) = pc("vasna");
+        let id = synced(&core);
+        for age in [None, Some(7), Some(200)] {
+            let mut edited = input("Test Patient");
+            (edited.age, edited.address) = (age, "2 New Road".into());
+            core.update_patient(&id, &edited, true).unwrap();
+            let patient = core.get_patient(&id).unwrap();
+            assert_eq!(patient.address.as_deref(), Some("2 New Road"));
+            assert_eq!(patient.age, Some(40), "{age:?}");
+            assert_eq!(patient.age_recorded_on.as_deref(), Some("2020-01-05"));
+        }
+    }
+
+    #[test]
+    fn a_changed_age_is_dated_today_and_a_cleared_one_clears_both() {
+        let (_folder, core) = pc("vasna");
+        let id = synced(&core);
+        for (age, date) in [(Some(45), Some(ist_today())), (None, None)] {
+            let mut edited = input("Test Patient");
+            edited.age = age;
+            core.update_patient(&id, &edited, false).unwrap();
+            let patient = core.get_patient(&id).unwrap();
+            assert_eq!((patient.age, patient.age_recorded_on), (age, date));
+        }
+    }
+
+    #[test]
+    fn a_refused_edit_leaves_the_patient_as_it_was() {
+        let (_folder, core) = pc("vasna");
+        let id = synced(&core);
+        let before = stored(&core);
+        type Change = fn(&mut PatientInput);
+        let bad: [(&str, Change); 6] = [
+            ("name", |i| i.full_name = "  ".into()),
+            ("long name", |i| i.full_name = "x".repeat(201)),
+            ("gender", |i| i.gender = "f".into()),
+            ("age", |i| i.age = Some(121)),
+            ("mobile", |i| i.phone = "x".repeat(65)),
+            ("address", |i| i.address = "x".repeat(1001)),
+        ];
+        for (label, change) in bad {
+            let mut edited = input("New Name");
+            change(&mut edited);
+            assert_eq!(
+                code(core.update_patient(&id, &edited, false)),
+                "internal",
+                "{label}"
+            );
+            assert_eq!(stored(&core), before, "{label}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_or_trashed_patient_cannot_be_edited() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "trashed", Some("VAS-0001"), true);
+        let before = stored(&core);
+        for id in ["nobody", "trashed"] {
+            assert_eq!(
+                code(core.update_patient(id, &input("New Name"), false)),
+                "internal",
+                "{id}"
+            );
+        }
+        assert_eq!(stored(&core), before);
     }
 
     #[test]
