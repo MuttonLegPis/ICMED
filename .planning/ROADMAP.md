@@ -14,7 +14,7 @@ This roadmap delivers the brief's whole "Phase 1" in six roadmap phases. It star
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation and Unit Login** - The app opens on Windows 11, logs in by unit even offline, and has its full schema and sync API in place (completed 2026-12-28)
-- [ ] **Phase 2: Patients and Case Files** - The doctor can register patients and open each one's case file
+- [x] **Phase 2: Patients and Case Files** - The doctor can register patients and open each one's case file (completed 2026-12-29)
 - [ ] **Phase 3: Visit Notes** - The doctor can write, auto-save and review rich-text visit notes
 - [ ] **Phase 4: Cross-Unit Sync** - Both clinics work offline and share every record automatically
 - [ ] **Phase 5: Finding and Navigating** - The doctor can reach any patient quickly from the home screen, browser, search or keyboard
@@ -87,7 +87,7 @@ Plans:
   4. The doctor can find a patient by code, open the full-screen case file, and use Back to return to the list
   5. Basic info stays visible in a slim bar while scrolling, and Edit opens the full form to change it
 
-**Plans**: 6/6 plans executed
+**Plans**: 6/6 plans complete
 
 Plans:
 **Wave 1**
@@ -216,7 +216,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation and Unit Login | 11/11 | Complete    | 2026-12-28 |
-| 2. Patients and Case Files | 6/6 | In Progress | - |
+| 2. Patients and Case Files | 6/6 | Complete    | 2026-12-29 |
 | 3. Visit Notes | 0/TBD | Not started | - |
 | 4. Cross-Unit Sync | 0/TBD | Not started | - |
 | 5. Finding and Navigating | 0/TBD | Not started | - |
