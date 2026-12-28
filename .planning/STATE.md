@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 01
 current_phase_name: Foundation and Unit Login
 status: executing
-stopped_at: Completed 01-07-PLAN.md
-last_updated: "2026-12-28T06:12:46.996Z"
+stopped_at: Completed 01-06-PLAN.md
+last_updated: "2026-12-28T06:21:43.970Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 01 execution started
-state_head: cbae95429942de99eb0af92999f8357660c59f92
+state_head: 3bf296c421d505a3a57f2af556bf0d066bc68dee
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 11
-  completed_plans: 7
+  completed_plans: 8
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 ## Current Position
 
 Phase: 01 (Foundation and Unit Login) — EXECUTING
-Plan: 8 of 11
+Plan: 9 of 11
 Status: In progress
 Last activity: 2026-12-28 — Phase 01 execution started
 
@@ -66,6 +66,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P03 | 5 min | 3 tasks | 9 files |
 | Phase 01 P05 | 6 min | 3 tasks | 10 files |
 | Phase 01 P07 | 5min | 3 tasks | 19 files |
+| Phase 01 P06 | 9 min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -93,6 +94,10 @@ Recent decisions affecting current work:
 - [Phase 01]: A wrong recovery code stays in the field so it can be checked; passwords and the reset secret are cleared after a failure
 - [Phase 01]: App.vue renders a view only when the route matches the session kind, so no screen shows for the wrong session
 - [Phase 01]: The browser preview opens on Login with ?locked (dev build only)
+- [Phase 01]: Only the Worker's own JSON body counts as a wrong password (401) or a lockout (429); anything else is a server fault
+- [Phase 01]: Token lifetime is expires_at minus server_time on the monotonic clock, so a wrong PC clock cannot stretch it
+- [Phase 01]: A login that returns the other unit's account is refused as server_error and changes nothing
+- [Phase 01]: A reset refuses to run if its target file name exists, because a Windows rename would replace it
 
 ### Pending Todos
 
@@ -123,6 +128,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T06:12:46.931Z
-Stopped at: Completed 01-07-PLAN.md
+Last session: 2026-12-28T06:21:43.903Z
+Stopped at: Completed 01-06-PLAN.md
 Resume file: None
