@@ -1,4 +1,8 @@
 import { createApp } from 'vue'
+import { createAdapter } from './adapters'
+import { adapterKey } from './adapters/DataAdapter'
 import App from './App.vue'
+import './styles/tokens.css'
+import './styles/base.css'
 
-createApp(App).mount('#app')
+createAdapter().then((adapter) => createApp(App).provide(adapterKey, adapter).mount('#app'))

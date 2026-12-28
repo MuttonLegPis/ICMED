@@ -1,0 +1,48 @@
+/* Every value from the tables in 01-UI-SPEC.md. Components use these, not literals. */
+:root {
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+
+  --control-height: 40px;
+  --header-height: 48px;
+  --card-width: 400px;
+  --dialog-width: 448px;
+  --content-max-width: 960px;
+  --radius-control: 4px;
+  --radius-card: 8px;
+  --border-width: 1px;
+  --accent-line-width: 2px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --disabled-opacity: 0.5;
+
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-code: Consolas, monospace;
+  --body-size: 14px;
+  --body-line: 20px;
+  --label-weight: 600;
+  --body-weight: 400;
+  --heading-size: 20px;
+  --heading-line: 28px;
+  --heading-weight: 600;
+  --display-size: 28px;
+  --display-line: 36px;
+  --display-weight: 600;
+
+  --color-dominant: #FFFFFF;
+  --color-secondary: #F4F7F7;
+  --color-accent: #0F766E;
+  --color-accent-hover: #115E59;
+  --color-destructive: #B91C1C;
+  --color-on-fill: #FFFFFF;
+  --color-text: #17211F;
+  --color-text-muted: #4B5B59;
+  --color-border: #D6E0DF;
+  --color-input-border: #7C8F8D;
+  --color-backdrop: rgb(0 0 0 / 40%);
+}
