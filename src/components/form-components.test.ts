@@ -40,6 +40,28 @@ describe('TextField', () => {
     const field = mount(TextField, { props: { label: 'Unit ID', autofocus: true }, attachTo: attachTo() })
     expect(document.activeElement).toBe(field.get('input').element)
   })
+
+  test('multiline is a 3-row textarea with the same label, error, helper, attributes and focus', async () => {
+    const field = mount(TextField, {
+      props: { label: 'Address', multiline: true, error: 'Too long.', helper: 'Optional.', modelValue: 'a\nb' },
+      attrs: { maxlength: '1000' },
+      attachTo: attachTo(),
+    })
+    const area = field.get('textarea')
+    expect(field.find('input').exists()).toBe(false)
+    expect(area.attributes('rows')).toBe('3')
+    expect(area.attributes('maxlength')).toBe('1000')
+    expect(area.element.value).toBe('a\nb')
+    expect(field.get('label').attributes('for')).toBe(area.attributes('id'))
+    expect(area.attributes('aria-invalid')).toBe('true')
+    expect(area.attributes('aria-describedby')?.split(' ')).toHaveLength(2)
+    await area.setValue('c')
+    expect(field.emitted('update:modelValue')).toEqual([['c']])
+    field.vm.focus()
+    expect(document.activeElement).toBe(area.element)
+    await field.setProps({ disabled: true })
+    expect(area.element.disabled).toBe(true)
+  })
 })
 
 describe('PasswordField', () => {
