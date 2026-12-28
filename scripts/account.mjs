@@ -67,6 +67,14 @@ ON CONFLICT(username) DO UPDATE SET
 `
 }
 
+// Gives the local database in persistTo a vasna login, for the scripts that test against it.
+export function seedLocalLogin(password, persistTo) {
+  const file = join(persistTo, 'account.sql')
+  writeFileSync(file, buildAccountSql({ unit: 'vasna', password, saltHex: randomBytes(16).toString('hex'), id: randomUUID(), now: new Date().toISOString() }))
+  const result = runWrangler(['d1', 'execute', 'DB', '--local', '--persist-to', persistTo, '--file', file, '--yes'], { stdio: 'ignore' })
+  if (result.status !== 0) throw new Error('seed account: wrangler d1 execute failed')
+}
+
 function askHidden(question) {
   process.stdout.write(question)
   // readline puts the terminal in raw mode and writes to a sink, so nothing typed is shown.

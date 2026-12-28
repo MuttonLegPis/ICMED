@@ -3,12 +3,12 @@
 import { spawn } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildAccountSql } from './account.mjs'
-import { runWrangler, startLocalWorker } from './wrangler.mjs'
+import { seedLocalLogin } from './account.mjs'
+import { startLocalWorker } from './wrangler.mjs'
 
 async function post(url, path, body, token) {
   const res = await fetch(new URL(path, url), {
@@ -42,10 +42,7 @@ const dir = mkdtempSync(join(tmpdir(), 'icmed-core-'))
 let worker
 try {
   worker = await startLocalWorker({ persistTo: dir })
-  const account = join(dir, 'account.sql')
-  writeFileSync(account, buildAccountSql({ unit: 'vasna', password, saltHex: randomBytes(16).toString('hex'), id: randomUUID(), now: new Date().toISOString() }))
-  const seeded = runWrangler(['d1', 'execute', 'DB', '--local', '--persist-to', dir, '--file', account, '--yes'], { stdio: 'ignore' })
-  if (seeded.status !== 0) throw new Error('seed account: wrangler d1 execute failed')
+  seedLocalLogin(password, dir)
 
   const { token } = await post(worker.url, '/auth/login', { username: 'vasna', password })
   const rows = makeRows()

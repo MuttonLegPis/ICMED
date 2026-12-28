@@ -1,11 +1,14 @@
 import { inject, type InjectionKey } from 'vue'
 import type { ClinicId, SessionState } from '../types/session'
 
-export type AdapterErrorCode =
-  | 'invalid_credentials' | 'server_unreachable' | 'server_error' | 'locked_out'
-  | 'download_failed' | 'wrong_password' | 'wrong_password_offline'
-  | 'password_changed_offline' | 'wrong_recovery_code' | 'wrong_secret'
-  | 'wrong_confirmation' | 'pending_changes' | 'internal'
+export const ADAPTER_ERROR_CODES = [
+  'invalid_credentials', 'server_unreachable', 'server_error', 'locked_out',
+  'download_failed', 'wrong_password', 'wrong_password_offline',
+  'password_changed_offline', 'wrong_recovery_code', 'wrong_secret',
+  'wrong_confirmation', 'pending_changes', 'internal',
+] as const
+
+export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number]
 
 export class AdapterError extends Error {
   code: AdapterErrorCode

@@ -95,7 +95,6 @@ describe('createAdapter', () => {
     expect(adapter).toBeInstanceOf(DesktopSqliteAdapter)
     expect(await adapter.getSession()).toEqual({ kind: 'setup_required' })
     expect(commands).toEqual(['get_session'])
-    await rejectsWith(adapter.closeApp(), 'internal')
   })
 
   test('uses memory in a dev browser and throws in a production one', async () => {

@@ -1,22 +1,50 @@
 // The only source file that may import from the Tauri packages.
-import { invoke } from '@tauri-apps/api/core'
-import type { SessionState } from '../types/session'
-import { AdapterError, type DataAdapter } from './DataAdapter'
+import { Channel, invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import type { ClinicId, SessionState } from '../types/session'
+import { ADAPTER_ERROR_CODES, AdapterError, type DataAdapter } from './DataAdapter'
 
-export function getSession(): Promise<SessionState> {
-  return invoke('get_session')
+// Only the code and count are kept: a message from Tauri could quote an argument.
+function toAdapterError(error: unknown): AdapterError {
+  const { code, count } = (error ?? {}) as { code?: unknown; count?: unknown }
+  return new AdapterError(
+    ADAPTER_ERROR_CODES.find((known) => known === code) ?? 'internal',
+    typeof count === 'number' ? count : undefined,
+  )
 }
 
-// Their Rust commands arrive with plan 01-08.
-const notYet = () => Promise.reject(new AdapterError('internal'))
+// The command names and argument names must match src-tauri/src/commands.rs.
+const call = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
+  invoke<T>(command, args).catch((error: unknown) => {
+    throw toAdapterError(error)
+  })
 
 export class DesktopSqliteAdapter implements DataAdapter {
-  getSession = getSession
-  onSessionChanged = async () => () => {}
-  beginSetup = notYet
-  finishSetup = notYet
-  loginWithPassword = notYet
-  loginWithRecoveryCode = notYet
-  resetPc = notYet
-  closeApp = notYet
+  getSession = () => call<SessionState>('get_session')
+
+  onSessionChanged = (cb: (s: SessionState) => void) =>
+    listen<SessionState>('session-changed', (event) => cb(event.payload))
+
+  async beginSetup(username: string, password: string, onProgress: (rows: number) => void) {
+    let answered = false
+    // A progress message can arrive after the answer, and must not move the screen back.
+    const channel = new Channel<number>((rows) => {
+      if (!answered) onProgress(rows)
+    })
+    try {
+      return await call<{ clinicId: ClinicId; recoveryCode: string }>('begin_setup', {
+        username,
+        password,
+        onProgress: channel,
+      })
+    } finally {
+      answered = true
+    }
+  }
+
+  finishSetup = () => call<SessionState>('finish_setup')
+  loginWithPassword = (password: string) => call<SessionState>('login_with_password', { password })
+  loginWithRecoveryCode = (code: string) => call<SessionState>('login_with_recovery_code', { code })
+  resetPc = (secret: string, confirmation: string) => call<SessionState>('reset_pc', { secret, confirmation })
+  closeApp = () => call<void>('close_app')
 }

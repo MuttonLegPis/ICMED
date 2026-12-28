@@ -1,17 +1,26 @@
-// Checks the real app window. Run `npm run app:build` first, then `node scripts/app-smoke.mjs`.
+// Sets up and logs in through the real app window, against a Worker on this PC.
+// Run `npm run app:build` first, then `node scripts/app-smoke.mjs`. App windows open on the desktop.
 import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { seedLocalLogin } from './account.mjs'
+import { startLocalWorker } from './wrangler.mjs'
 
 const DEV_ID = 'com.icmed.clinic.dev'
-const HEADING = 'Set up this PC'
+// The address built into debug builds.
+const WORKER_PORT = 8787
+const CODE = /\b[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}\b/g
 const exe = resolve(import.meta.dirname, '../target/debug/icmed.exe')
 const localAppData = process.env.LOCALAPPDATA ?? ''
 const dataDir = join(localAppData, DEV_ID)
+const password = randomBytes(18).toString('base64url')
 
 const step = (name) => console.log(`- ${name}`)
 
@@ -24,12 +33,16 @@ async function freePort() {
 }
 
 // No CDP domain is enabled, so the next message is always the reply.
-async function pageText(ws) {
-  const params = { expression: 'document.body.innerText', returnByValue: true }
-  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params }))
+async function send(ws, method, params) {
+  ws.send(JSON.stringify({ id: 1, method, params }))
   const [message] = await once(ws, 'message', { signal: AbortSignal.timeout(5000) })
-  return JSON.parse(message.data).result?.result?.value ?? ''
+  const { result, error } = JSON.parse(message.data)
+  if (error || result.exceptionDetails) throw new Error(`${method} failed`)
+  return result
 }
+
+const run = async (ws, expression) =>
+  (await send(ws, 'Runtime.evaluate', { expression, returnByValue: true })).result.value
 
 async function connect(port) {
   const reply = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) })
@@ -40,45 +53,120 @@ async function connect(port) {
   return ws
 }
 
-async function waitForHeading(app, port) {
+const running = (app) => app.exitCode === null && app.signalCode === null
+
+function launch(port) {
+  return spawn(exe, [], {
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    stdio: 'ignore',
+  })
+}
+
+async function stop(app) {
+  if (!app?.pid || !running(app)) return
+  const exited = once(app, 'exit')
+  execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' })
+  await exited
+}
+
+// Starts the app and connects to its page.
+async function open() {
+  const port = await freePort()
+  const app = launch(port)
+  await once(app, 'spawn')
   const deadline = Date.now() + 30_000
-  let ws, text, lastError
-  while (Date.now() < deadline) {
-    if (app.exitCode !== null) throw new Error(`the app exited with code ${app.exitCode}`)
+  let lastError
+  while (Date.now() < deadline && running(app)) {
     try {
-      ws ??= await connect(port)
-      if (ws) text = await pageText(ws)
-      if (text?.includes(HEADING)) return ws.close()
+      const ws = await connect(port)
+      if (ws) return { app, ws }
     } catch (error) {
       lastError = error
-      ws?.close()
-      ws = undefined
     }
     await sleep(250)
   }
-  ws?.close()
-  throw new Error(`no "${HEADING}" after 30 s; page text: ${JSON.stringify(text)}`, { cause: lastError })
+  await stop(app)
+  throw new Error('no page in the app window', { cause: lastError })
 }
 
-step('delete the development data folder')
+async function waitFor(ws, ...texts) {
+  const deadline = Date.now() + 30_000
+  let text = ''
+  while (Date.now() < deadline) {
+    text = (await run(ws, 'document.body.innerText')) ?? ''
+    if (texts.every((wanted) => text.includes(wanted))) return text
+    await sleep(250)
+  }
+  // The page may be showing the recovery code.
+  const shown = JSON.stringify(text.replace(CODE, '<code>').replaceAll(password, '<password>'))
+  throw new Error(`no "${texts.join('" and "')}" after 30 s; page text: ${shown}`)
+}
+
+// Typed the way a keyboard would, so Vue sees it.
+async function type(ws, selector, text) {
+  await run(ws, `document.querySelector('${selector}').select()`)
+  await run(ws, `document.querySelector('${selector}').focus()`)
+  await send(ws, 'Input.insertText', { text })
+}
+
+const press = (ws, label) =>
+  run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click()`)
+
 // This deletes a database: only ever the development folder, never a relative path.
 if (!isAbsolute(localAppData) || basename(dataDir) !== DEV_ID) {
   throw new Error(`refusing to delete ${dataDir}`)
 }
-rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-
-step('start the app')
 if (!existsSync(exe)) throw new Error(`${exe} is missing; run npm run app:build`)
-const port = await freePort()
-const app = spawn(exe, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
-  stdio: 'ignore',
-})
-try {
-  await once(app, 'spawn')
 
-  step(`read "${HEADING}" from the window`)
-  await waitForHeading(app, port)
+const state = mkdtempSync(join(tmpdir(), 'icmed-app-smoke-'))
+let worker, app, ws
+try {
+  step(`start a local Worker on port ${WORKER_PORT}`)
+  worker = await startLocalWorker({ persistTo: state, port: WORKER_PORT })
+  seedLocalLogin(password, state)
+
+  step('delete the development data folder')
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+
+  step('set up this PC in the window')
+  ;({ app, ws } = await open())
+  await waitFor(ws, 'Set up this PC', 'Unit ID')
+  await type(ws, 'input:not([type=password])', 'vasna')
+  await type(ws, 'input[type=password]', password)
+  await press(ws, 'Set up this PC')
+  const text = await waitFor(ws, 'Save your recovery code')
+  if (!text.match(CODE)) throw new Error('no recovery code in four groups of four')
+  await run(ws, `document.querySelector('input[type=checkbox]').click()`)
+  await press(ws, 'Finish setup')
+  await waitFor(ws, 'Vasna Unit', 'No visits today')
+
+  step('a second start exits and leaves the first running')
+  const second = launch(await freePort())
+  try {
+    await once(second, 'exit', { signal: AbortSignal.timeout(10_000) })
+  } catch {
+    throw new Error('the second process was still running after 10 s')
+  } finally {
+    await stop(second)
+  }
+  if (!running(app)) throw new Error('the first process stopped')
+
+  step('stop the app and the Worker, then start the app again')
+  ws.close()
+  await stop(app)
+  await worker.stop()
+  ;({ app, ws } = await open())
+  await waitFor(ws, 'Log in to Vasna')
+
+  step('a wrong password is refused offline')
+  await type(ws, 'input[type=password]', `${password}x`)
+  await press(ws, 'Log in to Vasna')
+  await waitFor(ws, 'Wrong password')
+
+  step('the right password opens Home offline')
+  await type(ws, 'input[type=password]', password)
+  await press(ws, 'Log in to Vasna')
+  await waitFor(ws, 'Vasna Unit', 'No visits today')
 
   step('check clinic.db is in WAL mode')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
@@ -86,9 +174,11 @@ try {
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
 } finally {
-  step('stop the app')
-  if (app.pid && app.exitCode === null) {
-    execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' })
-  }
+  step('stop the app and the Worker')
+  ws?.close()
+  await stop(app)
+  await worker?.stop()
+  // Windows can hold the database files for a moment after the processes end.
+  await rm(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => console.error(`left behind: ${state}`))
 }
 console.log('app smoke passed')
