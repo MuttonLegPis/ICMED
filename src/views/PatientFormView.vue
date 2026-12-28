@@ -217,6 +217,7 @@ legend {
   justify-content: center;
   height: var(--control-height);
   border: var(--border-width) solid var(--color-input-border);
+  font-weight: var(--label-weight);
   cursor: pointer;
 }
 
