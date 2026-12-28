@@ -87,7 +87,25 @@ Plans:
   4. The doctor can find a patient by code, open the full-screen case file, and use Back to return to the list
   5. Basic info stays visible in a slim bar while scrolling, and Edit opens the full form to change it
 
-**Plans**: TBD
+**Plans**: 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — Register a patient and open the case file, end to end, with the numbering rules
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — Complete New patient form, discard confirmation and the one-PC sentence in setup
+- [ ] 02-03-PLAN.md — Case file page with sticky bar and approximate age
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-04-PLAN.md — Home patient list, lookup by code and return to the same place
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-05-PLAN.md — Duplicate patient warning by name and mobile
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-06-PLAN.md — Edit patient, and the whole phase checked in the real window
+
 **UI hint**: yes
 
 **Planning notes:**
