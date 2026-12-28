@@ -17,6 +17,16 @@ pub enum CoreError {
     Random,
     #[error("the server address must use https")]
     InvalidServerUrl,
+    #[error("the server refused the ID or password")]
+    InvalidCredentials,
+    #[error("the server cannot be reached")]
+    ServerUnreachable,
+    #[error("the server gave an unusable answer")]
+    ServerFailed,
+    #[error("the server locked the account for a while")]
+    LockedOut,
+    #[error("the records could not be downloaded")]
+    DownloadFailed,
     #[error("something went wrong inside the app")]
     Internal,
 }
@@ -33,6 +43,11 @@ impl CoreError {
             Self::Hashing => "hashing",
             Self::Random => "random",
             Self::InvalidServerUrl => "invalid_server_url",
+            Self::InvalidCredentials => "invalid_credentials",
+            Self::ServerUnreachable => "server_unreachable",
+            Self::ServerFailed => "server_error",
+            Self::LockedOut => "locked_out",
+            Self::DownloadFailed => "download_failed",
             Self::Internal => "internal",
         }
     }
