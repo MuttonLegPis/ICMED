@@ -102,12 +102,18 @@ async function waitFor(ws, ...texts) {
   throw new Error(`no "${texts.join('" and "')}" after 30 s; page text: ${shown}`)
 }
 
-// Typed the way a keyboard would, so Vue sees it.
-async function type(ws, selector, text) {
-  await run(ws, `document.querySelector('${selector}').select()`)
-  await run(ws, `document.querySelector('${selector}').focus()`)
+// Typed the way a keyboard would, so Vue sees it. `element` is a JavaScript expression.
+async function typeInto(ws, element, text) {
+  await run(ws, `${element}.select()`)
+  await run(ws, `${element}.focus()`)
   await send(ws, 'Input.insertText', { text })
 }
+
+const type = (ws, selector, text) => typeInto(ws, `document.querySelector('${selector}')`, text)
+
+// Finds a field by its label, the way a person would.
+const typeInField = (ws, label, text) =>
+  typeInto(ws, `[...document.querySelectorAll('label')].find((l) => l.textContent.trim() === '${label}').control`, text)
 
 const press = (ws, label) =>
   run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click()`)
@@ -140,6 +146,16 @@ try {
   await press(ws, 'Finish setup')
   await waitFor(ws, 'Vasna Unit', 'No visits today')
 
+  step('register a patient and open the case file')
+  await press(ws, 'New patient')
+  await waitFor(ws, 'Save patient')
+  await typeInField(ws, 'Name', 'Test Patient')
+  await run(ws, `document.querySelector('input[type=radio][value=female]').click()`)
+  await press(ws, 'Save patient')
+  await waitFor(ws, 'VAS-0001', 'Test Patient')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'No visits today')
+
   step('a second start exits and leaves the first running')
   const second = launch(await freePort())
   try {
@@ -168,11 +184,20 @@ try {
   await press(ws, 'Log in to Vasna')
   await waitFor(ws, 'Vasna Unit', 'No visits today')
 
-  step('check clinic.db is in WAL mode')
+  step('check clinic.db: WAL mode, and one patient with one case file')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
+  const patients = db.prepare('SELECT id, patient_code, clinic_id, sync_status FROM patients').all()
+  const caseFiles = db.prepare('SELECT patient_id FROM case_files').all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
+  const [patient] = patients
+  if (patients.length !== 1 || `${patient.patient_code} ${patient.clinic_id} ${patient.sync_status}` !== 'VAS-0001 vasna pending') {
+    throw new Error(`unexpected patients: ${JSON.stringify(patients)}`)
+  }
+  if (caseFiles.length !== 1 || caseFiles[0].patient_id !== patient.id) {
+    throw new Error(`unexpected case files: ${JSON.stringify(caseFiles)}`)
+  }
 } finally {
   step('stop the app and the Worker')
   ws?.close()

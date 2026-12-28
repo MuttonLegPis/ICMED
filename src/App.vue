@@ -11,12 +11,17 @@ const SCREENS: Record<SessionState['kind'], string> = {
   unlocked: 'home',
   startup_error: 'startup-error',
 }
+// An unlocked session may also be on a patient screen.
+const UNLOCKED_ROUTES = ['home', 'patient-new', 'patient']
 
 const adapter = useAdapter()
 const { session, setSession } = useSession()
 const route = useRoute()
 const router = useRouter()
 const screen = computed(() => session.value && SCREENS[session.value.kind])
+const shown = computed(() =>
+  screen.value === 'home' ? UNLOCKED_ROUTES.includes(String(route.name)) : route.name === screen.value,
+)
 
 setSession(null)
 watch(screen, (name) => name && router.replace({ name }))
@@ -37,5 +42,5 @@ onUnmounted(() => stop?.())
 
 <template>
   <!-- Only when the route has caught up, so no screen shows for the wrong session. -->
-  <RouterView v-if="screen && route.name === screen" />
+  <RouterView v-if="screen && shown" />
 </template>

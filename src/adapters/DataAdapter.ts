@@ -22,6 +22,28 @@ export class AdapterError extends Error {
   }
 }
 
+export interface Patient {
+  id: string
+  clinicId: ClinicId
+  patientCode: string | null
+  fullName: string
+  gender: string // 'male' | 'female' | 'other' for rows this app writes
+  age: number | null
+  ageRecordedOn: string | null // YYYY-MM-DD
+  phone: string | null
+  address: string | null
+  openedDate: string | null // YYYY-MM-DD, from the case file
+  duplicateCode: boolean // another non-trashed patient has the same code
+}
+
+export interface PatientInput {
+  fullName: string
+  gender: string
+  age: number | null
+  phone: string // '' means none
+  address: string // '' means none
+}
+
 export interface DataAdapter {
   getSession(): Promise<SessionState>
   onSessionChanged(cb: (s: SessionState) => void): Promise<() => void>
@@ -35,6 +57,10 @@ export interface DataAdapter {
   loginWithRecoveryCode(code: string): Promise<SessionState>
   resetPc(secret: string, confirmation: string): Promise<SessionState>
   closeApp(): Promise<void>
+  /** Resolves to the new patient's id. */
+  registerPatient(input: PatientInput): Promise<string>
+  /** Rejects if the patient is missing or trashed. */
+  getPatient(id: string): Promise<Patient>
 }
 
 export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')

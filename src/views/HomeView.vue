@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import NoticeBanner from '../components/NoticeBanner.vue'
@@ -15,6 +17,7 @@ const NOTICES: Record<Notice, string> = {
 }
 
 const { session } = useSession()
+const router = useRouter()
 const home = computed(() => (session.value?.kind === 'unlocked' ? session.value : null))
 
 const today = ref('')
@@ -47,7 +50,10 @@ onUnmounted(() => {
     <AppHeader :clinic-id="home.clinicId" />
     <NoticeBanner v-if="home.notice">{{ NOTICES[home.notice] }}</NoticeBanner>
     <main>
-      <h1 ref="heading" tabindex="-1">Today's visits</h1>
+      <div class="title">
+        <h1 ref="heading" tabindex="-1">Today's visits</h1>
+        <AppButton @click="router.push({ name: 'patient-new' })">New patient</AppButton>
+      </div>
       <p class="date">{{ today }}</p>
       <EmptyState
         heading="No visits today"
@@ -62,6 +68,12 @@ main {
   max-width: var(--content-max-width);
   margin: 0 auto;
   padding: var(--space-xl) var(--space-lg);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .date {

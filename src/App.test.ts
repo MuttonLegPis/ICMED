@@ -14,10 +14,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function start(adapter = new MemoryAdapter()) {
+async function start(adapter = new MemoryAdapter(), router = createAppRouter()) {
   const app = mount(App, {
     attachTo: document.body,
-    global: { plugins: [createAppRouter()], provide: { [adapterKey as symbol]: adapter } },
+    global: { plugins: [router], provide: { [adapterKey as symbol]: adapter } },
   })
   mounted.push(app)
   await flushPromises()
@@ -87,7 +87,7 @@ test('Home shows the unit, the IST date and the empty state', async () => {
   expect(app.text()).toContain(
     'Visits written today at Vasna will be listed here. Adding patients and visits is not available in this version yet.',
   )
-  expect(app.findAll('button, input, a')).toHaveLength(0)
+  expect(app.findAll('button, input, a').map((c) => c.text())).toEqual(['New patient'])
 })
 
 test('Home moves to the next date when IST midnight passes', async () => {
@@ -130,4 +130,42 @@ test('a failed getSession shows the start-up error with code internal', async ()
   const app = await start(new MemoryAdapter({ errors: { getSession: new AdapterError('internal') } }))
   expect(app.get('h1').text()).toBe('icmed could not open its records')
   expect(app.text()).toContain('internal')
+})
+
+const newPatient = (app: Awaited<ReturnType<typeof start>>) =>
+  app.findAll('button').find((b) => b.text() === 'New patient')!.trigger('click')
+
+test('New patient, a name and a gender open the new case file with its code', async () => {
+  const app = await start(answering(unlocked))
+  await newPatient(app)
+  await flushPromises()
+  await app.get('input[autocomplete="off"]').setValue('Asha Patel')
+  await app.get('input[type="radio"][value="female"]').setValue()
+  await app.get('form').trigger('submit')
+  await flushPromises()
+  expect(app.get('h1').text()).toBe('Asha Patel')
+  expect(app.text()).toContain('VAS-0001')
+})
+
+test('a patient route shows nothing while the session is locked', async () => {
+  const adapter = new MemoryAdapter({ setupComplete: true })
+  const read = vi.spyOn(adapter, 'getPatient')
+  const router = createAppRouter()
+  const app = await start(adapter, router)
+  await router.push({ name: 'patient', params: { id: 'p1' } })
+  await flushPromises()
+  expect(app.text()).toBe('')
+  expect(read).not.toHaveBeenCalled()
+})
+
+test('a notice that arrives leaves the open form and its typed name alone', async () => {
+  const adapter = answering(unlocked)
+  const app = await start(adapter)
+  await newPatient(app)
+  await flushPromises()
+  await app.get('input[autocomplete="off"]').setValue('Asha Patel')
+  adapter.emit({ ...unlocked, notice: 'password_changed' })
+  await flushPromises()
+  expect(app.get('h1').text()).toBe('New patient')
+  expect((app.get('input[autocomplete="off"]').element as HTMLInputElement).value).toBe('Asha Patel')
 })

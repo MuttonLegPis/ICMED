@@ -1,12 +1,13 @@
 // In-memory adapter for screen tests and the browser preview. Never part of a release build.
 import type { ClinicId, SessionState } from '../types/session'
-import { AdapterError, type DataAdapter } from './DataAdapter'
+import { AdapterError, type DataAdapter, type Patient, type PatientInput } from './DataAdapter'
 
 export interface MemoryData {
   clinicId: ClinicId
   password: string
   recoveryCode: string
   setupComplete: boolean
+  patients: Patient[]
 }
 
 export type MemoryOptions = Partial<MemoryData> & {
@@ -29,6 +30,7 @@ export class MemoryAdapter implements DataAdapter {
       password: 'preview-only',
       recoveryCode: 'ABCD-EFGH-JKMN-PQRS',
       setupComplete: false,
+      patients: [],
       ...saved,
     }
     this.errors = errors
@@ -103,6 +105,38 @@ export class MemoryAdapter implements DataAdapter {
 
   async closeApp() {
     this.check('closeApp')
+  }
+
+  // The patient methods need no session here: the core enforces that, and screen tests fake one.
+  async registerPatient(input: PatientInput) {
+    this.check('registerPatient')
+    const prefix = this.data.clinicId === 'vasna' ? 'VAS' : 'VAD'
+    const numbers = this.data.patients
+      .filter((p) => p.patientCode?.startsWith(`${prefix}-`))
+      .map((p) => Number(p.patientCode!.slice(4)))
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    const id = crypto.randomUUID()
+    this.data.patients.push({
+      id,
+      clinicId: this.data.clinicId,
+      patientCode: `${prefix}-${String(Math.max(0, ...numbers) + 1).padStart(4, '0')}`,
+      fullName: input.fullName.trim(),
+      gender: input.gender,
+      age: input.age,
+      ageRecordedOn: input.age === null ? null : today,
+      phone: input.phone.trim() || null,
+      address: input.address.trim() || null,
+      openedDate: today,
+      duplicateCode: false,
+    })
+    return id
+  }
+
+  async getPatient(id: string) {
+    this.check('getPatient')
+    const patient = this.data.patients.find((p) => p.id === id)
+    if (!patient) throw new AdapterError('internal')
+    return { ...patient }
   }
 
   private check(method: keyof DataAdapter) {

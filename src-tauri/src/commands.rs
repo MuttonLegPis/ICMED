@@ -9,7 +9,9 @@ use std::{
     time::Duration,
 };
 
-use icmed_core::{ClinicCore, CoreError, SessionState, SetupStarted, TokenOutcome};
+use icmed_core::{
+    ClinicCore, CoreError, PatientInput, PatientRecord, SessionState, SetupStarted, TokenOutcome,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
 
@@ -120,6 +122,22 @@ pub async fn reset_pc(
         core.reset_pc(&secret, &confirmation)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn register_patient(
+    input: PatientInput,
+    state: State<'_, AppState>,
+) -> Result<String, CommandError> {
+    blocking(core(&state)?, move |core| core.register_patient(&input)).await
+}
+
+#[tauri::command]
+pub async fn get_patient(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<PatientRecord, CommandError> {
+    blocking(core(&state)?, move |core| core.get_patient(&id)).await
 }
 
 #[tauri::command]

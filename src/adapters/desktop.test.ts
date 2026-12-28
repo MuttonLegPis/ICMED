@@ -29,6 +29,9 @@ test('each method calls its command with camelCase arguments', async () => {
   await adapter.resetPc('pw', 'RESET')
   await adapter.closeApp()
   await adapter.beginSetup('vasna', 'pw', () => {})
+  const input = { fullName: 'A', gender: 'female', age: null, phone: '', address: '' }
+  await adapter.registerPatient(input)
+  await adapter.getPatient('p1')
   expect(calls).toEqual([
     ['get_session', {}],
     ['finish_setup', {}],
@@ -37,6 +40,8 @@ test('each method calls its command with camelCase arguments', async () => {
     ['reset_pc', { secret: 'pw', confirmation: 'RESET' }],
     ['close_app', {}],
     ['begin_setup', { username: 'vasna', password: 'pw', onProgress: expect.anything() }],
+    ['register_patient', { input }],
+    ['get_patient', { id: 'p1' }],
   ])
 })
 

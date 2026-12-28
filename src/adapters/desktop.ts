@@ -2,7 +2,13 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { ClinicId, SessionState } from '../types/session'
-import { ADAPTER_ERROR_CODES, AdapterError, type DataAdapter } from './DataAdapter'
+import {
+  ADAPTER_ERROR_CODES,
+  AdapterError,
+  type DataAdapter,
+  type Patient,
+  type PatientInput,
+} from './DataAdapter'
 
 // Only the code and count are kept: a message from Tauri could quote an argument.
 function toAdapterError(error: unknown): AdapterError {
@@ -47,4 +53,6 @@ export class DesktopSqliteAdapter implements DataAdapter {
   loginWithRecoveryCode = (code: string) => call<SessionState>('login_with_recovery_code', { code })
   resetPc = (secret: string, confirmation: string) => call<SessionState>('reset_pc', { secret, confirmation })
   closeApp = () => call<void>('close_app')
+  registerPatient = (input: PatientInput) => call<string>('register_patient', { input })
+  getPatient = (id: string) => call<Patient>('get_patient', { id })
 }

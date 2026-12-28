@@ -178,7 +178,7 @@ impl ClinicCore {
         })
     }
 
-    fn db(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
         // A panic rolls its transaction back, so the connection stays usable.
         self.db.lock().unwrap_or_else(PoisonError::into_inner)
     }

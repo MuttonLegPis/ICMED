@@ -50,6 +50,8 @@ pub fn run() {
             commands::login_with_password,
             commands::login_with_recovery_code,
             commands::reset_pc,
+            commands::register_patient,
+            commands::get_patient,
             commands::close_app
         ])
         .run(context)
