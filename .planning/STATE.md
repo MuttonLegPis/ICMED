@@ -5,10 +5,10 @@ current_phase: 3
 current_phase_name: Visit Notes
 status: planning
 stopped_at: Phase 02 complete, ready to plan Phase 3
-last_updated: "2026-12-28T19:26:52.870Z"
+last_updated: "2026-12-28T19:42:06.829Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: e3ff0cd0a256b130c76f373b96823db3219d73c3
+state_head: e7bf68be4b400bb974ae389fc1157fd867699df4
 progress:
   total_phases: 6
   completed_phases: 2
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 Phase: 3 — Visit Notes
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-29 — Phase 02 complete, transitioned to Phase 3
+Last activity: 2026-12-29 - Completed quick task 261229-1hh: fix the three UI-REVIEW warnings for phase 02
 
 Progress: [███░░░░░░░] 33%
 
@@ -141,6 +141,12 @@ No blockers. Details for each item are in the ROADMAP.md planning notes.
 - [Phase 6]: Backups must be WAL-safe; crashes and long sessions produce none
 - [Milestone]: The brief says nothing about importing existing records
 - [All phases]: Development is on Windows 11 (D-19); two PCs are needed for the final check
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261229-1hh | fix the three UI-REVIEW warnings for phase 02 | 2026-12-29 | e7bf68b | [261229-1hh-fix-the-three-ui-review-warnings-for-pha](./quick/261229-1hh-fix-the-three-ui-review-warnings-for-pha/) |
 
 ## Deferred Items
 
