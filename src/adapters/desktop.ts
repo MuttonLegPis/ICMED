@@ -9,6 +9,7 @@ import {
   type DataAdapter,
   type Patient,
   type PatientInput,
+  type PatientMatches,
 } from './DataAdapter'
 
 // Only the code and count are kept: a message from Tauri could quote an argument.
@@ -58,4 +59,5 @@ export class DesktopSqliteAdapter implements DataAdapter {
   getPatient = (id: string) => call<Patient>('get_patient', { id })
   listRecentPatients = (offset: number, limit: number) => call<Patient[]>('list_recent_patients', { offset, limit })
   findPatientByCode = (text: string) => call<CodeLookup>('find_patient_by_code', { text })
+  findPatientMatches = (name: string, phone: string) => call<PatientMatches>('find_patient_matches', { name, phone })
 }

@@ -1,5 +1,7 @@
 //! Patients and their case files. The unit and the code are decided here, never by the page.
 
+use std::cmp::Reverse;
+
 use rusqlite::{OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -41,6 +43,16 @@ pub struct CodeLookup {
     /// The code searched for. None when the text is not a code.
     pub code: Option<String>,
     pub patients: Vec<PatientRecord>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatientMatches {
+    pub same_mobile: Vec<PatientRecord>,
+    /// The closest five.
+    pub similar_name: Vec<PatientRecord>,
+    /// Similar names beyond those.
+    pub more_similar: usize,
 }
 
 // A pulled patient can arrive before its case file, hence the LEFT JOIN.
@@ -112,6 +124,74 @@ fn parse_code(text: &str, unit_prefix: &str) -> Option<String> {
         return None;
     }
     Some(format!("{prefix}-{:04}", digits.parse::<u32>().ok()?))
+}
+
+/// A name's words in lowercase. Only ASCII punctuation splits, so Gujarati vowel signs stay.
+fn words(name: &str) -> Vec<String> {
+    name.to_lowercase()
+        .split(|c: char| c.is_whitespace() || c.is_ascii_punctuation())
+        .filter(|word| !word.is_empty())
+        .map(Into::into)
+        .collect()
+}
+
+/// One key for the usual spellings of a lowercase word of a name: shah and sha, bhavana and
+/// bhavna.
+fn word_key(word: &str) -> String {
+    // rameshbhai is ramesh, but a stem under three letters is part of the name, as in ruben.
+    let stem = ["bhai", "ben"]
+        .iter()
+        .find_map(|suffix| word.strip_suffix(suffix))
+        .filter(|stem| stem.chars().count() >= 3)
+        .unwrap_or(word);
+    let spelled = stem
+        .replace('w', "v")
+        .replace("ee", "i")
+        .replace("oo", "u")
+        .replace("ou", "au");
+    let mut letters: Vec<char> = spelled
+        .chars()
+        .enumerate()
+        .filter(|&(i, c)| i == 0 || c != 'h')
+        .map(|(i, c)| if i > 0 && c == 'y' { 'i' } else { c })
+        .collect();
+    letters.dedup();
+    let last = letters.len().saturating_sub(1);
+    letters
+        .into_iter()
+        .enumerate()
+        .filter(|&(i, c)| c != 'a' || i == 0 || i == last)
+        .map(|(_, c)| c)
+        .collect()
+}
+
+/// The same words, or one name of two words or more inside the other, counting repeats.
+/// Both are sorted.
+fn same_or_part(a: &[String], b: &[String]) -> bool {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let mut rest = long.iter();
+    a == b || (short.len() >= 2 && short.iter().all(|word| rest.any(|other| other == word)))
+}
+
+/// How close a stored name is to the typed one, both as sorted words: 0 the same words,
+/// 1 a part-name, 2 a similar spelling.
+fn tier(typed: &[String], stored: &[String]) -> Option<u8> {
+    if typed == stored {
+        return Some(0);
+    }
+    // A single word warns only on a whole one-word name.
+    if typed.len() < 2 {
+        return None;
+    }
+    if same_or_part(typed, stored) {
+        return Some(1);
+    }
+    let keys = |words: &[String]| {
+        let mut keys: Vec<String> = words.iter().map(|word| word_key(word)).collect();
+        keys.sort();
+        keys
+    };
+    same_or_part(&keys(typed), &keys(stored)).then_some(2)
 }
 
 /// The form's values as they are stored.
@@ -235,6 +315,65 @@ impl ClinicCore {
             None => Vec::new(),
         };
         Ok(CodeLookup { code, patients })
+    }
+
+    /// Patients of either unit who may be the one being registered. It only reads.
+    pub fn find_patient_matches(
+        &self,
+        name: &str,
+        phone: &str,
+    ) -> Result<PatientMatches, CoreError> {
+        // Only for the session check: a locked app answers nothing.
+        self.new_row_meta()?;
+        let mobile = normalize_mobile(phone)
+            .filter(|m| m.len() == 10 && m.bytes().all(|b| b.is_ascii_digit()));
+        let same_mobile = match mobile {
+            Some(mobile) => {
+                let sql = format!(
+                    "{SELECT_PATIENT} AND p.phone = ?1 \
+                     ORDER BY CAST(substr(p.patient_code, 5) AS INTEGER) DESC, p.id"
+                );
+                self.patients(&sql, [mobile])?
+            }
+            None => Vec::new(),
+        };
+
+        let mut typed = words(name);
+        typed.sort();
+        let mut ranked = Vec::new();
+        if !typed.is_empty() {
+            // shortcut: scans every name per check, add a stored key column if it is slow past ~50k patients
+            let db = self.db();
+            let mut query = db.prepare(
+                "SELECT id, full_name, CAST(substr(patient_code, 5) AS INTEGER) \
+                 FROM patients WHERE deleted_at IS NULL",
+            )?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                let id: String = row.get(0)?;
+                let mut stored = words(&row.get::<_, String>(1)?);
+                stored.sort();
+                if let Some(tier) = tier(&typed, &stored)
+                    && !same_mobile.iter().any(|p| p.id == id)
+                {
+                    let number: Option<i64> = row.get(2)?;
+                    ranked.push((tier, Reverse(number), id));
+                }
+            }
+        }
+        ranked.sort();
+
+        let more_similar = ranked.len().saturating_sub(5);
+        let sql = format!("{SELECT_PATIENT} AND p.id = ?1");
+        let mut similar_name = Vec::new();
+        for (_, _, id) in ranked.into_iter().take(5) {
+            similar_name.extend(self.patients(&sql, [id])?);
+        }
+        Ok(PatientMatches {
+            same_mobile,
+            similar_name,
+            more_similar,
+        })
     }
 
     fn patients(&self, sql: &str, params: impl Params) -> Result<Vec<PatientRecord>, CoreError> {
@@ -742,7 +881,7 @@ mod tests {
             assert_eq!(similar(&core, typed).0, ["two"], "{typed}");
         }
         assert!(similar(&core, "Ramesh Shah").0.is_empty());
-        named(&core, "two", 1, "Ramesh Bhai Patel");
+        sql(&core, "UPDATE patients SET full_name = 'Ramesh Bhai Patel'");
         assert_eq!(similar(&core, "Ramesh Patel").0, ["two"]);
         assert!(similar(&core, "Ramesh Shah").0.is_empty());
         // A repeated word has to be there as often.
@@ -760,7 +899,13 @@ mod tests {
         named(&core, "other", 10, "Rajesh Shah");
         assert_eq!(
             similar(&core, "Ramesh Shah").0,
-            ["same-new", "same-old", "part-new", "part-old", "spelling-new"]
+            [
+                "same-new",
+                "same-old",
+                "part-new",
+                "part-old",
+                "spelling-new"
+            ]
         );
     }
 
@@ -811,7 +956,6 @@ mod tests {
             assert!(found.similar_name.is_empty());
         }
         // Stored as typed, so only the 10-digit rule keeps these from matching.
-        sql(&core, "UPDATE patients SET phone = '987654321'");
         for typed in ["987654321", "98765-4321"] {
             sql(&core, &format!("UPDATE patients SET phone = '{typed}'"));
             let found = core.find_patient_matches("", typed).unwrap();

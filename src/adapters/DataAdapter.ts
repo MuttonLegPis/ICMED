@@ -49,6 +49,12 @@ export interface CodeLookup {
   patients: Patient[]
 }
 
+export interface PatientMatches {
+  sameMobile: Patient[]
+  similarName: Patient[] // at most 5
+  moreSimilar: number // similar names beyond those 5
+}
+
 export interface DataAdapter {
   getSession(): Promise<SessionState>
   onSessionChanged(cb: (s: SessionState) => void): Promise<() => void>
@@ -70,6 +76,8 @@ export interface DataAdapter {
   listRecentPatients(offset: number, limit: number): Promise<Patient[]>
   /** Reads a typed code, as Rust does, and returns the patients that have it. */
   findPatientByCode(text: string): Promise<CodeLookup>
+  /** Patients of both units who may be the one being registered. */
+  findPatientMatches(name: string, phone: string): Promise<PatientMatches>
 }
 
 export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')

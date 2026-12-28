@@ -6,6 +6,7 @@ import {
   type DataAdapter,
   type Patient,
   type PatientInput,
+  type PatientMatches,
 } from './DataAdapter'
 
 export interface MemoryData {
@@ -22,6 +23,9 @@ export type MemoryOptions = Partial<MemoryData> & {
 
 // Same rule as Rust: any case, spaces and hyphens ignored, O is 0, I and L are 1.
 const normalize = (code: string) => code.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')
+
+const codeNumber = (p: Patient) => Number(p.patientCode?.slice(4) ?? 0)
+const newestFirst = (a: Patient, b: Patient) => codeNumber(b) - codeNumber(a) || a.id.localeCompare(b.id)
 
 export class MemoryAdapter implements DataAdapter {
   private data: MemoryData
@@ -147,10 +151,9 @@ export class MemoryAdapter implements DataAdapter {
 
   async listRecentPatients(offset: number, limit: number) {
     this.check('listRecentPatients')
-    const number = (p: Patient) => Number(p.patientCode?.slice(4) ?? 0)
     return this.data.patients
       .filter((p) => p.clinicId === this.data.clinicId)
-      .sort((a, b) => number(b) - number(a) || a.id.localeCompare(b.id))
+      .sort(newestFirst)
       .slice(offset, offset + limit)
       .map((p) => ({ ...p }))
   }
@@ -163,6 +166,19 @@ export class MemoryAdapter implements DataAdapter {
     const unit = prefix?.toUpperCase() ?? (this.data.clinicId === 'vasna' ? 'VAS' : 'VAD')
     const code = `${unit}-${digits.padStart(4, '0')}`
     return { code, patients: this.data.patients.filter((p) => p.patientCode === code).map((p) => ({ ...p })) }
+  }
+
+  // The same mobile, or the same words in any order. The spelling rules are only in Rust.
+  async findPatientMatches(name: string, phone: string): Promise<PatientMatches> {
+    this.check('findPatientMatches')
+    const mobile = (text: string | null) => (text ?? '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
+    const words = (text: string) => text.toLowerCase().split(/[\s!-/:-@[-`{-~]+/).filter(Boolean).sort().join(' ')
+    const newest = this.data.patients.map((p) => ({ ...p })).sort(newestFirst)
+    const number = mobile(phone)
+    const sameMobile = number.length === 10 ? newest.filter((p) => mobile(p.phone) === number) : []
+    const typed = words(name)
+    const similar = typed ? newest.filter((p) => !sameMobile.includes(p) && words(p.fullName) === typed) : []
+    return { sameMobile, similarName: similar.slice(0, 5), moreSimilar: Math.max(0, similar.length - 5) }
   }
 
   private check(method: keyof DataAdapter) {
