@@ -344,6 +344,8 @@ async function typeName(view: View, name: string) {
 }
 
 const status = (view: View) => view.get('[role="status"]').text()
+// The copy of the count above Save, for when the panel has wrapped below the form.
+const countAboveSave = (view: View) => view.find('form [aria-hidden="true"]')
 
 test('one check runs 250 ms after typing stops, and none for a blank name and mobile', async () => {
   const { view, find } = await startMatching(found({ similarName: [patient(1, 'Asha Patel')] }))
@@ -406,6 +408,7 @@ test('one match has a singular heading, its group, details and a named button', 
   expect(view.get('li').text()).toContain('VAS-0012 · 40 yrs · Female · 9876543210')
   expect(button(view, 'Open file').attributes('aria-label')).toBe('Open file for Asha Patel, VAS-0012')
   expect(status(view)).toBe('1 possible match')
+  expect(countAboveSave(view).text()).toBe('1 possible match')
 })
 
 test('several matches are grouped, and the status counts the rest too', async () => {
@@ -419,6 +422,7 @@ test('several matches are grouped, and the status counts the rest too', async ()
   expect(view.findAll('li')).toHaveLength(6)
   expect(view.text()).toContain('and 2 more with a similar name')
   expect(status(view)).toBe('8 possible matches')
+  expect(countAboveSave(view).text()).toBe('8 possible matches')
 })
 
 test('no matches leave the panel blank', async () => {
@@ -426,6 +430,7 @@ test('no matches leave the panel blank', async () => {
   await typeName(view, 'Asha Patel')
   expect(view.find('h2').exists()).toBe(false)
   expect(status(view)).toBe('')
+  expect(countAboveSave(view).exists()).toBe(false)
 })
 
 test('Open file opens that case file without asking, and Back goes to Home', async () => {
@@ -459,6 +464,7 @@ test('a failed check says so and Save still works', async () => {
   await wait()
   expect(view.get('[role="alert"]').text()).toBe('Could not check for existing patients. You can still save.')
   expect(status(view)).toBe('')
+  expect(countAboveSave(view).exists()).toBe(false)
   await submit(view)
   expect(router.currentRoute.value.name).toBe('patient')
 })
@@ -623,6 +629,7 @@ test('the edit form never checks for existing patients', async () => {
   await typeName(view, 'Asha Shah')
   expect(find).not.toHaveBeenCalled()
   expect(view.find('[role="status"]').exists()).toBe(false)
+  expect(countAboveSave(view).exists()).toBe(false)
 })
 
 test('a patient who cannot be loaded says so and leads back to the list', async () => {

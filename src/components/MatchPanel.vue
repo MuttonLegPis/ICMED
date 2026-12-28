@@ -40,6 +40,11 @@ const total = computed(() => {
   const found = results.value
   return found ? found.sameMobile.length + found.similarName.length + found.moreSimilar : 0
 })
+const count = computed(() =>
+  total.value ? `${total.value} possible ${total.value === 1 ? 'match' : 'matches'}` : '',
+)
+// The form repeats the count above Save when this panel has wrapped below it.
+defineExpose({ count })
 const groups = computed(() =>
   [
     { title: 'Same mobile number', patients: results.value?.sameMobile ?? [] },
@@ -51,7 +56,7 @@ const groups = computed(() =>
 <template>
   <div>
     <!-- Always in the page and only its text changes, so screen readers announce it. -->
-    <p class="count" role="status">{{ total ? `${total} possible ${total === 1 ? 'match' : 'matches'}` : '' }}</p>
+    <p class="count" role="status">{{ count }}</p>
     <div v-if="failed || total" class="panel">
       <p v-if="failed" role="alert">Could not check for existing patients. You can still save.</p>
       <template v-else>

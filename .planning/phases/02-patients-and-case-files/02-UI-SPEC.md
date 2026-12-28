@@ -230,6 +230,7 @@ Secondary background, border, 8px radius, 16px padding. Heading "Possible existi
 - "Open file" opens that case file and discards the form, with no confirmation (D-05). Back from there goes to Home.
 - Registering a family member needs nothing extra: press "Save patient" (D-03).
 - In tab order the panel comes after "Save patient", so it never slows entry.
+- When the panel has wrapped below the form, the same count is shown as text directly above "Save patient".
 - A `role="status"` region announces only the count, for example "2 possible matches".
 - If the check fails, the panel shows the match-error message and saving still works.
 

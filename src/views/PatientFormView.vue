@@ -31,6 +31,7 @@ const errors = reactive({ name: '', gender: '', age: '' })
 const nameField = ref<InstanceType<typeof TextField>>()
 const ageField = ref<InstanceType<typeof TextField>>()
 const genderGroup = ref<HTMLFieldSetElement>()
+const matchPanel = ref<InstanceType<typeof MatchPanel>>()
 const genderErrorId = useId()
 const busy = ref(false)
 const error = ref('')
@@ -210,6 +211,8 @@ function submitOnEnter(event: KeyboardEvent) {
             spellcheck="false"
             maxlength="1000"
           />
+          <!-- Hidden from screen readers: the panel's status line already announces it. -->
+          <p v-if="matchPanel?.count" class="match-count" aria-hidden="true">{{ matchPanel.count }}</p>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <AppButton type="submit" :disabled="busy">
             {{ busy ? 'Saving…' : id ? 'Save changes' : 'Save patient' }}
@@ -218,6 +221,7 @@ function submitOnEnter(event: KeyboardEvent) {
         <!-- After the form, so it never comes before "Save patient" in tab order. -->
         <MatchPanel
           v-if="!id"
+          ref="matchPanel"
           class="matches"
           :name="form.name"
           :phone="form.phone"
@@ -260,6 +264,18 @@ h1:has(+ .code) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-lg);
+  container-type: inline-size;
+}
+
+.match-count {
+  display: none;
+}
+
+/* The panel wraps below this: --card-width + --space-lg + --panel-min-width (conditions cannot read them). */
+@container (width < 744px) {
+  .match-count {
+    display: block;
+  }
 }
 
 form {
