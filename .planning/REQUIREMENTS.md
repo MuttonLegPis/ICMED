@@ -43,7 +43,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 - [ ] **REQ-patient-age**: Age is typed once and shown as an approximate current age
   - The date the age was entered is stored (`age_recorded_on`)
 - [ ] **REQ-patient-codes**: Each patient gets a readable code prefixed by unit
-  - Codes follow `VAD-001` (Vadodara) and `VAS-001` (Vasna)
+  - Codes follow `VAD-0001` (Vadodara) and `VAS-0001` (Vasna), with at least 4 digits
   - Patients can be found by code
 - [ ] **REQ-case-file-page**: Opening a patient goes straight to a document-style, full-screen case file page
   - A clear Back action returns to the list

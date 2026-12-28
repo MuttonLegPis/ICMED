@@ -81,7 +81,7 @@ Plans:
 **Requirements**: REQ-patient-registration, REQ-duplicate-patient-warning, REQ-patient-age, REQ-patient-codes, REQ-case-file-page
 **Success Criteria** (what must be TRUE):
 
-  1. The doctor can register a patient with only name and gender, and the patient gets one case file and a code such as `VAS-001` from the logged-in unit
+  1. The doctor can register a patient with only name and gender, and the patient gets one case file and a code such as `VAS-0001` from the logged-in unit
   2. Entering a name or mobile number that matches an existing patient shows a warning that offers to open that file or continue
   3. A patient's age is typed once and later shows as an approximate current age
   4. The doctor can find a patient by code, open the full-screen case file, and use Back to return to the list
@@ -92,7 +92,7 @@ Plans:
 
 **Planning notes:**
 
-- Codes must keep working past 999 (for example `VAS-1000`).
+- Codes must keep working past 9999 (for example `VAS-10000`).
 - Offline numbering is safe only if each unit's login is used on one PC. Logging in as Vasna on the Vadodara PC could create duplicate codes; decide how to handle this.
 - This phase needs only a basic patient list with code lookup. Phase 5 delivers the full browser and search.
 
