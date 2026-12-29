@@ -1,9 +1,16 @@
 // The one allowlist for note text. It builds new elements from a parsed copy, so no attribute,
 // script or unknown element can come through. Used on everything that is saved or shown.
 
+/** UTF-16 units of sanitized HTML in one box. The Worker's limit, in worker/src/schema.ts. */
+export const BOX_LIMIT = 100_000
+
 const DROP = 'script,style,img,svg,math,iframe,object,embed,video,audio,template,noscript,meta,link,title'
+// Every block element starts a line, or the words of neighbouring blocks run together.
+const BLOCKS =
+  'DIV P H1 H2 H3 H4 H5 H6 TR CAPTION BLOCKQUOTE PRE CENTER ADDRESS SECTION ARTICLE ASIDE HEADER FOOTER NAV MAIN ' +
+  'FIGURE FIGCAPTION DL DT DD FORM FIELDSET'
 const TAGS: Record<string, string> = {
-  DIV: 'div', P: 'div', H1: 'div', H2: 'div', H3: 'div', H4: 'div', H5: 'div', H6: 'div', TR: 'div',
+  ...Object.fromEntries(BLOCKS.split(' ').map((tag) => [tag, 'div'])),
   UL: 'ul', OL: 'ul', LI: 'li',
 }
 
@@ -33,7 +40,7 @@ function copy(from: Node, to: Element) {
     const style = node.getAttribute('style') ?? ''
     // Word sends a list as paragraphs, with the bullet glyph typed into an ignored span.
     if (/mso-list:\s*ignore/i.test(style)) continue
-    if (node.tagName === 'BR') {
+    if (node.tagName === 'BR' || node.tagName === 'HR') {
       to.append(doc.createElement('br'))
       continue
     }
