@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { newestVisitFirst, useAdapter, type Patient, type Visit } from '../adapters/DataAdapter'
+import { istToday } from '../ist-date'
 import { useSession } from '../session'
 import AppButton from './AppButton.vue'
+import AppDialog from './AppDialog.vue'
 import EmptyState from './EmptyState.vue'
 import VisitCard from './VisitCard.vue'
 import VisitEditor from './VisitEditor.vue'
@@ -19,7 +21,7 @@ const expanded = ref(new Set<string>())
 const writing = ref<string>() // the visit in the writing card
 const added = ref<string>() // the one made by New visit
 let unstored: string | undefined // the new one, until its first save
-let editor = null as InstanceType<typeof VisitEditor> | null
+let editor: InstanceType<typeof VisitEditor> | undefined // the writing card, while one is open
 const newButton = ref<InstanceType<typeof AppButton>>()
 
 const heading = ref<HTMLElement>()
@@ -53,26 +55,84 @@ function toggle(id: string) {
 onMounted(load)
 onUnmounted(() => (shown = false))
 
+// One action at a time: a second click while one waits on a save is ignored.
+let busy = false
+async function once(action: () => Promise<unknown>) {
+  if (busy) return
+  busy = true
+  try {
+    await action()
+  } finally {
+    busy = false
+  }
+}
+
 /** Saves and closes the writing card. False when it has to stay open. */
 async function close() {
   const id = writing.value
   if (!id) return true
-  // Another click may have closed it while this one waited.
-  if (!(await editor!.flush()) || writing.value !== id) return false
+  if (!(await editor!.flush())) return false
   if (id === unstored) visits.value = visits.value!.filter((v) => v.id !== id)
+  else expanded.value.add(id)
   visits.value!.sort(newestVisitFirst)
-  writing.value = undefined
+  writing.value = added.value = unstored = undefined
   return true
 }
 
-async function newVisit() {
-  if (!unit.value || !(await close())) return
-  const id = crypto.randomUUID()
-  const empty = { complain: '', treatment: '', footnote: '' }
-  visits.value!.unshift({ id, clinicId: unit.value, visitDate: new Date().toISOString(), ...empty })
-  writing.value = added.value = unstored = id
+/** Puts that visit in the writing card. No other card may be open. */
+async function write(id: string) {
+  writing.value = id
+  // Also lets a dialog that is closing give focus back first.
   await nextTick()
   editor?.focus()
+}
+
+async function add() {
+  const id = crypto.randomUUID()
+  const empty = { complain: '', treatment: '', footnote: '' }
+  visits.value!.unshift({ id, clinicId: unit.value!, visitDate: new Date().toISOString(), ...empty })
+  added.value = unstored = id
+  await write(id)
+}
+
+const edit = (id: string) =>
+  once(async () => {
+    if (await close()) await write(id)
+  })
+
+// Today's visit at this unit, while the question about it is open.
+const asking = ref<string>()
+
+const newVisit = () =>
+  once(async () => {
+    if (!unit.value) return
+    // A new visit that is still not stored after a save is untouched, so it is the one to write in.
+    if (writing.value && writing.value === unstored) {
+      if (!(await editor!.flush())) return
+      if (unstored) return editor!.focus()
+    }
+    if (!(await close())) return
+    const today = istToday()
+    const same = visits.value!.find((v) => v.clinicId === unit.value && istToday(new Date(v.visitDate)) === today)
+    if (same) asking.value = same.id
+    else await add()
+  })
+
+function editToday() {
+  const id = asking.value!
+  asking.value = undefined
+  edit(id)
+}
+
+function addSecond() {
+  asking.value = undefined
+  once(add)
+}
+
+async function dontOpen() {
+  asking.value = undefined
+  await nextTick()
+  newButton.value?.$el.focus()
 }
 
 function saved(visit: Visit) {
@@ -80,11 +140,18 @@ function saved(visit: Visit) {
   if (visit.id === unstored) unstored = undefined
 }
 
-async function done() {
-  if (!(await close())) return
-  await nextTick()
-  newButton.value?.$el.focus()
-}
+const cards = new Map<string, InstanceType<typeof VisitCard>>()
+
+const done = () =>
+  once(async () => {
+    const id = writing.value!
+    if (!(await close())) return
+    await nextTick()
+    // An untouched new visit left no card.
+    const card = visits.value!.some((v) => v.id === id) ? cards.get(id) : undefined
+    if (card) card.focus()
+    else newButton.value?.$el.focus()
+  })
 </script>
 
 <template>
@@ -103,16 +170,32 @@ async function done() {
       <div v-for="visit in visits" :key="visit.id">
         <VisitEditor
           v-if="visit.id === writing"
-          :ref="(el) => (editor = el as InstanceType<typeof VisitEditor> | null)"
+          :ref="(el) => el && (editor = el as InstanceType<typeof VisitEditor>)"
           :patient-id="patient.id"
           :visit="visit"
           :is-new="visit.id === added"
           @saved="saved"
           @done="done"
         />
-        <VisitCard v-else :visit="visit" :expanded="expanded.has(visit.id)" @toggle="toggle(visit.id)" />
+        <VisitCard
+          v-else
+          :ref="(el) => el && cards.set(visit.id, el as InstanceType<typeof VisitCard>)"
+          :visit="visit"
+          :expanded="expanded.has(visit.id)"
+          @toggle="toggle(visit.id)"
+          @edit="edit(visit.id)"
+        />
       </div>
     </template>
+    <AppDialog v-if="asking" title="There is already a visit today" @close="dontOpen">
+      <p>Add to today's visit, or write a second one for today?</p>
+      <!-- "Edit today's visit" is first, so the dialog focuses it. -->
+      <div class="actions">
+        <AppButton @click="editToday">Edit today's visit</AppButton>
+        <AppButton variant="secondary" @click="addSecond">Add second visit</AppButton>
+        <AppButton variant="link" @click="dontOpen">Don't open a visit</AppButton>
+      </div>
+    </AppDialog>
   </section>
 </template>
 
@@ -127,6 +210,14 @@ section {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
 }
 
 .failed {
