@@ -191,6 +191,7 @@ test('a second New visit on one day is a second card, and the first is read-only
   await newVisit(view)
   await type(view, 0, 'First')
   await newVisit(view)
+  await press(view, 'Add second visit')
   expect(boxes(view)).toHaveLength(3)
   expect(view.findAll('article')).toHaveLength(2)
   expect(view.findAll('article')[1].text()).toContain('First')
@@ -352,4 +353,196 @@ test('an answer that arrives after the page was left does nothing', async () => 
   expect(router.currentRoute.value.name).toBe('home')
   expect(document.activeElement).toBe(focused)
   expect(view.text()).not.toContain('No visits yet')
+})
+
+async function press(view: View, label: string) {
+  // A real click focuses the button, which the dialog remembers as its opener.
+  ;(button(view, label).element as HTMLElement).focus()
+  await button(view, label).trigger('click')
+  await settle()
+}
+
+const editOn = async (view: View, date: string) => {
+  await view.get(`button[aria-label="Edit visit of ${date}"]`).trigger('click')
+  await settle()
+}
+
+const openBoxes = (view: View) => boxes(view).map((box) => box.element.textContent)
+const inComplain = (view: View) => document.activeElement === boxes(view)[0].element
+const dialog = (view: View) => view.find('[role="dialog"]')
+
+const older = () => [
+  stored('b', '2026-12-02T05:00:00.000Z', { complain: 'Second', treatment: 'Rest' }),
+  stored('a', '2026-12-01T05:00:00.000Z', { complain: 'First' }),
+]
+const B = 'Wednesday, 2 December 2026'
+const A = 'Tuesday, 1 December 2026'
+
+test('Edit puts that card in writing form, and Done with no change writes nothing', async () => {
+  const adapter = withPatient({ visits: older() })
+  const save = vi.spyOn(adapter, 'saveVisit')
+  const { view } = await open(adapter)
+  await editOn(view, B)
+  expect(openBoxes(view)).toEqual(['Second', 'Rest', ''])
+  expect(inComplain(view)).toBe(true)
+  expect(button(view, 'Save')).toBeUndefined()
+  expect(button(view, 'Cancel')).toBeUndefined()
+
+  await press(view, 'Done')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(save).toHaveBeenCalledTimes(0)
+  expect(boxes(view)).toHaveLength(0)
+  expect(expandedStates(view)).toEqual(['true', 'false'])
+  expect(document.activeElement).toBe(headers(view)[0].element)
+})
+
+test('editing one visit sends only its id and leaves the other as it was', async () => {
+  const adapter = withPatient({ visits: older() })
+  const save = vi.spyOn(adapter, 'saveVisit')
+  const { view } = await open(adapter)
+  const before = view.findAll('article')[0].text()
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await type(view, 0, 'First, corrected')
+  await press(view, 'Done')
+  expect(save.mock.calls.map(([input]) => input.id)).toEqual(['a'])
+  expect(view.findAll('article')[0].text()).toBe(before)
+  expect(view.findAll('article')[1].text()).toContain('First, corrected')
+  expect(expandedStates(view)).toEqual(['true', 'true'])
+  expect(document.activeElement).toBe(headers(view)[1].element)
+})
+
+test('Done moves a new visit to its place by date and time', async () => {
+  const later = stored('later', '2999-01-01T05:00:00.000Z', { complain: 'Later' })
+  const { view } = await open(withPatient({ visits: [later] }))
+  await newVisit(view)
+  await type(view, 0, 'Now')
+  await press(view, 'Done')
+  expect(view.findAll('article')[1].text()).toContain('Now')
+  expect(expandedStates(view)).toEqual(['true', 'true'])
+  expect(document.activeElement).toBe(headers(view)[1].element)
+})
+
+test('Edit on another card saves and closes the open one first', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await type(view, 0, 'First, corrected')
+  await editOn(view, B)
+  expect(openBoxes(view)).toEqual(['Second', 'Rest', ''])
+  expect(inComplain(view)).toBe(true)
+  expect(adapter.saved.visits.find((v) => v.id === 'a')!.complain).toBe('First, corrected')
+  expect(view.findAll('article')[1].text()).toContain('First, corrected')
+})
+
+test('when the open card cannot be saved, it stays and nothing else opens', async () => {
+  const adapter = withPatient({ visits: older() })
+  vi.spyOn(adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await type(view, 0, 'Not stored')
+  await editOn(view, B)
+  expect(openBoxes(view)).toEqual(['Not stored', '', ''])
+  await newVisit(view)
+  expect(openBoxes(view)).toEqual(['Not stored', '', ''])
+  expect(view.findAll('article')).toHaveLength(2)
+  expect(dialog(view).exists()).toBe(false)
+})
+
+test('New visit again on an untouched new visit keeps it and focuses Complain', async () => {
+  const { view } = await open(withPatient())
+  await newVisit(view)
+  const box = boxes(view)[0].element
+  ;(button(view, 'Done').element as HTMLElement).focus()
+  await newVisit(view)
+  expect(view.findAll('article')).toHaveLength(1)
+  expect(boxes(view)[0].element).toBe(box)
+  expect(document.activeElement).toBe(box)
+})
+
+test('two quick clicks on New visit open one card', async () => {
+  const { view } = await open(withPatient({ visits: older() }))
+  button(view, 'New visit').trigger('click')
+  button(view, 'New visit').trigger('click')
+  await settle()
+  expect(view.findAll('article')).toHaveLength(3)
+  expect(boxes(view)).toHaveLength(3)
+})
+
+/** 30 December 2026 in India, 11:30. */
+function onThe30th() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.setSystemTime('2026-12-30T06:00:00.000Z')
+}
+
+const todays = () => [
+  stored('late', '2026-12-30T05:00:00.000Z', { clinicId: 'vadodara', complain: 'Other unit' }),
+  stored('new', '2026-12-30T04:00:00.000Z', { complain: 'This morning' }),
+  stored('old', '2026-12-30T03:00:00.000Z', { complain: 'Earlier' }),
+]
+
+test('a visit dated today at this unit makes New visit ask first', async () => {
+  onThe30th()
+  const { view } = await open(withPatient({ visits: todays() }))
+  await press(view, 'New visit')
+  expect(dialog(view).get('h2').text()).toBe('There is already a visit today')
+  expect(dialog(view).get('p').text()).toBe("Add to today's visit, or write a second one for today?")
+  const choices = dialog(view).findAll('button')
+  expect(choices.map((b) => b.text())).toEqual(["Edit today's visit", 'Add second visit', "Don't open a visit"])
+  expect(choices.map((b) => b.classes()[0])).toEqual(['primary', 'secondary', 'link'])
+  expect(document.activeElement).toBe(choices[0].element)
+  expect(boxes(view)).toHaveLength(0)
+})
+
+test("Edit today's visit opens the newest of today's visits at this unit", async () => {
+  onThe30th()
+  const { view } = await open(withPatient({ visits: todays() }))
+  await press(view, 'New visit')
+  await press(view, "Edit today's visit")
+  expect(dialog(view).exists()).toBe(false)
+  expect(openBoxes(view)).toEqual(['This morning', '', ''])
+  expect(inComplain(view)).toBe(true)
+  expect(view.findAll('article')).toHaveLength(3)
+})
+
+test('Add second visit opens an empty new visit', async () => {
+  onThe30th()
+  const { view } = await open(withPatient({ visits: todays() }))
+  await press(view, 'New visit')
+  await press(view, 'Add second visit')
+  expect(dialog(view).exists()).toBe(false)
+  expect(openBoxes(view)).toEqual(['', '', ''])
+  expect(inComplain(view)).toBe(true)
+  expect(view.findAll('article')).toHaveLength(4)
+})
+
+test.each(["Don't open a visit", 'Escape'])('%s changes nothing and returns to New visit', async (way) => {
+  onThe30th()
+  const adapter = withPatient({ visits: todays() })
+  const save = vi.spyOn(adapter, 'saveVisit')
+  const { view } = await open(adapter)
+  const before = cardTexts(view)
+  await press(view, 'New visit')
+  if (way === 'Escape') {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await settle()
+  } else await press(view, way)
+  expect(dialog(view).exists()).toBe(false)
+  expect(cardTexts(view)).toEqual(before)
+  expect(save).toHaveBeenCalledTimes(0)
+  expect(document.activeElement).toBe(button(view, 'New visit').element)
+})
+
+test.each([
+  ['the other unit wrote it today', { clinicId: 'vadodara' as const }, '2026-12-30T05:00:00.000Z', false],
+  ['the last one here was yesterday in India', {}, '2026-12-29T18:29:59.999Z', false],
+  ['it was written at 18:30Z the day before', {}, '2026-12-29T18:30:00.000Z', true],
+])('New visit when %s', async (_, fields, date, asks) => {
+  onThe30th()
+  const { view } = await open(withPatient({ visits: [stored('v', date, fields)] }))
+  await press(view, 'New visit')
+  expect(dialog(view).exists()).toBe(asks)
+  expect(boxes(view)).toHaveLength(asks ? 0 : 3)
 })
