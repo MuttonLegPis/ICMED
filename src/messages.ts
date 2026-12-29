@@ -9,6 +9,7 @@ export const INVALID_AGE = 'Enter age in whole years, from 0 to 120, or leave it
 export const PATIENT_NOT_SAVED = 'The patient was not saved. Try again.'
 export const VISIT_NOT_SAVED = 'The visit was not saved. Your text is still on screen. Try again.'
 export const TEXT_NOT_ADDED = 'That text is too long for this box, so it was not added.'
+export const boxTooLong = (box: string) => `${box} is too long to save. Shorten it to save this visit.`
 
 // The Record type makes a new code without a message fail the type check.
 const MESSAGES: Record<AdapterErrorCode, string> = {

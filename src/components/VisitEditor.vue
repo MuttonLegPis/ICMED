@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAdapter, type Visit } from '../adapters/DataAdapter'
 import { formatIstDate, istToday } from '../ist-date'
-import { TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
+import { boxTooLong, TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
 import { BOX_LIMIT, bullet, plainText, sanitize } from '../rich-text'
 import { useSession } from '../session'
 import { UNIT_NAMES } from '../types/session'
@@ -50,15 +50,27 @@ let written = cleaned(draft)
 let stored = !props.isNew
 
 const status = ref<'' | 'saving' | 'saved' | 'failed'>('')
-const failed = ref(false)
+const problem = ref('') // why the last save failed, '' when it did not
 const STATUS = { '': '', saving: 'Saving…', saved: 'Saved', failed: 'Not saved' }
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let queue: Promise<boolean> = Promise.resolve(true)
 
+// Changes typed, and how many of them a successful write has covered.
+let typed = 0
+let kept = 0
+
 async function write() {
+  const at = typed
   try {
     const next = cleaned(draft)
+    // Over the sync limit nothing is sent, so no box is ever stored that could not sync.
+    const long = KEYS.find((key) => next[key].length > BOX_LIMIT)
+    if (long) {
+      problem.value = boxTooLong(BOXES[long])
+      status.value = 'failed'
+      return false
+    }
     const changed = next.date !== written.date || KEYS.some((key) => next[key] !== written[key])
     // An untouched new visit is never stored.
     if (changed && (stored || KEYS.some((key) => next[key]))) {
@@ -67,12 +79,13 @@ async function write() {
       stored = true
       emit('saved', saved)
     }
-    failed.value = false
-    // A timer means a newer change is still waiting.
-    if (!timer && status.value) status.value = stored ? 'saved' : ''
+    problem.value = ''
+    kept = at
+    // Newer changes keep "Saving…" until a later write covers them.
+    if (kept === typed && status.value) status.value = stored ? 'saved' : ''
     return true
   } catch {
-    failed.value = true
+    problem.value = VISIT_NOT_SAVED
     status.value = 'failed'
     return false
   }
@@ -88,9 +101,15 @@ function save() {
 /** True when nothing is left unwritten. */
 async function flush() {
   let ok = await save()
-  while (ok && timer) ok = await save()
+  while (ok && kept !== typed) ok = await save()
   return ok
 }
+
+// Leaving a box or the window saves at once. The timer alone already bounds the wait.
+function saveNow() {
+  if (timer || problem.value) save()
+}
+const hidden = () => document.visibilityState === 'hidden' && saveNow()
 
 const boxes: Partial<Record<Box, HTMLElement>> = {}
 // The boxes whose last paste was too long to add.
@@ -120,6 +139,7 @@ function paste(key: Box, event: ClipboardEvent) {
 function input(key: Box) {
   refused.value[key] = false
   draft[key] = boxes[key]!.innerHTML
+  typed++
   status.value = 'saving'
   timer ??= setTimeout(save, 1000) // never restarted: a maximum wait, not a debounce
 }
@@ -141,12 +161,14 @@ function focus() {
 // Where the toolbar acts when no box has focus.
 let last: { box: HTMLElement; range?: Range } | undefined
 
-function left(key: Box) {
+function left(key: Box, event: FocusEvent) {
   const box = boxes[key]
   if (!box) return // the card is closing
   const selection = getSelection()!
   const inside = selection.rangeCount && box.contains(selection.anchorNode)
   last = { box, range: inside ? selection.getRangeAt(0).cloneRange() : undefined }
+  // A save started by Tab to "Try again" could remove the button before it is pressed.
+  if (!(event.relatedTarget as Element | null)?.closest('.problem')) saveNow()
 }
 
 const pressed = ref<Record<string, boolean>>({})
@@ -158,16 +180,24 @@ function showMarks() {
   for (const [, command] of TOOLS) pressed.value[command] = document.queryCommandState(command)
 }
 
-function format(command: string) {
-  if (!KEYS.some((key) => boxes[key] === document.activeElement)) {
-    if (last) {
-      last.box.focus()
-      if (last.range) {
-        getSelection()!.removeAllRanges()
-        getSelection()!.addRange(last.range)
-      }
-    } else focus()
+/** Puts focus and selection back in the box that last had them, Complain if none did. */
+function refocus() {
+  if (KEYS.some((key) => boxes[key] === document.activeElement)) return
+  if (!last) return focus()
+  last.box.focus()
+  if (last.range) {
+    getSelection()!.removeAllRanges()
+    getSelection()!.addRange(last.range)
   }
+}
+
+function retry() {
+  refocus()
+  save()
+}
+
+function format(command: string) {
+  refocus()
   if (command === 'insertUnorderedList') bullet()
   else document.execCommand(command)
   showMarks()
@@ -182,11 +212,15 @@ onMounted(() => {
   for (const key of KEYS) boxes[key]!.innerHTML = sanitize(props.visit[key])
   resized.observe(tools.value!)
   document.addEventListener('selectionchange', showMarks)
+  document.addEventListener('visibilitychange', hidden)
+  window.addEventListener('blur', saveNow)
 })
 onBeforeUnmount(() => {
   resized.disconnect()
   root.removeProperty('--toolbar-height')
   document.removeEventListener('selectionchange', showMarks)
+  document.removeEventListener('visibilitychange', hidden)
+  window.removeEventListener('blur', saveNow)
 })
 // A locked app must not be held on this screen.
 onBeforeRouteLeave(() => session.value?.kind !== 'unlocked' || flush())
@@ -219,7 +253,11 @@ defineExpose({ flush, focus })
           <AppButton variant="secondary" @click="emit('done')">Done</AppButton>
         </div>
       </div>
-      <p v-if="failed" class="failed" role="alert">{{ VISIT_NOT_SAVED }}</p>
+      <div v-if="problem" class="row problem">
+        <p class="failed" role="alert">{{ problem }}</p>
+        <!-- Text that is too long would only fail again. -->
+        <AppButton v-if="problem === VISIT_NOT_SAVED" variant="secondary" @click="retry">Try again</AppButton>
+      </div>
     </div>
     <div v-for="(label, key) in BOXES" :key="key" class="field">
       <div :id="`${id}-${key}`" class="label">{{ label }}</div>
@@ -232,7 +270,7 @@ defineExpose({ flush, focus })
         :aria-labelledby="`${id}-${key}`"
         spellcheck="false"
         @input="input(key)"
-        @focusout="left(key)"
+        @focusout="left(key, $event)"
         @paste.prevent="paste(key, $event)"
         @drop.prevent
       />
