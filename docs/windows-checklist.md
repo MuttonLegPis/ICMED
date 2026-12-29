@@ -36,35 +36,35 @@ there, for example on a USB stick. Nothing is uploaded anywhere for this.
 
 ## 2. Install and open
 
-- [ ] Double-click the installer. It is not signed, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. Expected: the installer starts.
-- [ ] Finish the installer. Expected: it never asks for an administrator password.
-- [ ] Open icmed from the Start menu. Expected: a window titled "icmed" shows "Set up this PC".
+- [x] Double-click the installer. It is not signed, so Windows may say "Windows protected your PC": choose **More info**, then **Run anyway**. Expected: the installer starts.
+- [x] Finish the installer. Expected: it never asks for an administrator password.
+- [x] Open icmed from the Start menu. Expected: a window titled "icmed" shows "Set up this PC".
 
 ## 3. Set up the PC
 
-- [ ] Type the unit ID with a wrong password. Expected: "The unit ID or password is wrong. Check both and try again."
-- [ ] Turn off the internet and try the right password. Expected: "Cannot reach the server. Check the internet connection and try again."
-- [ ] Turn the internet on and try again. Expected: "Downloading records", then "Save your recovery code" with a code in four groups of four.
-- [ ] Press **Print code**. Expected: the printed page has only the recovery code, the unit, the date and "Keep this away from the clinic PC".
-- [ ] Tick the box and press **Finish setup**. Expected: the header shows the unit, and the page shows "No patients yet".
+- [x] Type the unit ID with a wrong password. Expected: "The unit ID or password is wrong. Check both and try again."
+- [x] Turn off the internet and try the right password. Expected: "Cannot reach the server. Check the internet connection and try again."
+- [x] Turn the internet on and try again. Expected: "Downloading records", then "Save your recovery code" with a code in four groups of four.
+- [x] Press **Print code**. Expected: the printed page has only the recovery code, the unit, the date and "Keep this away from the clinic PC".
+- [x] Tick the box and press **Finish setup**. Expected: the header shows the unit, and the page shows "No patients yet".
 
 ## 4. Where the records are
 
-- [ ] With the app open, paste `%LOCALAPPDATA%\com.icmed.clinic` into the File Explorer address bar. Expected: `clinic.db`, with `clinic.db-wal` beside it.
+- [x] With the app open, paste `%LOCALAPPDATA%\com.icmed.clinic` into the File Explorer address bar. Expected: `clinic.db`, with `clinic.db-wal` beside it.
 
 On the dev PC, the folder ending in `.dev` belongs to development runs, not to the installed app.
 
 ## 5. Log in without internet
 
-- [ ] Close the app, turn off the internet and open the app. Expected: it asks for the password.
-- [ ] Type a wrong password. Expected: a message that starts "Wrong password".
-- [ ] Type the right password. Expected: Home opens and the header shows the unit.
-- [ ] Close and open the app again. Expected: it asks for the password again.
+- [x] Close the app, turn off the internet and open the app. Expected: it asks for the password.
+- [x] Type a wrong password. Expected: a message that starts "Wrong password".
+- [x] Type the right password. Expected: Home opens and the header shows the unit.
+- [x] Close and open the app again. Expected: it asks for the password again.
 
 ## 6. Recovery code without internet
 
-- [ ] Choose **Forgot password?** and type the recovery code. Expected: Home opens with "Opened with the recovery code. Changes stay on this PC until you next log in with the password."
-- [ ] Close and open the app. Expected: the password still works.
+- [x] Choose **Forgot password?** and type the recovery code. Expected: Home opens with "Opened with the recovery code. Changes stay on this PC until you next log in with the password."
+- [x] Close and open the app. Expected: the password still works.
 
 ## 7. Password reset
 
@@ -75,27 +75,27 @@ On the dev PC, open **PowerShell** (not Git Bash), go to the project folder and 
 node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit vasna --production
 ```
 
-- [ ] Run the command. Expected: "Done: the login for unit ... is set."
-- [ ] With the internet on, open the app and type the **old** password. Expected: it opens once, then shows "The password for this unit has changed. Next time you open the app, log in with the new password."
-- [ ] Close the app, open it and type the old password. Expected: it is refused.
-- [ ] Type the new password. Expected: Home opens.
+- [x] Run the command. Expected: "Done: the login for unit ... is set."
+- [x] With the internet on, open the app and type the **old** password. Expected: it opens once, then shows "The password for this unit has changed. Next time you open the app, log in with the new password."
+- [x] Close the app, open it and type the old password. Expected: it is refused.
+- [x] Type the new password. Expected: Home opens.
 
 ## 8. Second copy and display scaling
 
-- [ ] With the app open and minimised, open it again from the Start menu. Expected: no second window; the first one comes back to the front.
-- [ ] In Windows Settings > System > Display, set Scale to 125%. Expected: on every screen all text and buttons are reachable, with no sideways scrolling.
-- [ ] Set Scale to 150%. Expected: the same. Set the scale back afterwards.
+- [x] With the app open and minimised, open it again from the Start menu. Expected: no second window; the first one comes back to the front.
+- [x] In Windows Settings > System > Display, set Scale to 125%. Expected: on every screen all text and buttons are reachable, with no sideways scrolling.
+- [x] Set Scale to 150%. Expected: the same. Set the scale back afterwards.
 
 ## 9. Reset this PC
 
-- [ ] On the password screen choose **Reset this PC**, type the password, type `RESET` and confirm. Expected: "Set up this PC" appears.
-- [ ] Look in `%LOCALAPPDATA%\com.icmed.clinic`. Expected: the old records file is still there, renamed to `clinic-reset-` followed by the date and time.
-- [ ] Set up the PC again. Expected: Home opens. Keep the new recovery code; the old one no longer works.
+- [x] On the password screen choose **Reset this PC**, type the password, type `RESET` and confirm. Expected: "Set up this PC" appears.
+- [x] Look in `%LOCALAPPDATA%\com.icmed.clinic`. Expected: the old records file is still there, renamed to `clinic-reset-` followed by the date and time.
+- [x] Set up the PC again. Expected: Home opens. Keep the new recovery code; the old one no longer works.
 
 ## 10. Uninstall and reinstall
 
-- [ ] Close the app and uninstall icmed in Windows Settings > Apps > Installed apps. Leave the option to delete application data **unticked**. Expected: the app is removed.
-- [ ] Run the installer again and open icmed. Expected: it asks for the password, so the PC is still set up.
+- [x] Close the app and uninstall icmed in Windows Settings > Apps > Installed apps. Leave the option to delete application data **unticked**. Expected: the app is removed.
+- [x] Run the installer again and open icmed. Expected: it asks for the password, so the PC is still set up.
 
 ## 11. Visit notes
 
@@ -128,15 +128,15 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\com.icmed.clinic.dev" -ErrorActio
 
 Set it up with unit ID `vasna` and that password, then register an invented patient and press **New visit**.
 
-- [ ] Copy formatted text with a bullet list from Word and paste it into Complain. Expected: bold, italics, underline and bullets stay; colours, fonts and pictures do not.
-- [ ] Do the same with text from a web page. Expected: the same.
-- [ ] Press Ctrl+B, type, press Ctrl+B again; do the same with Ctrl+I and Ctrl+U. Expected: bold, italic and underlined text, and the matching button looks pressed while it is on.
-- [ ] Pick a past date in **Visit date** with the mouse, press **Done**, press **Edit**, then type another past date with the keyboard and press **Done**. Expected: each time the visit shows that date and sits in its place by date.
-- [ ] Type a note longer than the window. Expected: the formatting buttons stay just under the patient bar, and the cursor never hides behind them.
-- [ ] Type a few words and at once minimise the window, then bring it back. Expected: "Saved".
-- [ ] Type a few words and at once close the window. Open the app and log in. Expected: the words are there.
-- [ ] While typing, end icmed in Task Manager. Open it again and log in. Expected: the note is there; at most the last 2 seconds of typing are missing.
-- [ ] Set Windows Scale to 125%, then 150%, and open the case file with a visit that has a footnote and a **New visit**. Expected: text wraps, no button or "From" date is cut off, and there is no sideways scrolling. Set the scale back.
-- [ ] If the doctor writes in Gujarati: type a sentence with the Gujarati keyboard, close and reopen. Expected: the letters appear as typed and are still there.
+- [x] Copy formatted text with a bullet list from Word and paste it into Complain. Expected: bold, italics, underline and bullets stay; colours, fonts and pictures do not.
+- [x] Do the same with text from a web page. Expected: the same.
+- [x] Press Ctrl+B, type, press Ctrl+B again; do the same with Ctrl+I and Ctrl+U. Expected: bold, italic and underlined text, and the matching button looks pressed while it is on.
+- [x] Pick a past date in **Visit date** with the mouse, press **Done**, press **Edit**, then type another past date with the keyboard and press **Done**. Expected: each time the visit shows that date and sits in its place by date.
+- [x] Type a note longer than the window. Expected: the formatting buttons stay just under the patient bar, and the cursor never hides behind them.
+- [x] Type a few words and at once minimise the window, then bring it back. Expected: "Saved".
+- [x] Type a few words and at once close the window. Open the app and log in. Expected: the words are there.
+- [x] While typing, end icmed in Task Manager. Open it again and log in. Expected: the note is there; at most the last 2 seconds of typing are missing.
+- [x] Set Windows Scale to 125%, then 150%, and open the case file with a visit that has a footnote and a **New visit**. Expected: text wraps, no button or "From" date is cut off, and there is no sideways scrolling. Set the scale back.
+- [x] If the doctor writes in Gujarati: type a sentence with the Gujarati keyboard, close and reopen. Expected: the letters appear as typed and are still there.
 
 When you are done, stop the app and press Ctrl+C in the first window.
