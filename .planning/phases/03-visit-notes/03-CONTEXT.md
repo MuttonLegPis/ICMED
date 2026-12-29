@@ -36,6 +36,7 @@ Sync is Phase 4, Today's Visits and shortcuts such as Ctrl+N / Ctrl+S are Phase 
 - **D-12:** One small toolbar per visit (bold, italics, underline, bullet list) acts on the focused box, plus Ctrl+B / Ctrl+I / Ctrl+U.
 - **D-13:** Paste keeps bold, italics, underline and bullet lists, and drops fonts, colours, tables and images.
 - **D-14:** The visit date is filled in automatically and can be changed to a past day. Visits sort by that date.
+- **D-15:** Dragging content into a note box does nothing (decided during planning). Paste is the only way in from outside.
 
 ### Claude's Discretion
 - Where the date is changed (date control on the open visit is the obvious place), and what time of day a changed date keeps. No future dates.

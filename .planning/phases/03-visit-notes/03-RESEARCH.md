@@ -424,7 +424,7 @@ D-09: first visit in the list, other than the open one, with `istToday(new Date(
 
 ## Open Questions (RESOLVED)
 
-1. **Should dragging text into a box do anything?** RESOLVED (user, planning): nothing happens; add `@drop.prevent`. UI-SPEC section 9 updated.
+1. **Should dragging text into a box do anything?** RESOLVED (D-15): nothing happens; add `@drop.prevent`. UI-SPEC section 9 updated.
    - What we know: UI-SPEC section 9 says "Dragging content into a box is treated like paste". With Tauri's default, Windows delivers no drop to the page, so nothing happens.
    - What's unclear: whether "nothing happens" is acceptable.
    - Recommendation: accept it and add `@drop.prevent` so nothing unfiltered can enter in any environment. Meeting the sentence literally needs `dragDropEnabled: false` plus a drop handler that places the caret, and guarding against files dropped elsewhere on the page.
