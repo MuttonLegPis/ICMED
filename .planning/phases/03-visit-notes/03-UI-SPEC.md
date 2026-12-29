@@ -211,7 +211,7 @@ On the Treatment label row, right side (new visit only): secondary button "Repea
 - Ctrl+B, Ctrl+I, Ctrl+U work in every box.
 - Enter adds a line; Enter on an empty bullet ends the list. Tab moves to the next control, so there are no nested bullets.
 - Spell check is off (`spellcheck="false"`), so drug names are not underlined (DEFAULT).
-- Dragging content into a box is treated like paste.
+- Dragging content into a box does nothing (`@drop.prevent`).
 
 **Stored formatting.** Only `b`, `i`, `u`, `ul`, `li`, `div`, `br`, with no attributes at all. The same function runs on paste, before save, and before showing stored text (synced HTML is untrusted). On paste:
 
