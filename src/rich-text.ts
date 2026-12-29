@@ -64,6 +64,23 @@ export function sanitize(html: string): string {
   return out.innerHTML
 }
 
+/** The bullet list command. Chromium moves the caret to the line start, so it is put back. */
+export function bullet() {
+  const selection = getSelection()!
+  let at: number | undefined // characters from the line start
+  if (selection.isCollapsed) {
+    const caret = selection.getRangeAt(0).cloneRange()
+    selection.modify('extend', 'backward', 'lineboundary')
+    at = selection.toString().length
+    selection.removeAllRanges()
+    selection.addRange(caret)
+  }
+  document.execCommand('insertUnorderedList')
+  if (at === undefined) return
+  selection.modify('move', 'backward', 'lineboundary')
+  for (let i = 0; i < at; i++) selection.modify('move', 'forward', 'character')
+}
+
 /** The text on one line. The input must be sanitized. */
 export function plainText(html: string): string {
   // A space at each block edge, or textContent joins the words of neighbouring blocks.

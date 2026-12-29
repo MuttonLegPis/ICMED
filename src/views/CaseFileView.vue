@@ -25,7 +25,7 @@ let observer: ResizeObserver | undefined
 onMounted(async () => {
   // So nothing scrolled to or focused ends up behind the sticky bar, which grows with a long name.
   observer = new ResizeObserver(() => {
-    document.documentElement.style.scrollPaddingTop = `${bar.value?.offsetHeight ?? 0}px`
+    document.documentElement.style.setProperty('--bar-height', `${bar.value?.offsetHeight ?? 0}px`)
   })
   if (bar.value) observer.observe(bar.value)
   try {
@@ -38,7 +38,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   observer?.disconnect()
-  document.documentElement.style.scrollPaddingTop = ''
+  document.documentElement.style.removeProperty('--bar-height')
 })
 </script>
 

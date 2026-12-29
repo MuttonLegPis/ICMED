@@ -11,6 +11,8 @@
   --control-height: 40px;
   --box-min-height: 80px;
   --header-height: 48px;
+  --bar-height: 0px; /* set by the case file */
+  --toolbar-height: 0px; /* set by the writing card */
   --card-width: 400px;
   --panel-min-width: 320px;
   --dialog-width: 448px;

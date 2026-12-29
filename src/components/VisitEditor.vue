@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, useId } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAdapter, type Visit } from '../adapters/DataAdapter'
 import { formatIstDate, istToday } from '../ist-date'
 import { VISIT_NOT_SAVED } from '../messages'
-import { plainText, sanitize } from '../rich-text'
+import { bullet, plainText, sanitize } from '../rich-text'
 import { useSession } from '../session'
 import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
@@ -15,6 +15,13 @@ const emit = defineEmits<{ saved: [visit: Visit]; done: [] }>()
 const BOXES = { complain: 'Complain', treatment: 'Treatment', footnote: 'Footnote' } as const
 type Box = keyof typeof BOXES
 const KEYS = Object.keys(BOXES) as Box[]
+// Label and editing command.
+const TOOLS = [
+  ['Bold', 'bold'],
+  ['Italic', 'italic'],
+  ['Underline', 'underline'],
+  ['Bullet list', 'insertUnorderedList'],
+]
 
 const adapter = useAdapter()
 const { session } = useSession()
@@ -93,17 +100,69 @@ function input(key: Box) {
   timer ??= setTimeout(save, 1000) // never restarted: a maximum wait, not a debounce
 }
 
-/** Puts the caret at the end of Complain. */
+const card = ref<HTMLElement>()
+const tools = ref<HTMLElement>()
+
+/** Puts the caret at the end of Complain. A new card is also scrolled to just under the patient bar. */
 function focus() {
   const box = boxes.complain!
-  box.focus()
+  box.focus({ preventScroll: true })
   getSelection()?.selectAllChildren(box)
   getSelection()?.collapseToEnd()
+  if (props.isNew) card.value!.scrollIntoView()
+  // A box taller than the window has to show its end, where the caret is.
+  else box.scrollIntoView({ block: box.offsetHeight > innerHeight ? 'end' : 'nearest' })
 }
+
+// Where the toolbar acts when no box has focus.
+let last: { box: HTMLElement; range?: Range } | undefined
+
+function left(key: Box) {
+  const box = boxes[key]
+  if (!box) return // the card is closing
+  const selection = getSelection()!
+  const inside = selection.rangeCount && box.contains(selection.anchorNode)
+  last = { box, range: inside ? selection.getRangeAt(0).cloneRange() : undefined }
+}
+
+const pressed = ref<Record<string, boolean>>({})
+
+// Outside the boxes the buttons keep what they last showed.
+function showMarks() {
+  const node = getSelection()?.anchorNode
+  if (!node || !KEYS.some((key) => boxes[key]?.contains(node))) return
+  for (const [, command] of TOOLS) pressed.value[command] = document.queryCommandState(command)
+}
+
+function format(command: string) {
+  if (!KEYS.some((key) => boxes[key] === document.activeElement)) {
+    if (last) {
+      last.box.focus()
+      if (last.range) {
+        getSelection()!.removeAllRanges()
+        getSelection()!.addRange(last.range)
+      }
+    } else focus()
+  }
+  if (command === 'insertUnorderedList') bullet()
+  else document.execCommand(command)
+  showMarks()
+}
+
+// The height of the sticky tool row, which the scroll padding has to clear too.
+const root = document.documentElement.style
+const resized = new ResizeObserver(() => root.setProperty('--toolbar-height', `${tools.value?.offsetHeight ?? 0}px`))
 
 // Set once: binding the content would move the caret on every key.
 onMounted(() => {
   for (const key of KEYS) boxes[key]!.innerHTML = sanitize(props.visit[key])
+  resized.observe(tools.value!)
+  document.addEventListener('selectionchange', showMarks)
+})
+onBeforeUnmount(() => {
+  resized.disconnect()
+  root.removeProperty('--toolbar-height')
+  document.removeEventListener('selectionchange', showMarks)
 })
 // A locked app must not be held on this screen.
 onBeforeRouteLeave(() => session.value?.kind !== 'unlocked' || flush())
@@ -112,16 +171,32 @@ defineExpose({ flush, focus })
 </script>
 
 <template>
-  <article class="card">
+  <article ref="card" class="card">
     <h3>
       {{ formatIstDate(new Date(visit.visitDate)) }}
       <span class="muted">{{ UNIT_NAMES[visit.clinicId] }}</span>
     </h3>
-    <div class="row">
-      <span class="status muted" :class="{ failed: status === 'failed' }">{{ STATUS[status] }}</span>
-      <AppButton variant="secondary" @click="emit('done')">Done</AppButton>
+    <div ref="tools" class="tools">
+      <div class="row">
+        <div class="group" role="group" aria-label="Formatting">
+          <AppButton
+            v-for="[name, command] in TOOLS"
+            :key="command"
+            variant="secondary"
+            :aria-pressed="pressed[command] ?? false"
+            @mousedown.prevent
+            @click="format(command)"
+          >
+            {{ name }}
+          </AppButton>
+        </div>
+        <div class="state">
+          <span class="status muted" :class="{ failed: status === 'failed' }">{{ STATUS[status] }}</span>
+          <AppButton variant="secondary" @click="emit('done')">Done</AppButton>
+        </div>
+      </div>
+      <p v-if="failed" class="failed" role="alert">{{ VISIT_NOT_SAVED }}</p>
     </div>
-    <p v-if="failed" class="failed" role="alert">{{ VISIT_NOT_SAVED }}</p>
     <div v-for="(label, key) in BOXES" :key="key" class="field">
       <div :id="`${id}-${key}`" class="label">{{ label }}</div>
       <div
@@ -133,6 +208,7 @@ defineExpose({ flush, focus })
         :aria-labelledby="`${id}-${key}`"
         spellcheck="false"
         @input="input(key)"
+        @focusout="left(key)"
       />
     </div>
   </article>
@@ -146,6 +222,17 @@ defineExpose({ flush, focus })
   padding: var(--space-md);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-card);
+  /* The scroll padding counts the tool row, which belongs below the card's top. */
+  scroll-margin-top: calc(-1 * var(--toolbar-height));
+}
+
+/* No z-index: the patient bar has to stay above. */
+.tools {
+  position: sticky;
+  top: var(--bar-height);
+  padding: var(--space-sm) 0;
+  background: var(--color-dominant);
+  border-bottom: var(--border-width) solid var(--color-border);
 }
 
 h3 {
@@ -160,11 +247,25 @@ h3 {
   font-weight: var(--body-weight);
 }
 
-.row {
+.row,
+.group,
+.state {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+.state {
+  margin-left: auto;
   gap: var(--space-md);
+}
+
+/* The padding gives back what the thicker border takes, so the buttons do not shift. */
+.group > button[aria-pressed='true'] {
+  padding: 0 calc(var(--space-md) + var(--border-width) - var(--accent-line-width));
+  background: var(--color-secondary);
+  border: var(--accent-line-width) solid var(--color-accent);
 }
 
 .failed {
