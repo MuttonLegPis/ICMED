@@ -1,6 +1,7 @@
 // The only source file that may import from the Tauri packages.
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { ClinicId, SessionState } from '../types/session'
 import {
   ADAPTER_ERROR_CODES,
@@ -57,6 +58,11 @@ export class DesktopSqliteAdapter implements DataAdapter {
   loginWithRecoveryCode = (code: string) => call<SessionState>('login_with_recovery_code', { code })
   resetPc = (secret: string, confirmation: string) => call<SessionState>('reset_pc', { secret, confirmation })
   closeApp = () => call<void>('close_app')
+  // Tauri holds every close while this listens, then destroys the window unless prevented.
+  onCloseRequested = (mayClose: () => Promise<boolean>) =>
+    getCurrentWindow().onCloseRequested(async (event) => {
+      if (!(await mayClose())) event.preventDefault()
+    })
   registerPatient = (input: PatientInput) => call<string>('register_patient', { input })
   getPatient = (id: string) => call<Patient>('get_patient', { id })
   listRecentPatients = (offset: number, limit: number) => call<Patient[]>('list_recent_patients', { offset, limit })

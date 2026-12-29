@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAdapter, type Visit } from '../adapters/DataAdapter'
+import { setBeforeClose } from '../before-close'
 import { formatIstDate, istToday } from '../ist-date'
 import { boxTooLong, TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
 import { BOX_LIMIT, bullet, plainText, sanitize } from '../rich-text'
 import { useSession } from '../session'
 import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
+import AppDialog from './AppDialog.vue'
 
 const props = defineProps<{ patientId: string; visit: Visit; isNew: boolean }>()
 const emit = defineEmits<{ saved: [visit: Visit]; done: [] }>()
@@ -59,8 +61,10 @@ let queue: Promise<boolean> = Promise.resolve(true)
 // Changes typed, and how many of them a successful write has covered.
 let typed = 0
 let kept = 0
+let givenUp = false // the doctor chose to leave without saving
 
 async function write() {
+  if (givenUp) return true
   const at = typed
   try {
     const next = cleaned(draft)
@@ -110,6 +114,27 @@ function saveNow() {
   if (timer || problem.value) save()
 }
 const hidden = () => document.visibilityState === 'hidden' && saveNow()
+
+// Set while the dialog waits: the label of its second button and the answer everyone gets.
+const asking = ref<{ leave: string; answer: (leave: boolean) => void }>()
+let pending: Promise<boolean> | undefined
+
+async function mayLeave(leave: string) {
+  // A locked app must not be held on this screen.
+  if (session.value?.kind !== 'unlocked') return true
+  if (!pending && (await flush())) return true
+  return (pending ??= new Promise<boolean>((answer) => (asking.value = { leave, answer })))
+}
+
+async function answer(leave: boolean) {
+  givenUp = leave
+  asking.value!.answer(leave)
+  asking.value = pending = undefined
+  if (leave) return
+  // After the dialog has given focus back to whatever opened it.
+  await nextTick()
+  refocus()
+}
 
 const boxes: Partial<Record<Box, HTMLElement>> = {}
 // The boxes whose last paste was too long to add.
@@ -214,16 +239,17 @@ onMounted(() => {
   document.addEventListener('selectionchange', showMarks)
   document.addEventListener('visibilitychange', hidden)
   window.addEventListener('blur', saveNow)
+  setBeforeClose(() => mayLeave('Close without saving'))
 })
 onBeforeUnmount(() => {
+  setBeforeClose(undefined)
   resized.disconnect()
   root.removeProperty('--toolbar-height')
   document.removeEventListener('selectionchange', showMarks)
   document.removeEventListener('visibilitychange', hidden)
   window.removeEventListener('blur', saveNow)
 })
-// A locked app must not be held on this screen.
-onBeforeRouteLeave(() => session.value?.kind !== 'unlocked' || flush())
+onBeforeRouteLeave(() => mayLeave('Leave without saving'))
 
 defineExpose({ flush, focus })
 </script>
@@ -276,6 +302,14 @@ defineExpose({ flush, focus })
       />
       <p v-if="refused[key]" class="failed" role="alert">{{ TEXT_NOT_ADDED }}</p>
     </div>
+    <AppDialog v-if="asking" title="This visit is not saved" @close="answer(false)">
+      <p>If you leave now, the text typed since the last save will be lost.</p>
+      <!-- "Stay on this page" is first, so the dialog focuses it. -->
+      <div class="actions">
+        <AppButton variant="secondary" @click="answer(false)">Stay on this page</AppButton>
+        <AppButton variant="destructive" @click="answer(true)">{{ asking.leave }}</AppButton>
+      </div>
+    </AppDialog>
   </article>
 </template>
 
@@ -331,6 +365,13 @@ h3 {
   padding: 0 calc(var(--space-md) + var(--border-width) - var(--accent-line-width));
   background: var(--color-secondary);
   border: var(--accent-line-width) solid var(--color-accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
 }
 
 .failed {

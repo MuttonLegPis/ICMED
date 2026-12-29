@@ -90,6 +90,8 @@ export interface DataAdapter {
   loginWithRecoveryCode(code: string): Promise<SessionState>
   resetPc(secret: string, confirmation: string): Promise<SessionState>
   closeApp(): Promise<void>
+  /** Asks before the window closes; it closes only on true. Resolves to a function that stops asking. */
+  onCloseRequested(mayClose: () => Promise<boolean>): Promise<() => void>
   /** Resolves to the new patient's id. */
   registerPatient(input: PatientInput): Promise<string>
   /** Rejects if the patient is missing or trashed. */

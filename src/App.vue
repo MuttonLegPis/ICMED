@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useAdapter } from './adapters/DataAdapter'
+import { mayClose } from './before-close'
 import { useSession } from './session'
 import type { SessionState } from './types/session'
 
@@ -38,6 +39,17 @@ onMounted(async () => {
   }
 })
 onUnmounted(() => stop?.())
+
+// One listener for the whole app: a window with a listener nobody answers could never be closed.
+let unlisten: (() => void) | undefined
+onMounted(async () => {
+  try {
+    unlisten = await adapter.onCloseRequested(mayClose)
+  } catch {
+    // Without a listener the window simply closes, and at most the last second is lost.
+  }
+})
+onUnmounted(() => unlisten?.())
 </script>
 
 <template>

@@ -37,6 +37,7 @@ export class MemoryAdapter implements DataAdapter {
   private errors: NonNullable<MemoryOptions['errors']>
   private session: SessionState
   private setupBegun = false
+  private mayClose?: () => Promise<boolean>
   private listeners = new Set<(s: SessionState) => void>()
 
   constructor({ errors = {}, ...saved }: MemoryOptions = {}) {
@@ -121,6 +122,14 @@ export class MemoryAdapter implements DataAdapter {
 
   async closeApp() {
     this.check('closeApp')
+  }
+
+  async onCloseRequested(mayClose: () => Promise<boolean>) {
+    this.check('onCloseRequested')
+    this.mayClose = mayClose
+    return () => {
+      this.mayClose = undefined
+    }
   }
 
   // The patient methods need no session here: the core enforces that, and screen tests fake one.
