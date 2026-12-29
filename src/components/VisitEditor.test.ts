@@ -755,3 +755,129 @@ test('after midnight in India the new day is accepted without opening the card a
   expect(alertsOf(view)).toEqual([])
   expect(save.mock.calls.at(-1)![0].date).toBe('2026-12-31')
 })
+
+// The footnote banner and Repeat last treatment.
+const past = (id: string, visitDate: string, fields: Partial<Visit> = {}) => ({
+  id,
+  patientId: 'a',
+  clinicId: 'vasna' as const,
+  visitDate,
+  complain: '',
+  treatment: '',
+  footnote: '',
+  ...fields,
+})
+const DEC_2 = 'Tuesday, 2 December 2025'
+const DEC_1 = 'Monday, 1 December 2025'
+const returning = (...visits: ReturnType<typeof past>[]) => open(new MemoryAdapter({ patients: [patient], visits }))
+const both = (fields: Partial<Visit>, older: Partial<Visit>) =>
+  returning(past('b', '2025-12-02T05:00:00.000Z', fields), past('a', '2025-12-01T05:00:00.000Z', older))
+
+const bannerOf = (view: VueWrapper) => view.find('.reminder')
+const banner = (view: VueWrapper) => [
+  bannerOf(view).get('.label').text(),
+  bannerOf(view).get('.rich-text').element.innerHTML,
+]
+const repeatOf = (view: VueWrapper) => view.findAll('button').find((b) => b.text() === 'Repeat last treatment')
+const fromOf = (view: VueWrapper) => view.get('.repeat span').text()
+
+// jsdom has no editor: this inserts at the selection and reports it, as the browser does.
+function inserting() {
+  return vi.spyOn(document, 'execCommand').mockImplementation((_, __, value) => {
+    const range = getSelection()!.getRangeAt(0)
+    range.deleteContents()
+    range.insertNode(range.createContextualFragment(value!))
+    document.activeElement!.dispatchEvent(new Event('input'))
+    return true
+  })
+}
+
+test('a returning patient gets the last footnote above the date and the last treatment by the Treatment label', async () => {
+  const { view, treatment } = await both({ footnote: '<ul><li><b>Allergy</b></li></ul>', treatment: 'rest' }, {})
+  expect(banner(view)).toEqual([`Footnote from ${DEC_2}`, '<ul><li><b>Allergy</b></li></ul>'])
+  expect(view.get('article').element.firstElementChild).toBe(bannerOf(view).element)
+  expect(treatment.previousElementSibling!.contains(repeatOf(view)!.element)).toBe(true)
+  expect(fromOf(view)).toBe(`From ${DEC_2}`)
+})
+
+test('footnote and treatment are picked apart, from either unit, and formatting without text is empty', async () => {
+  const { view } = await both(
+    { clinicId: 'vadodara', treatment: 'new dose', footnote: '<b><br></b>' },
+    { treatment: 'old dose', footnote: 'old warning' },
+  )
+  expect(banner(view)).toEqual([`Footnote from ${DEC_1}`, 'old warning'])
+  expect(fromOf(view)).toBe(`From ${DEC_2}`)
+})
+
+test('an earlier visit on the same day counts, and the open visit never does', async () => {
+  const today = past('t', new Date().toISOString(), { footnote: 'from this morning' })
+  const { view, button } = await returning(today)
+  await button('Add second visit').trigger('click')
+  await flushPromises()
+  expect(banner(view)[1]).toBe('from this morning')
+  const [, , footnote] = view.findAll('[role="textbox"]')
+  type(footnote.element as HTMLElement, 'written now')
+  await flushPromises()
+  expect(banner(view)[1]).toBe('from this morning')
+  expect(repeatOf(view)).toBeUndefined()
+})
+
+test('moving the date back picks older notes, or takes banner and button away', async () => {
+  const { view } = await both({ footnote: 'later', treatment: 'later dose' }, { footnote: 'earlier' })
+  await choose(view, '2025-12-01')
+  await flushPromises()
+  expect(banner(view)).toEqual([`Footnote from ${DEC_1}`, 'earlier'])
+  expect(repeatOf(view)).toBeUndefined()
+  await choose(view, '2025-11-30')
+  await flushPromises()
+  expect(bannerOf(view).exists()).toBe(false)
+})
+
+test('a first visit has neither banner nor Repeat', async () => {
+  const { view } = await open()
+  expect(bannerOf(view).exists()).toBe(false)
+  expect(view.find('.repeat').exists()).toBe(false)
+})
+
+test('an edit has neither banner nor Repeat, also through "Edit today\'s visit"', async () => {
+  const older = past('a', '2025-12-01T05:00:00.000Z', { footnote: 'warning', treatment: 'dose' })
+  const { view, button } = await returning(older, past('t', new Date().toISOString()))
+  await button("Edit today's visit").trigger('click')
+  await flushPromises()
+  expect(view.findAll('[role="textbox"]')).toHaveLength(3)
+  expect(bannerOf(view).exists()).toBe(false)
+  expect(repeatOf(view)).toBeUndefined()
+})
+
+test('Repeat adds the old treatment once, puts focus in Treatment and stores the visit', async () => {
+  const { view, adapter, treatment } = await both({ treatment: '<b>dose</b>' }, {})
+  const save = vi.spyOn(adapter, 'saveVisit')
+  const run = inserting()
+  await repeatOf(view)!.trigger('click')
+  expect(document.activeElement).toBe(treatment)
+  expect(repeatOf(view)!.attributes('disabled')).toBeDefined()
+  await repeatOf(view)!.trigger('click')
+  await view.findAll('button').find((b) => b.text() === 'Done')!.trigger('click')
+  await flushPromises()
+  expect(run.mock.calls.map(([command, , value]) => [command, value])).toEqual([['insertHTML', '<b>dose</b>']])
+  expect(save.mock.calls.map(([input]) => input.treatment)).toEqual(['<b>dose</b>'])
+})
+
+test('a Repeat past the limit adds nothing, says so under Treatment and can be pressed again', async () => {
+  const { view, treatment } = await both({ treatment: 'a'.repeat(40_001) }, {})
+  const run = inserting()
+  treatment.innerHTML = 'b'.repeat(60_000)
+  await repeatOf(view)!.trigger('click')
+  expect(run).not.toHaveBeenCalled()
+  expect(treatment.nextElementSibling!.textContent).toBe(TOO_LONG)
+  expect(repeatOf(view)!.attributes('disabled')).toBeUndefined()
+})
+
+test('hostile markup in an old note comes through neither the banner nor Repeat', async () => {
+  const hostile = '<b onclick="x()">Bold</b><img src="x" onerror="x()"><script>x()</script>'
+  const { view } = await both({ footnote: hostile, treatment: hostile }, {})
+  const run = inserting()
+  expect(banner(view)[1]).toBe('<b>Bold</b>')
+  await repeatOf(view)!.trigger('click')
+  expect(run.mock.calls[0][2]).toBe('<b>Bold</b>')
+})

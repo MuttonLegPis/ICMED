@@ -1,6 +1,6 @@
 // All note text here is invented.
 import { describe, expect, test, vi } from 'vitest'
-import { BOX_LIMIT, bullet, plainText, sanitize } from './rich-text'
+import { append, BOX_LIMIT, bullet, plainText, sanitize } from './rich-text'
 
 const ALLOWED = ['B', 'I', 'U', 'UL', 'LI', 'DIV', 'BR']
 
@@ -166,4 +166,33 @@ test('a bullet counts the caret from the paragraph start, so wrapping cannot mov
   ])
   moved.mockRestore()
   box.remove()
+})
+
+// Where the caret is, and what the box holds, when the browser is asked to insert.
+function appendTo(content: string) {
+  const box = document.body.appendChild(document.createElement('div'))
+  box.innerHTML = content
+  let found: unknown
+  const run = vi.spyOn(document, 'execCommand').mockImplementation((command, _, value) => {
+    const range = getSelection()!.getRangeAt(0)
+    const at = range.startContainer as Element
+    found = { command, value, box: box.innerHTML, at: at === box ? 'box' : at.outerHTML, selected: range.toString() }
+    return true
+  })
+  append(box, '<b>old</b>')
+  run.mockRestore()
+  box.remove()
+  return found
+}
+
+test.each([
+  ['text', 'first', 'first<div><br></div>'],
+  ['a list at the end', 'a<ul><li>b</li></ul>', 'a<ul><li>b</li></ul><div><br></div>'],
+  ['an empty line at the end', 'a<div><br></div>', 'a<div><br></div>'],
+])('append puts the earlier text on its own line after %s', (_, content, box) => {
+  expect(appendTo(content)).toEqual({ command: 'insertHTML', value: '<b>old</b>', box, at: '<div><br></div>', selected: '' })
+})
+
+test.each(['', '<div><br></div>'])('append replaces the content of a box without text, %j', (content) => {
+  expect(appendTo(content)).toMatchObject({ box: content, at: 'box' })
 })
