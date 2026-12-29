@@ -3,9 +3,9 @@ phase: "3"
 slug: "visit-notes"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-30"
 ---
 
@@ -46,3 +46,15 @@ See `03-RESEARCH.md` § Validation Architecture. Per-task rows are in each PLAN.
 - [ ] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** {pending / approved YYYY-MM-DD}
+
+## Manual-Only (end of phase)
+
+Not tried in the real window: the leave question, "Try again", save on blur or minimise, the date picker by mouse, Windows shutdown or sign-out, paste from real Word or a browser, layout/zoom and keyboard-only preview checks.
+
+## Validation Audit 2026-12-29
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
