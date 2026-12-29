@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-29T20:39:19.180Z",
+  "session_id": "aceb4a06-6388-467b-bad9-17a612b4f780",
+  "role": null,
+  "role_id": null,
+  "phase": "03",
+  "phase_name": "Visit Notes",
+  "phase_dir": ".planning/phases/03-visit-notes",
+  "plan": 5,
+  "task": 3,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "03-01", "name": "Write a self-saving visit note", "status": "done", "commit": "7c5aca0"},
+    {"id": "03-02", "name": "Toolbar and paste", "status": "done", "commit": "3f496c8"},
+    {"id": "03-03", "name": "Visit history cards", "status": "done", "commit": "04f97ac"},
+    {"id": "03-04", "name": "Trustworthy saving", "status": "done", "commit": "ee79070"},
+    {"id": "03-05", "name": "Footnote banner, Repeat, visit date", "status": "done", "commit": "88b5657"},
+    {"id": "gate-validate", "name": "Nyquist validation, no gaps", "status": "done", "commit": "166bb16"}
+  ],
+  "remaining_tasks": [
+    {"id": "gate-secure", "name": "secure-phase: write 03-SECURITY.md", "status": "in_progress"},
+    {"id": "gate-ui", "name": "gsd-ui-review 3", "status": "not_started"},
+    {"id": "gate-review", "name": "gsd-code-review 3 and disposition", "status": "not_started"},
+    {"id": "verifier", "name": "gsd-verifier, VERIFICATION.md", "status": "not_started"},
+    {"id": "complete", "name": "phase.complete only if verification passed (else UAT)", "status": "not_started"}
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Real-window checks: leave question, Try again, save on blur/minimise, date picker by mouse, Windows shutdown/sign-out, paste from real Word, layout/zoom, keyboard only, windows-checklist.md section 11", "context": "Not covered by automated runs", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Ran all plans sequentially on main, no worktrees", "rationale": "Avoid per-worktree installs and Rust builds", "phase": "03"}
+  ],
+  "uncommitted_files": [" M .gitattributes", "?? .graphifyignore", "?? .planning/state.json", "?? .planning/ui-reviews/", "?? graphify-out/"],
+  "next_action": "Finish secure-phase: confirm T-03-04 in the SAVE SQL of crates/core/src/visits.rs, then write 03-SECURITY.md and commit",
+  "context_notes": "Uncommitted files were dirty before the phase; leave them. npm run verify passed at 88b5657 (366 web tests, 82 Worker)."
+}
