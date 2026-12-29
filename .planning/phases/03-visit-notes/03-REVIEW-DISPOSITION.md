@@ -5,42 +5,42 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Bullet list moves the caret to the wrong place in Gujarati and emoji text"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Undoing Repeat leaves an empty line, which is saved, and the button stays disabled"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A visit with a future date cannot be closed with Done, even when the date was not touched"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "After \"Leave without saving\", a second `flush()` loops forever"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Pasting preformatted text joins its lines"
   - id: IN-01
     severity: info
     disposition: open
     title: "The window's close button reuses an open \"Leave without saving\" dialog"
-open: 6
+open: 1
 total: 6
-recorded: 2026-12-29T20:54:26.389Z
+recorded: 2026-12-29T21:05:06.431Z
 ---
 
 # Phase 03: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
+| CR-01 | critical | fixed | 03-REVIEW-FIX.md |
+| WR-01 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-03 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-04 | warning | fixed | 03-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
