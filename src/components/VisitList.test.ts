@@ -546,3 +546,32 @@ test.each([
   expect(dialog(view).exists()).toBe(asks)
   expect(boxes(view)).toHaveLength(asks ? 0 : 3)
 })
+
+const dateField = (view: View) => view.get<HTMLInputElement>('input[type="date"]')
+
+test('a card stays where it is while its date changes, and takes its new place on Done', async () => {
+  const { view } = await open(withPatient({ visits: older() }))
+  await editOn(view, B)
+  await dateField(view).setValue('2026-11-01')
+  await dateField(view).trigger('blur')
+  await settle()
+  expect(view.findAll('article')[0].find('[role="textbox"]').exists()).toBe(true)
+
+  await press(view, 'Done')
+  expect(cardTexts(view)[1]).toContain('Sunday, 1 November 2026')
+  expect(cardTexts(view)[1]).toContain('Second')
+  expect(document.activeElement).toBe(headers(view)[1].element)
+})
+
+test('a bad date keeps the card open when another card is opened, with focus on the field', async () => {
+  const { view } = await open(withPatient({ visits: older() }))
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await dateField(view).setValue('')
+  await editOn(view, B)
+  expect(openBoxes(view)).toEqual(['First', '', ''])
+  expect(document.activeElement).toBe(dateField(view).element)
+  await newVisit(view)
+  expect(openBoxes(view)).toEqual(['First', '', ''])
+  expect(document.activeElement).toBe(dateField(view).element)
+})

@@ -6,6 +6,7 @@ import { AdapterError, adapterKey, type Patient, type Visit, type VisitInput } f
 import { MemoryAdapter } from '../adapters/memory'
 import { mayClose } from '../before-close'
 import { createAppRouter } from '../router'
+import { istToday } from '../ist-date'
 import { useSession } from '../session'
 
 const { setSession } = useSession()
@@ -130,16 +131,19 @@ test('aria-pressed follows the caret while it is in one of the boxes', async () 
   expect(pressed()).toEqual(['true', 'false', 'false', 'false'])
 })
 
-test('the toolbar is a labelled group, and tab order is the buttons, Done, then the boxes', async () => {
+test('the toolbar is a labelled group, and tab order is the date, the buttons, Done, then the boxes', async () => {
   const { view } = await open()
   const group = view.get('[role="group"]')
   expect(group.attributes('aria-label')).toBe('Formatting')
   expect(group.findAll('button')).toHaveLength(4)
   const order = view
     .get('article')
-    .findAll('button, [contenteditable]')
-    .map((el) => el.text() || view.get(`#${el.attributes('aria-labelledby')}`).text())
-  expect(order).toEqual(['Bold', 'Italic', 'Underline', 'Bullet list', 'Done', 'Complain', 'Treatment', 'Footnote'])
+    .findAll('input, button, [contenteditable]')
+    .map((el) => {
+      if (el.element.tagName === 'INPUT') return view.get(`label[for="${el.attributes('id')}"]`).text()
+      return el.text() || view.get(`#${el.attributes('aria-labelledby')}`).text()
+    })
+  expect(order).toEqual(['Visit date', 'Bold', 'Italic', 'Underline', 'Bullet list', 'Done', 'Complain', 'Treatment', 'Footnote'])
 })
 
 test('the tool row height is written while the card is open', async () => {
@@ -637,4 +641,117 @@ test('a close request resolves true once no card is being written', async () => 
   await wait()
   await router.push({ name: 'home' })
   expect(await mayClose()).toBe(true)
+})
+
+// The visit date.
+const BAD_DATE = 'Choose a date that is not after today.'
+const dateOf = (view: VueWrapper) => view.get<HTMLInputElement>('input[type="date"]')
+
+// The value is applied when the field is left.
+async function choose(view: VueWrapper, value: string) {
+  await dateOf(view).setValue(value)
+  await dateOf(view).trigger('blur')
+}
+
+test('a new visit holds today in India, from 1900 to today, with the unit beside it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime('2026-12-30T23:00:00.000Z')
+  const { view } = await open()
+  const field = dateOf(view)
+  expect(field.element.value).toBe('2026-12-31')
+  expect(field.attributes()).toMatchObject({ min: '1900-01-01', max: '2026-12-31' })
+  expect(view.get(`label[for="${field.attributes('id')}"]`).text()).toBe('Visit date')
+  expect(field.element.parentElement!.textContent).toBe('Vasna')
+})
+
+test("an edit holds the visit's India date", async () => {
+  const { view } = await editing({ visitDate: '2026-01-02T19:00:00.000Z' })
+  expect(dateOf(view).element.value).toBe('2026-01-03')
+})
+
+test.each(['the field is left', 'Done is pressed'])('a changed date alone is saved only when %s', async (when) => {
+  const { view, adapter, button } = await editing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  await dateOf(view).setValue('2025-12-31')
+  await wait(5000)
+  expect(save).not.toHaveBeenCalled()
+  if (when === 'Done is pressed') await button('Done').trigger('click')
+  else await dateOf(view).trigger('blur')
+  await wait()
+  expect(save.mock.calls.map(([input]) => input)).toEqual([expect.objectContaining({ date: '2025-12-31', complain: 'old' })])
+})
+
+test.each([
+  ['empty', () => ''],
+  ['tomorrow', () => istToday(new Date(Date.now() + 86_400_000))],
+  ['before 1900', () => '1899-12-31'],
+  ['a six-digit year', () => '200000-01-01'],
+])('a date that is %s keeps the previous one and says so under the field', async (_, bad) => {
+  const { view, adapter, complain } = await editing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  await choose(view, '2025-12-31')
+  await wait()
+  await choose(view, bad())
+  const alert = view.get('.date [role="alert"]')
+  expect(alert.text()).toBe(BAD_DATE)
+  expect(dateOf(view).attributes('aria-describedby')).toBe(alert.attributes('id'))
+  expect(dateOf(view).attributes('aria-invalid')).toBe('true')
+  type(complain, 'more')
+  await wait(1000)
+  expect(save.mock.calls.map(([input]) => input.date)).toEqual(['2025-12-31', '2025-12-31'])
+
+  await choose(view, '2025-12-30')
+  await wait()
+  expect(alertsOf(view)).toEqual([])
+  expect(save.mock.calls.at(-1)![0].date).toBe('2025-12-30')
+})
+
+test('Done with a bad date saves the text, keeps the card open and focuses the field', async () => {
+  const { view, adapter, button, complain } = await editing()
+  type(complain, 'new text')
+  await dateOf(view).setValue('')
+  await button('Done').trigger('click')
+  await wait()
+  expect(view.findAll('[role="textbox"]')).toHaveLength(3)
+  expect(document.activeElement).toBe(dateOf(view).element)
+  expect(alertsOf(view)).toEqual([BAD_DATE])
+  expect((await adapter.listVisits('a'))[0]).toMatchObject({ complain: 'new text', visitDate: '2026-01-02T05:00:00.000Z' })
+})
+
+test('leaving the page and closing the window do not wait for a good date', async () => {
+  const { view, router, adapter, button, complain } = await editing()
+  type(complain, 'new text')
+  await dateOf(view).setValue('')
+  expect(await mayClose()).toBe(true)
+  await button('Back to patients').trigger('click')
+  await wait()
+  expect(router.currentRoute.value.name).toBe('home')
+  expect((await adapter.listVisits('a'))[0]).toMatchObject({ complain: 'new text', visitDate: '2026-01-02T05:00:00.000Z' })
+})
+
+test('a new visit with only its date changed is never stored, and with text is stored under that date', async () => {
+  const { view, adapter, complain } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  await choose(view, '2025-12-31')
+  await wait(5000)
+  expect(save).not.toHaveBeenCalled()
+  expect(statusOf(view)).toBe('')
+  type(complain, 'text')
+  await wait(1000)
+  expect(save.mock.calls.map(([input]) => input.date)).toEqual(['2025-12-31'])
+})
+
+test('after midnight in India the new day is accepted without opening the card again', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime('2026-12-30T18:00:00.000Z')
+  const { view, adapter, complain } = await open()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  vi.setSystemTime('2026-12-30T19:00:00.000Z')
+  await dateOf(view).trigger('focus')
+  expect(dateOf(view).attributes('max')).toBe('2026-12-31')
+  type(complain, 'text')
+  await choose(view, '2026-12-31')
+  await flushPromises()
+  expect(alertsOf(view)).toEqual([])
+  expect(save.mock.calls.at(-1)![0].date).toBe('2026-12-31')
 })
