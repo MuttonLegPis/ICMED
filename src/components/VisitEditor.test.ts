@@ -171,3 +171,93 @@ test('opening a new visit scrolls the card to the top and focuses Complain', asy
   expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
   expect(document.activeElement).toBe(complain)
 })
+
+// jsdom has no clipboard classes, so the event carries a plain object.
+function paste(box: HTMLElement, data: Record<string, string>) {
+  const event = new Event('paste', { cancelable: true, bubbles: true })
+  Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => data[type] ?? '' } })
+  box.dispatchEvent(event)
+  return event
+}
+
+function inserted() {
+  const run = vi.spyOn(document, 'execCommand').mockReturnValue(true)
+  return () => run.mock.calls.map(([command, , value]) => [command, value])
+}
+
+const TOO_LONG = 'That text is too long for this box, so it was not added.'
+
+test('pasted HTML goes in through the sanitizer', async () => {
+  const { complain } = await open()
+  const calls = inserted()
+  const event = paste(complain, {
+    'text/html': '<span style="font-weight:700;color:red" onclick="x()">Bold</span><img src="https://x.invalid/a"><script>x()</script>',
+    'text/plain': 'Bold',
+  })
+  expect(event.defaultPrevented).toBe(true)
+  expect(calls()).toEqual([['insertHTML', '<b>Bold</b>']])
+})
+
+test('text without HTML goes in as text', async () => {
+  const { treatment } = await open()
+  const calls = inserted()
+  expect(paste(treatment, { 'text/plain': '<b>not bold</b>' }).defaultPrevented).toBe(true)
+  expect(calls()).toEqual([['insertText', '<b>not bold</b>']])
+})
+
+test('an image, or nothing usable, inserts nothing', async () => {
+  const { complain } = await open()
+  const calls = inserted()
+  const clipboards: Record<string, string>[] = [
+    {},
+    { 'image/png': 'bytes' },
+    { 'text/html': '<html><body>\r\n<p><img src="x"></p>\r\n</body></html>' },
+  ]
+  for (const data of clipboards) expect(paste(complain, data).defaultPrevented).toBe(true)
+  expect(calls()).toEqual([])
+})
+
+test('a paste up to 100,000 characters is added, and one more is refused under that box only', async () => {
+  const { view, adapter, complain, footnote } = await open()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  const calls = inserted()
+  complain.innerHTML = '<b>x</b>' // 8 characters of stored HTML
+  paste(complain, { 'text/html': 'a'.repeat(99_992) })
+  expect(calls()).toHaveLength(1)
+  expect(view.find('[role="alert"]').exists()).toBe(false)
+
+  paste(complain, { 'text/html': 'a'.repeat(99_993) })
+  await nextTick()
+  expect(calls()).toHaveLength(1)
+  const alerts = view.findAll('[role="alert"]')
+  expect(alerts.map((a) => a.text())).toEqual([TOO_LONG])
+  expect(alerts[0].element.previousElementSibling).toBe(complain)
+  expect(view.text()).not.toContain('Saving')
+  expect(save).toHaveBeenCalledTimes(0)
+
+  // A change elsewhere leaves it, a change in this box removes it.
+  footnote.dispatchEvent(new Event('input'))
+  await nextTick()
+  expect(view.find('[role="alert"]').exists()).toBe(true)
+  complain.dispatchEvent(new Event('input'))
+  await nextTick()
+  expect(view.find('[role="alert"]').exists()).toBe(false)
+})
+
+test('plain text is measured as it will be stored', async () => {
+  const { view, complain } = await open()
+  const calls = inserted()
+  paste(complain, { 'text/plain': '<'.repeat(30_000) }) // 4 characters each once stored
+  await nextTick()
+  expect(calls()).toEqual([])
+  expect(view.get('[role="alert"]').text()).toBe(TOO_LONG)
+})
+
+test('a drop inserts nothing', async () => {
+  const { complain } = await open()
+  const calls = inserted()
+  const drop = new Event('drop', { cancelable: true, bubbles: true })
+  complain.dispatchEvent(drop)
+  expect(drop.defaultPrevented).toBe(true)
+  expect(calls()).toEqual([])
+})
