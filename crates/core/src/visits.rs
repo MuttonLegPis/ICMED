@@ -2,11 +2,16 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use uuid::{Uuid, Variant};
 
 use crate::{
     ClinicCore, CoreError,
-    time::{now_utc, on_ist_date},
+    time::{ist_today, now_utc, on_ist_date},
 };
+
+// The Worker's limit (worker/src/schema.ts), in UTF-16 units: a longer box could never sync.
+const BOX_LIMIT: usize = 100_000;
+const FIRST_DATE: &str = "1900-01-01";
 
 /// What the writing card sends. No Debug, because it holds patient details.
 #[derive(Deserialize)]
@@ -74,6 +79,20 @@ fn record(row: &Row) -> rusqlite::Result<VisitRecord> {
     })
 }
 
+/// The id and the boxes as the Worker accepts them: anything else could never sync.
+fn check(input: &VisitInput) -> Result<(), CoreError> {
+    let id = Uuid::try_parse(&input.id).is_ok_and(|id| {
+        id.get_version_num() == 4
+            && id.get_variant() == Variant::RFC4122
+            // Lowercase with hyphens, the one spelling that is stored.
+            && id.to_string() == input.id
+    });
+    let fits = [&input.complain, &input.treatment, &input.footnote]
+        .iter()
+        .all(|text| text.encode_utf16().count() <= BOX_LIMIT);
+    (id && fits).then_some(()).ok_or(CoreError::Internal)
+}
+
 impl ClinicCore {
     /// A patient's visits from both units, newest first.
     pub fn list_visits(&self, patient_id: &str) -> Result<Vec<VisitRecord>, CoreError> {
@@ -89,6 +108,7 @@ impl ClinicCore {
     pub fn save_visit(&self, input: &VisitInput) -> Result<VisitRecord, CoreError> {
         // Its id is not used: the page's id makes a repeated save change the same row.
         let meta = self.new_row_meta()?;
+        check(input)?;
         let db = self.db();
         let stored: Option<String> = db
             .query_row(
@@ -97,7 +117,13 @@ impl ClinicCore {
                 |r| r.get(0),
             )
             .optional()?;
-        let visit_date = on_ist_date(&stored.unwrap_or_else(now_utc), &input.date)?;
+        let visit_date = on_ist_date(stored.as_deref().unwrap_or(&now_utc()), &input.date)?;
+        // A date left as it was is not checked: a PC with a wrong clock may have written it.
+        if stored.as_ref() != Some(&visit_date)
+            && !(FIRST_DATE..=ist_today().as_str()).contains(&input.date.as_str())
+        {
+            return Err(CoreError::Internal);
+        }
         db.query_row(
             SAVE,
             params![
