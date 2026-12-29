@@ -55,6 +55,28 @@ export interface PatientMatches {
   moreSimilar: number // similar names beyond those 5
 }
 
+export interface Visit {
+  id: string
+  clinicId: ClinicId // the unit that wrote it
+  visitDate: string // UTC instant, 2026-12-30T05:12:09.123Z
+  complain: string // HTML, '' means empty
+  treatment: string
+  footnote: string
+}
+
+export interface VisitInput {
+  id: string // made by the page with crypto.randomUUID(), kept for every later save
+  patientId: string
+  date: string // YYYY-MM-DD in India
+  complain: string
+  treatment: string
+  footnote: string
+}
+
+/** The order Rust lists visits in. */
+export const newestVisitFirst = (a: Visit, b: Visit) =>
+  b.visitDate.localeCompare(a.visitDate) || b.id.localeCompare(a.id)
+
 export interface DataAdapter {
   getSession(): Promise<SessionState>
   onSessionChanged(cb: (s: SessionState) => void): Promise<() => void>
@@ -80,6 +102,10 @@ export interface DataAdapter {
   findPatientMatches(name: string, phone: string): Promise<PatientMatches>
   /** With keepAge, the stored age and its date stay and input.age is ignored. */
   updatePatient(id: string, input: PatientInput, keepAge: boolean): Promise<void>
+  /** Both units' visits of one patient, newest first. */
+  listVisits(patientId: string): Promise<Visit[]>
+  /** Adds the visit, or changes the one with the same id. */
+  saveVisit(input: VisitInput): Promise<Visit>
 }
 
 export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')

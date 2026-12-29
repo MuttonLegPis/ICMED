@@ -4,8 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
-import EmptyState from '../components/EmptyState.vue'
 import PatientDetails from '../components/PatientDetails.vue'
+import VisitList from '../components/VisitList.vue'
 import { formatIstDate } from '../ist-date'
 import { useSession } from '../session'
 import { UNIT_NAMES } from '../types/session'
@@ -77,10 +77,7 @@ onUnmounted(() => {
         <p v-if="patient.duplicateCode" class="duplicate">
           Another patient also has code {{ patient.patientCode }}.
         </p>
-        <section>
-          <h2>Visits</h2>
-          <EmptyState heading="No visits yet" body="Writing visits is not available in this version yet." />
-        </section>
+        <VisitList :patient="patient" />
       </template>
     </main>
   </template>
@@ -133,13 +130,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-  padding: var(--space-xl) var(--space-lg);
-}
-
-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
+  padding: var(--space-xl) var(--space-lg) var(--space-3xl);
 }
 
 .label {

@@ -11,7 +11,7 @@ use std::{
 
 use icmed_core::{
     ClinicCore, CodeLookup, CoreError, PatientInput, PatientMatches, PatientRecord, SessionState,
-    SetupStarted, TokenOutcome,
+    SetupStarted, TokenOutcome, VisitInput, VisitRecord,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -184,6 +184,22 @@ pub async fn update_patient(
         core.update_patient(&id, &input, keep_age)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn list_visits(
+    patient_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<VisitRecord>, CommandError> {
+    blocking(core(&state)?, move |core| core.list_visits(&patient_id)).await
+}
+
+#[tauri::command]
+pub async fn save_visit(
+    input: VisitInput,
+    state: State<'_, AppState>,
+) -> Result<VisitRecord, CommandError> {
+    blocking(core(&state)?, move |core| core.save_visit(&input)).await
 }
 
 #[tauri::command]

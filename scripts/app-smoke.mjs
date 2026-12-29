@@ -21,6 +21,7 @@ const exe = resolve(import.meta.dirname, '../target/debug/icmed.exe')
 const localAppData = process.env.LOCALAPPDATA ?? ''
 const dataDir = join(localAppData, DEV_ID)
 const password = randomBytes(18).toString('base64url')
+const NOTE = 'Invented complaint: mild cough for two days'
 
 const step = (name) => console.log(`- ${name}`)
 
@@ -115,6 +116,12 @@ const type = (ws, selector, text) => typeInto(ws, `document.querySelector('${sel
 const typeInField = (ws, label, text) =>
   typeInto(ws, `[...document.querySelectorAll('label')].find((l) => l.textContent.trim() === '${label}').control`, text)
 
+// A box is found by its label too, but it has no select().
+async function typeInBox(ws, label, text) {
+  await run(ws, `[...document.querySelectorAll('[role=textbox]')].find((b) => document.getElementById(b.getAttribute('aria-labelledby')).textContent.trim() === '${label}').focus()`)
+  await send(ws, 'Input.insertText', { text })
+}
+
 const press = (ws, label) =>
   run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click()`)
 
@@ -192,6 +199,14 @@ try {
   }
   if (!running(app)) throw new Error('the first process stopped')
 
+  step('write a visit note and wait until it has saved itself')
+  await press(ws, 'Test Patient')
+  await waitFor(ws, 'Back to patients', 'No visits yet')
+  await press(ws, 'New visit')
+  await waitFor(ws, 'Complain', 'Done')
+  await typeInBox(ws, 'Complain', NOTE)
+  await waitFor(ws, 'Saved')
+
   step('stop the app and the Worker, then start the app again')
   ws.close()
   await stop(app)
@@ -212,7 +227,7 @@ try {
   step('find the patient by code, with the button and with Enter')
   await typeInField(ws, 'Find by patient code', '1')
   await press(ws, 'Open file')
-  await waitFor(ws, 'Back to patients', 'Test Patient')
+  await waitFor(ws, 'Back to patients', 'Test Patient', NOTE)
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Test Patient')
   await typeInField(ws, 'Find by patient code', '1')
@@ -228,11 +243,12 @@ try {
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Edited Patient')
 
-  step('check clinic.db: WAL mode, the edited name, and two patients with one case file each')
+  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and the visit')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
   const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
-  const caseFiles = db.prepare('SELECT patient_id FROM case_files').all()
+  const caseFiles = db.prepare('SELECT id, patient_id FROM case_files').all()
+  const visits = db.prepare('SELECT case_file_id, clinic_id, sync_status, complain FROM visits').all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
   const rows = patients.map((p) => `${p.full_name} ${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
@@ -243,6 +259,9 @@ try {
   if (ids(caseFiles.map((c) => c.patient_id)) !== ids(patients.map((p) => p.id))) {
     throw new Error(`unexpected case files: ${JSON.stringify(caseFiles)}`)
   }
+  const file = caseFiles.find((c) => c.patient_id === patients[0].id)
+  const found = visits.map((v) => `${v.case_file_id} ${v.clinic_id} ${v.sync_status} ${v.complain}`).join()
+  if (found !== `${file.id} vasna pending ${NOTE}`) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
 } finally {
   step('stop the app and the Worker')
   ws?.close()

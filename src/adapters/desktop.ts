@@ -10,6 +10,8 @@ import {
   type Patient,
   type PatientInput,
   type PatientMatches,
+  type Visit,
+  type VisitInput,
 } from './DataAdapter'
 
 // Only the code and count are kept: a message from Tauri could quote an argument.
@@ -62,4 +64,6 @@ export class DesktopSqliteAdapter implements DataAdapter {
   findPatientMatches = (name: string, phone: string) => call<PatientMatches>('find_patient_matches', { name, phone })
   updatePatient = (id: string, input: PatientInput, keepAge: boolean) =>
     call<void>('update_patient', { id, input, keepAge })
+  listVisits = (patientId: string) => call<Visit[]>('list_visits', { patientId })
+  saveVisit = (input: VisitInput) => call<Visit>('save_visit', { input })
 }

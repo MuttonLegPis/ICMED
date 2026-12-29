@@ -56,6 +56,8 @@ pub fn run() {
             commands::find_patient_by_code,
             commands::find_patient_matches,
             commands::update_patient,
+            commands::list_visits,
+            commands::save_visit,
             commands::close_app
         ])
         .run(context)

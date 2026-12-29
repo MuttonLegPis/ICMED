@@ -19,13 +19,27 @@ pub fn ist_today() -> String {
     Utc::now().with_timezone(&IST).date_naive().to_string()
 }
 
-/// The UTC instants `[start, end)` that make up one India calendar day.
-pub fn ist_day_range(date: &str) -> Result<(String, String), CoreError> {
+fn parse_day(date: &str) -> Result<NaiveDate, CoreError> {
     // The length check keeps years to four digits, so the results stay comparable as strings.
-    let day = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+    NaiveDate::parse_from_str(date, "%Y-%m-%d")
         .ok()
         .filter(|_| date.len() == 10)
-        .ok_or(CoreError::InvalidDate)?;
+        .ok_or(CoreError::InvalidDate)
+}
+
+/// `instant` moved to the India date `date`, keeping its India time of day.
+pub fn on_ist_date(instant: &str, date: &str) -> Result<String, CoreError> {
+    let time = DateTime::parse_from_rfc3339(instant)
+        .map_err(|_| CoreError::InvalidDate)?
+        .with_timezone(&IST)
+        .time();
+    let local = parse_day(date)?.and_time(time);
+    Ok(format(local.and_local_timezone(IST).unwrap().to_utc()))
+}
+
+/// The UTC instants `[start, end)` that make up one India calendar day.
+pub fn ist_day_range(date: &str) -> Result<(String, String), CoreError> {
+    let day = parse_day(date)?;
     let start = day
         .and_time(NaiveTime::MIN)
         .and_local_timezone(IST)

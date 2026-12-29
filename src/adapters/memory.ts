@@ -3,11 +3,14 @@ import { istToday } from '../ist-date'
 import type { ClinicId, SessionState } from '../types/session'
 import {
   AdapterError,
+  newestVisitFirst,
   type CodeLookup,
   type DataAdapter,
   type Patient,
   type PatientInput,
   type PatientMatches,
+  type Visit,
+  type VisitInput,
 } from './DataAdapter'
 
 export interface MemoryData {
@@ -16,6 +19,7 @@ export interface MemoryData {
   recoveryCode: string
   setupComplete: boolean
   patients: Patient[]
+  visits: (Visit & { patientId: string })[]
 }
 
 export type MemoryOptions = Partial<MemoryData> & {
@@ -42,6 +46,7 @@ export class MemoryAdapter implements DataAdapter {
       recoveryCode: 'ABCD-EFGH-JKMN-PQRS',
       setupComplete: false,
       patients: [],
+      visits: [],
       ...saved,
     }
     this.errors = errors
@@ -193,6 +198,33 @@ export class MemoryAdapter implements DataAdapter {
     const typed = words(name)
     const similar = typed ? newest.filter((p) => !sameMobile.includes(p) && words(p.fullName) === typed) : []
     return { sameMobile, similarName: similar.slice(0, 5), moreSimilar: Math.max(0, similar.length - 5) }
+  }
+
+  async listVisits(patientId: string) {
+    this.check('listVisits')
+    return this.data.visits
+      .filter((v) => v.patientId === patientId)
+      .map(({ patientId: _, ...visit }) => visit)
+      .sort(newestVisitFirst)
+  }
+
+  async saveVisit({ id, patientId, date, complain, treatment, footnote }: VisitInput) {
+    this.check('saveVisit')
+    const at = this.data.visits.findIndex((v) => v.id === id)
+    const old = this.data.visits[at]
+    const from = old ? new Date(old.visitDate) : new Date()
+    // Moved by whole days, so the India time of day stays, as in Rust.
+    const moved = from.getTime() + Date.parse(date) - Date.parse(istToday(from))
+    const visit: Visit = {
+      id,
+      clinicId: old?.clinicId ?? this.data.clinicId,
+      visitDate: new Date(moved).toISOString(),
+      complain,
+      treatment,
+      footnote,
+    }
+    this.data.visits.splice(old ? at : this.data.visits.length, 1, { ...visit, patientId })
+    return visit
   }
 
   private check(method: keyof DataAdapter) {

@@ -73,7 +73,7 @@ test('a loaded case file has its name in focus, then address, registration line 
   expect(view.get('main').text()).toContain('Registered at Vasna on Monday, 28 December 2026')
   expect(view.get('h2').text()).toBe('Visits')
   expect(view.get('main').text()).toContain('No visits yet')
-  expect(view.get('main').text()).toContain('Writing visits is not available in this version yet.')
+  expect(view.get('main').text()).toContain('Select New visit to write the first one.')
   expect(view.text()).not.toContain('Duplicate code')
   expect(view.text()).not.toContain('Another patient')
 })

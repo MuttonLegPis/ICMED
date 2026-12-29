@@ -7,6 +7,7 @@ pub mod server;
 pub mod session;
 pub mod sync;
 pub mod time;
+pub mod visits;
 
 pub use auth::service::{ClinicCore, RowMeta, SetupStarted, TokenOutcome};
 pub use db::open_db;
@@ -15,6 +16,7 @@ pub use patients::{CodeLookup, PatientInput, PatientMatches, PatientRecord};
 pub use rusqlite::Connection;
 pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};
 pub use session::{Notice, SessionState};
+pub use visits::{VisitInput, VisitRecord};
 
 #[cfg(test)]
 mod tests {

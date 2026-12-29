@@ -36,6 +36,9 @@ test('each method calls its command with camelCase arguments', async () => {
   await adapter.findPatientByCode('vas 12')
   await adapter.findPatientMatches('Asha Patel', '98765')
   await adapter.updatePatient('p1', input, true)
+  const visit = { id: 'v1', patientId: 'p1', date: '2026-12-30', complain: 'a', treatment: '', footnote: '' }
+  await adapter.listVisits('p1')
+  await adapter.saveVisit(visit)
   expect(calls).toEqual([
     ['get_session', {}],
     ['finish_setup', {}],
@@ -50,6 +53,8 @@ test('each method calls its command with camelCase arguments', async () => {
     ['find_patient_by_code', { text: 'vas 12' }],
     ['find_patient_matches', { name: 'Asha Patel', phone: '98765' }],
     ['update_patient', { id: 'p1', input, keepAge: true }],
+    ['list_visits', { patientId: 'p1' }],
+    ['save_visit', { input: visit }],
   ])
 })
 

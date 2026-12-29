@@ -53,6 +53,20 @@ input::-ms-reveal {
   display: none;
 }
 
+/* Note text. Global, because typed and v-html nodes get no scoped style attribute. */
+.rich-text {
+  overflow-wrap: anywhere;
+}
+
+.rich-text b {
+  font-weight: var(--label-weight);
+}
+
+.rich-text ul {
+  margin: 0;
+  padding-left: var(--space-lg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
