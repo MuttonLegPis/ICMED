@@ -1,8 +1,8 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { RouterView } from 'vue-router'
-import { adapterKey, type Patient } from '../adapters/DataAdapter'
+import { AdapterError, adapterKey, type Patient, type Visit, type VisitInput } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
@@ -13,6 +13,7 @@ const mounted: { unmount(): void }[] = []
 beforeEach(() => setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null }))
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -31,8 +32,8 @@ const patient: Patient = {
   duplicateCode: false,
 }
 
-// Mounts the case file and opens a new visit, which is the writing card.
-async function open(adapter = new MemoryAdapter({ patients: [patient] })) {
+// Mounts the case file and opens the writing card: a new visit, or an old one with "Edit".
+async function open(adapter = new MemoryAdapter({ patients: [patient] }), start = 'New visit') {
   const router = createAppRouter()
   await router.push({ name: 'patient', params: { id: 'a' } })
   const view = mount(RouterView, {
@@ -41,7 +42,7 @@ async function open(adapter = new MemoryAdapter({ patients: [patient] })) {
   })
   mounted.push(view)
   await flushPromises()
-  await view.findAll('button').find((b) => b.text() === 'New visit')!.trigger('click')
+  await view.findAll('button').find((b) => b.text() === start)!.trigger('click')
   await flushPromises()
   const button = (label: string) => view.findAll('button').find((b) => b.text() === label)!
   const [complain, treatment, footnote] = view.findAll('[role="textbox"]').map((b) => b.element as HTMLElement)
@@ -260,4 +261,240 @@ test('a drop inserts nothing', async () => {
   complain.dispatchEvent(drop)
   expect(drop.defaultPrevented).toBe(true)
   expect(calls()).toEqual([])
+})
+
+// Saving. Timers are faked only after the page is up.
+function type(box: HTMLElement, html: string) {
+  box.innerHTML = html
+  box.dispatchEvent(new Event('input'))
+}
+
+const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+
+async function writing(adapter?: MemoryAdapter) {
+  const page = await open(adapter)
+  vi.useFakeTimers()
+  return page
+}
+
+// Opens a stored visit with Edit.
+async function editing(stored: Partial<Visit> = {}) {
+  const visit = { id: 'v', clinicId: 'vasna' as const, visitDate: '2026-01-02T05:00:00.000Z', complain: 'old', treatment: '', footnote: '' }
+  const adapter = new MemoryAdapter({ patients: [patient], visits: [{ ...visit, ...stored, patientId: 'a' }] })
+  const page = await open(adapter, 'Edit')
+  vi.useFakeTimers()
+  return page
+}
+
+// saveVisit calls that wait until the test answers them.
+function held(adapter: MemoryAdapter) {
+  const real = adapter.saveVisit.bind(adapter)
+  const calls: { input: VisitInput; ok(): Promise<unknown>; fail(): Promise<unknown> }[] = []
+  vi.spyOn(adapter, 'saveVisit').mockImplementation(
+    (input) =>
+      new Promise((resolve, reject) =>
+        calls.push({
+          input,
+          ok: () => (real(input).then(resolve), wait()),
+          fail: () => (reject(new AdapterError('internal')), wait()),
+        }),
+      ),
+  )
+  return calls
+}
+
+const failing = (adapter: MemoryAdapter) =>
+  vi.spyOn(adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+
+const statusOf = (view: VueWrapper) => view.get('.status').text()
+const alertsOf = (view: VueWrapper) => view.findAll('[role="alert"]').map((a) => a.text())
+
+test('typing without a pause is saved every second, each time with the newest text', async () => {
+  const { adapter, complain } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  for (let i = 0; i < 25; i++) {
+    type(complain, `t${i}`)
+    await wait(200)
+  }
+  expect(save.mock.calls.map(([input]) => input.complain)).toEqual(['t4', 't9', 't14', 't19', 't24'])
+})
+
+test('three changes within one second make one save', async () => {
+  const { adapter, complain } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  for (const text of ['a', 'ab', 'abc']) {
+    type(complain, text)
+    await wait(300)
+  }
+  await wait(5000)
+  expect(save.mock.calls.map(([input]) => input.complain)).toEqual(['abc'])
+})
+
+test('one save at a time: text typed during a save goes into the next one, and "Saved" waits for it', async () => {
+  const { view, adapter, complain } = await writing()
+  const calls = held(adapter)
+  type(complain, 'a')
+  await wait(1000)
+  type(complain, 'ab')
+  await wait(1500)
+  type(complain, 'abc')
+  await wait(1500)
+  expect(calls).toHaveLength(1)
+  await calls[0].ok()
+  expect(calls.map((c) => c.input.complain)).toEqual(['a', 'abc'])
+  expect(statusOf(view)).toBe('Saving…')
+  await calls[1].ok()
+  expect(calls).toHaveLength(2)
+  expect(statusOf(view)).toBe('Saved')
+})
+
+test('leaving a box, the window losing focus and the page being hidden save at once, only when unsaved', async () => {
+  const { adapter, complain } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  const events = [
+    () => complain.dispatchEvent(new FocusEvent('focusout', { bubbles: true })),
+    () => window.dispatchEvent(new Event('blur')),
+    () => document.dispatchEvent(new Event('visibilitychange')),
+  ]
+  for (const [i, happen] of events.entries()) {
+    happen()
+    await wait()
+    expect(save).toHaveBeenCalledTimes(i)
+    type(complain, `text ${i}`)
+    happen()
+    await wait()
+    expect(save).toHaveBeenCalledTimes(i + 1)
+  }
+})
+
+test('a visit edited with nothing changed writes nothing, and a word typed and deleted writes the old text back once', async () => {
+  const { adapter, complain } = await editing({ complain: '<strong>old</strong>' })
+  const save = vi.spyOn(adapter, 'saveVisit')
+  type(complain, complain.innerHTML)
+  await wait(1000)
+  window.dispatchEvent(new Event('blur'))
+  await wait(1000)
+  expect(save).not.toHaveBeenCalled()
+  type(complain, '<b>old</b> word')
+  await wait(1000)
+  type(complain, '<b>old</b>')
+  await wait(5000)
+  expect(save.mock.calls.map(([input]) => input.complain)).toEqual(['<b>old</b> word', '<b>old</b>'])
+})
+
+test.each([
+  ['only spaces', ['  &nbsp; ']],
+  ['only formatting', ['<b><br></b><ul><li></li></ul>']],
+  ['text deleted before the first save', ['typed', '']],
+])('a new visit with %s is never stored', async (_, texts) => {
+  const { view, adapter, complain } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  for (const text of texts) type(complain, text)
+  await wait(5000)
+  expect(save).not.toHaveBeenCalled()
+  expect(statusOf(view)).toBe('')
+})
+
+test('all text removed from a stored visit is saved as three empty boxes', async () => {
+  const { adapter, complain, treatment } = await editing({ treatment: 'rest' })
+  const save = vi.spyOn(adapter, 'saveVisit')
+  type(complain, '<br>')
+  type(treatment, '<div><br></div>')
+  await wait(1000)
+  expect(save.mock.calls.map(([input]) => input)).toEqual([expect.objectContaining({ complain: '', treatment: '', footnote: '' })])
+})
+
+test('the status goes from nothing to "Saving…" to "Saved", and is not announced', async () => {
+  const { view, complain } = await writing()
+  expect(statusOf(view)).toBe('')
+  type(complain, 'a')
+  await nextTick()
+  expect(statusOf(view)).toBe('Saving…')
+  await wait(1000)
+  expect(statusOf(view)).toBe('Saved')
+  expect(view.get('.status').element.closest('[aria-live], [role="status"], [role="alert"]')).toBeNull()
+})
+
+test('a failed save says so under the tool row, keeps the text, and the next change or "Try again" retries', async () => {
+  const { view, adapter, button, complain, treatment } = await writing()
+  const save = failing(adapter)
+  treatment.focus()
+  type(treatment, 'keep me')
+  await wait(1000)
+  expect(statusOf(view)).toBe('Not saved')
+  expect(alertsOf(view)).toEqual(['The visit was not saved. Your text is still on screen. Try again.'])
+  expect(view.get('.tools [role="alert"]').element).toBeTruthy()
+  expect(treatment.innerHTML).toBe('keep me')
+  expect(treatment.getAttribute('contenteditable')).toBe('true')
+
+  type(complain, 'more')
+  await wait(1000)
+  expect(save).toHaveBeenCalledTimes(2)
+
+  // Focus moving to the button is not itself a retry, which would take the button away.
+  complain.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: button('Try again').element }))
+  await wait()
+  expect(save).toHaveBeenCalledTimes(2)
+
+  save.mockRestore()
+  treatment.focus()
+  button('Try again').element.focus()
+  await button('Try again').trigger('click')
+  await wait()
+  expect(document.activeElement).toBe(treatment)
+  expect(statusOf(view)).toBe('Saved')
+  expect(alertsOf(view)).toEqual([])
+  expect((await adapter.listVisits('a'))[0]).toMatchObject({ complain: 'more', treatment: 'keep me' })
+})
+
+test('Done keeps the card open while the save fails', async () => {
+  const { view, adapter, button, complain } = await writing()
+  failing(adapter)
+  type(complain, 'keep me')
+  await button('Done').trigger('click')
+  await wait()
+  expect(view.findAll('[role="textbox"]')).toHaveLength(3)
+  expect(statusOf(view)).toBe('Not saved')
+})
+
+test('a box over 100,000 characters stops the whole visit from being saved, and names the box', async () => {
+  const { view, adapter, complain, footnote } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  type(complain, 'a'.repeat(100_000))
+  await wait(1000)
+  expect(save).toHaveBeenCalledTimes(1)
+
+  const long = 'a'.repeat(100_001)
+  type(complain, long)
+  type(footnote, long)
+  await wait(1000)
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(statusOf(view)).toBe('Not saved')
+  expect(alertsOf(view)).toEqual(['Complain is too long to save. Shorten it to save this visit.'])
+  expect(view.findAll('button').map((b) => b.text())).not.toContain('Try again')
+  expect(complain.innerHTML).toBe(long)
+
+  type(complain, 'short')
+  await wait(1000)
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(alertsOf(view)).toEqual(['Footnote is too long to save. Shorten it to save this visit.'])
+
+  type(footnote, 'short too')
+  await wait(1000)
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(statusOf(view)).toBe('Saved')
+  expect(alertsOf(view)).toEqual([])
+})
+
+test('a save still queued when the card is removed writes the typed text', async () => {
+  const { view, adapter, complain } = await writing()
+  const calls = held(adapter)
+  type(complain, 'a')
+  await wait(1000)
+  type(complain, 'ab')
+  await wait(1000)
+  view.unmount()
+  await calls[0].ok()
+  expect(calls.map((c) => c.input.complain)).toEqual(['a', 'ab'])
 })
