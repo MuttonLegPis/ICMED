@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 03
 current_phase_name: Visit Notes
 status: executing
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-12-29T20:04:15.029Z"
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-12-29T20:13:17.040Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 03 execution started
-state_head: b6f4ba0923e8993b5dce638f6ebc67e99e5dac04
+state_head: c39160458ac19b2fe144d7a4989722fc78a5101c
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 22
-  completed_plans: 18
+  completed_plans: 19
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-29)
 ## Current Position
 
 Phase: 03 (Visit Notes) — EXECUTING
-Plan: 2 of 5
+Plan: 3 of 5
 Status: In progress
 Last activity: 2026-12-30 — Phase 03 execution started
 
@@ -78,6 +78,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 02 P05 | 10min | 2 tasks | 14 files |
 | Phase 02 P06 | 5 min | 3 tasks | 18 files |
 | Phase 03 P01 | 8min | 3 tasks | 21 files |
+| Phase 03 P02 | 7min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -128,6 +129,8 @@ Recent decisions affecting current work:
 - [Phase 02]: update_patient names neither patient_code nor clinic_id
 - [Phase 03]: A box with no text is stored as empty, so formatting around nothing never reaches the database
 - [Phase 03]: Pasted block elements beyond the UI-SPEC list become div and hr becomes br, so words never join
+- [Phase 03]: bullet() counts the caret from the paragraph start, not the visual line start, because the bullet indent moves where long lines wrap
+- [Phase 03]: A paste is measured as it will be stored, and HTML with no text (a copied image) inserts nothing
 
 ### Pending Todos
 
@@ -160,6 +163,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-29T20:04:14.745Z
-Stopped at: Completed 03-01-PLAN.md
+Last session: 2026-12-29T20:13:16.611Z
+Stopped at: Completed 03-02-PLAN.md
 Resume file: None
