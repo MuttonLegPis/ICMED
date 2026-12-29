@@ -43,7 +43,7 @@ created: "2026-12-30"
 | T-03-10 | Denial of service | Very large paste | low | mitigate | `fits` refuses above `BOX_LIMIT` before inserting | closed |
 | T-03-11 | Elevation of privilege | Script in a downloaded note on a card | high | mitigate | Previews are text interpolation of `plainText(sanitize())`; sections use `sanitize` (`VisitCard.vue`) | closed |
 | T-03-12 | Tampering | Edit landing on another visit | medium | mitigate | One `writing` id in `VisitList.vue`; saves send `props.visit.id` | closed |
-| T-03-13 | Tampering | Clicks behind an open dialog | low | mitigate | Backdrop `z-index: 2`, patient bar 1 | closed |
+| T-03-13 | Tampering | Clicks behind an open dialog | low | mitigate | Backdrop `z-index: 3`, patient bar 2, tool row 1 | closed |
 | T-03-14 | Denial of service | A note lost without a word | high | mitigate | Save at most 1 s after a change, one at a time; leave and close wait or ask (`VisitEditor.vue`) | closed |
 | T-03-15 | Tampering | Late save writing empty boxes | high | mitigate | `write` reads the `draft` object, never the page | closed |
 | T-03-16 | Denial of service | A window that cannot be closed | medium | mitigate | One listener; `mayClose` answers true with no hook; a hung page is accepted (Task Manager) | closed |
