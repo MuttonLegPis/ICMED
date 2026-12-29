@@ -82,6 +82,26 @@ mod tests {
     }
 
     #[test]
+    fn moving_an_instant_keeps_its_time_of_day_in_india() {
+        // 20:00 UTC is 01:30 the next day in India.
+        let instant = "2026-12-26T20:00:00.000Z";
+        for (date, moved) in [
+            ("2026-03-05", "2026-03-04T20:00:00.000Z"),
+            ("2026-12-27", instant),
+        ] {
+            assert_eq!(on_ist_date(instant, date).unwrap(), moved, "{date}");
+        }
+        for (from, date) in [
+            (instant, "today"),
+            (instant, "2026-1-05"),
+            ("t", "2026-03-05"),
+        ] {
+            let code = on_ist_date(from, date).err().map(|e| e.code());
+            assert_eq!(code, Some("invalid_date"), "{from} {date}");
+        }
+    }
+
+    #[test]
     fn rejects_text_that_is_not_a_date() {
         for bad in ["", "today", "2026-13-01", "27-12-2026", "+262143-12-31"] {
             let code = ist_day_range(bad).err().map(|e| e.code());
