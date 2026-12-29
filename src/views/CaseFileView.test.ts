@@ -172,12 +172,13 @@ test('the page keeps the bar height clear while it is open', async () => {
 
   Object.defineProperty(bar, 'offsetHeight', { value: 92 })
   resized()
-  expect(document.documentElement.style.scrollPaddingTop).toBe('92px')
+  const height = () => document.documentElement.style.getPropertyValue('--bar-height')
+  expect(height()).toBe('92px')
 
   await router.push({ name: 'home' })
   await flushPromises()
   expect(disconnect).toHaveBeenCalled()
-  expect(document.documentElement.style.scrollPaddingTop).toBe('')
+  expect(height()).toBe('')
 })
 
 const edit = (view: View) => view.findAll('button').find((b) => b.text() === 'Edit patient')
