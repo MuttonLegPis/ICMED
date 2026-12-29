@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 03
 current_phase_name: Visit Notes
-status: planned
-stopped_at: "Paused after Phase 3 UI-SPEC approval: run /gsd-plan-phase 3"
-last_updated: "2026-12-29T19:53:33.769Z"
-last_activity: 2026-12-29
-last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: f413b40578f7b84c8874bbaa9c090997fc26ff1c
+status: executing
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-12-29T20:04:15.029Z"
+last_activity: 2026-12-30
+last_activity_desc: Phase 03 execution started
+state_head: b6f4ba0923e8993b5dce638f6ebc67e99e5dac04
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 22
-  completed_plans: 17
+  completed_plans: 18
 milestone_name: milestone
 ---
 
@@ -24,14 +24,14 @@ milestone_name: milestone
 See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
-**Current focus:** Phase 3 — Visit Notes
+**Current focus:** Phase 03 — Visit Notes
 
 ## Current Position
 
-Phase: 03 (Visit Notes) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-29 - Completed quick task 261229-1hh: fix the three UI-REVIEW warnings for phase 02
+Phase: 03 (Visit Notes) — EXECUTING
+Plan: 2 of 5
+Status: In progress
+Last activity: 2026-12-30 — Phase 03 execution started
 
 Progress: [███░░░░░░░] 33%
 
@@ -77,6 +77,7 @@ Progress: [███░░░░░░░] 33%
 | Phase 02 P04 | 6 min | 3 tasks | 16 files |
 | Phase 02 P05 | 10min | 2 tasks | 14 files |
 | Phase 02 P06 | 5 min | 3 tasks | 18 files |
+| Phase 03 P01 | 8min | 3 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -125,6 +126,8 @@ Recent decisions affecting current work:
 - [Phase 02]: Possible-patient matching runs in Rust, scanning names on each check with no stored key column; the memory adapter matches same mobile and same words only
 - [Phase 02]: An Age left as shown on Edit keeps the stored age and its date, and is not range checked
 - [Phase 02]: update_patient names neither patient_code nor clinic_id
+- [Phase 03]: A box with no text is stored as empty, so formatting around nothing never reaches the database
+- [Phase 03]: Pasted block elements beyond the UI-SPEC list become div and hr becomes br, so words never join
 
 ### Pending Todos
 
@@ -157,6 +160,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-28T21:34:18.336Z
-Stopped at: Paused after Phase 3 UI-SPEC approval: run /gsd-plan-phase 3
-Resume file: .planning/phases/03-visit-notes/03-UI-SPEC.md
+Last session: 2026-12-29T20:04:14.745Z
+Stopped at: Completed 03-01-PLAN.md
+Resume file: None
