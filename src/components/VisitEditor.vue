@@ -3,8 +3,8 @@ import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAdapter, type Visit } from '../adapters/DataAdapter'
 import { formatIstDate, istToday } from '../ist-date'
-import { VISIT_NOT_SAVED } from '../messages'
-import { bullet, plainText, sanitize } from '../rich-text'
+import { TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
+import { BOX_LIMIT, bullet, plainText, sanitize } from '../rich-text'
 import { useSession } from '../session'
 import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
@@ -93,8 +93,32 @@ async function flush() {
 }
 
 const boxes: Partial<Record<Box, HTMLElement>> = {}
+// The boxes whose last paste was too long to add.
+const refused = ref<Partial<Record<Box, boolean>>>({})
+
+// Only what the sanitizer lets through goes in, and the browser's own paste never runs.
+function paste(key: Box, event: ClipboardEvent) {
+  const html = event.clipboardData?.getData('text/html')
+  const value = html ? sanitize(html) : (event.clipboardData?.getData('text/plain') ?? '')
+  // Markup around nothing, as for a copied image, is not inserted.
+  if (html ? !plainText(value) : !value) return
+  let stored = value
+  if (!html) {
+    const holder = document.createElement('div')
+    holder.textContent = value
+    stored = holder.innerHTML.replace(/\r?\n/g, '<div></div>')
+  }
+  // shortcut: a selection the paste would replace is counted too, so pasting over selected text in a
+  // nearly full box can be refused; subtract the selection's HTML if that ever happens.
+  if (sanitize(boxes[key]!.innerHTML).length + stored.length > BOX_LIMIT) {
+    refused.value[key] = true
+    return
+  }
+  document.execCommand(html ? 'insertHTML' : 'insertText', false, value)
+}
 
 function input(key: Box) {
+  refused.value[key] = false
   draft[key] = boxes[key]!.innerHTML
   status.value = 'saving'
   timer ??= setTimeout(save, 1000) // never restarted: a maximum wait, not a debounce
@@ -209,7 +233,10 @@ defineExpose({ flush, focus })
         spellcheck="false"
         @input="input(key)"
         @focusout="left(key)"
+        @paste.prevent="paste(key, $event)"
+        @drop.prevent
       />
+      <p v-if="refused[key]" class="failed" role="alert">{{ TEXT_NOT_ADDED }}</p>
     </div>
   </article>
 </template>
