@@ -36,13 +36,33 @@ created: "2026-12-30"
 | D-09 | Unchanged save keeps `updated_at` and `synced` | unit + component | `cargo test -p icmed-core patients` | extend |
 | Criteria 1, 2 | Real network off and on, two PCs | manual | checklist in `docs/windows-checklist.md` | add section |
 
+## Per-Task Map
+The exact commands and their failure signs are in each plan's `<verify>`.
+
+| Task | Wave | Requirement | Threat Ref | Automated check |
+|------|------|-------------|------------|-----------------|
+| 04-01 T1 | 1 | offline, sync, status | T-04-01 to T-04-06 | core tests with two PCs, web tests, app smoke test |
+| 04-01 T2 | 1 | status | T-04-05 | `cargo test sync_status`, AppHeader tests |
+| 04-02 T1 | 2 | offline, sync (criterion 3) | T-04-07, T-04-12 | core tests: sync, visits, patients |
+| 04-02 T2 | 2 | sync, status (D-03, D-07) | T-04-08 to T-04-11 | core tests: sync, server |
+| 04-02 T3 | 2 | sync | T-04-08 | `node scripts/core-integration.mjs` |
+| 04-03 T1 | 2 | status (criterion 5) | T-04-15, T-04-16 | AppHeader tests |
+| 04-03 T2 | 2 | status (D-02, D-07) | T-04-13, T-04-14 | PasswordDialog and AppHeader tests, app smoke test |
+| 04-04 T1 | 3 | sync (D-04 to D-06) | T-04-17 to T-04-19 | VisitList and CaseFileView tests |
+| 04-04 T2 | 3 | sync (D-04) | T-04-19 | HomeView tests |
+| 04-05 T1 | 3 | offline (D-08) | T-04-20, T-04-21 | App and shell-components tests, app smoke test |
+| 04-05 T2 | 3 | sync (D-09) | T-04-22 | `cargo test patients::`, PatientFormView tests |
+| 04-06 T1 | 4 | all, criteria 1 to 5 | T-04-23 to T-04-25 | app smoke test with two windows |
+| 04-06 T2 | 4 | all | T-04-23 | full suite, core integration, app smoke test; two PCs by hand |
+
 ## Sampling Rate
 - **Per task commit:** the quick command for the touched side.
 - **Per wave merge:** `npm run verify`.
 - **Phase gate:** `npm run verify` and `node scripts/core-integration.mjs` green before `/gsd-verify-work`.
 
 ## Wave 0 Gaps
-- [ ] Fake server with `push` (keeps rows, newest wins, tie keeps stored, pull by seq) and a hook to hold or refuse a push; extend `service_tests::Fake`, which already has a `Barrier` hold.
+All three are made by 04-01 before anything uses them.
+- [ ] Fake server with `push` (keeps rows, newest wins, tie keeps stored, pull by seq) and a hook to hold or refuse a push: `Cloud` in `crates/core/src/sync_tests.rs`, apart from `service_tests::Fake`, which knows one unit only.
 - [ ] Helper that sets up two `ClinicCore`s for `vasna` and `vadodara` on that fake.
 - [ ] `MemoryAdapter.getSyncStatus` / `syncNow` with a settable status.
 - [ ] No framework install needed.

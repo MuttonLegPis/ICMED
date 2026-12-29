@@ -393,7 +393,9 @@ Simulating states on one PC: stop the local Worker for Offline; start it without
 | A3 | D1 counts the text primary-key index as a written row; visits are written for about 5 minutes | Quota Check | Estimate shifts; margin is several times over |
 | A4 | A very wrong PC clock fails TLS | Pitfall 7 | Banner would work after all; no plan change |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+Both recommendations were adopted as planner assumptions: question 1 in 04-01-PLAN.md, question 2 in 04-05-PLAN.md. UI-SPEC says the same.
 
 1. **A server that does not answer at all: Offline or Not syncing?**
    - What we know: D-01 puts "server down" under Not syncing. A server answering with errors can be told apart. No response at all looks the same as no internet without probing a second address.
