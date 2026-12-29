@@ -51,7 +51,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 
 ### Visits
 
-- [ ] **REQ-visit-entry**: The doctor can start a new visit with its own Complain, Treatment and Footnote
+- [x] **REQ-visit-entry**: The doctor can start a new visit with its own Complain, Treatment and Footnote
   - Nothing is created until New Visit is clicked
   - Visit date and unit are added automatically
   - The three boxes are stacked full width and grow as you type
@@ -65,8 +65,8 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 - [x] **REQ-auto-save**: Notes save automatically while typing
   - Notes are saved every 1-2 s while typing
   - Accidental closes and power cuts do not lose saved notes
-- [ ] **REQ-repeat-last-treatment**: One click copies the previous visit's Treatment into the new visit, where it can be edited
-- [ ] **REQ-pinned-footnote**: When creating a visit for a returning patient, the last visit's Footnote shows prominently at the top as a reminder banner
+- [x] **REQ-repeat-last-treatment**: One click copies the previous visit's Treatment into the new visit, where it can be edited
+- [x] **REQ-pinned-footnote**: When creating a visit for a returning patient, the last visit's Footnote shows prominently at the top as a reminder banner
 
 ### Navigation
 
@@ -144,12 +144,12 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-patient-age | Phase 2 | Complete |
 | REQ-patient-codes | Phase 2 | Complete |
 | REQ-case-file-page | Phase 2 | Complete |
-| REQ-visit-entry | Phase 3 | Pending |
+| REQ-visit-entry | Phase 3 | Complete |
 | REQ-visit-history | Phase 3 | Complete |
 | REQ-rich-text | Phase 3 | Complete |
 | REQ-auto-save | Phase 3 | Complete |
-| REQ-repeat-last-treatment | Phase 3 | Pending |
-| REQ-pinned-footnote | Phase 3 | Pending |
+| REQ-repeat-last-treatment | Phase 3 | Complete |
+| REQ-pinned-footnote | Phase 3 | Complete |
 | REQ-offline-operation | Phase 4 | Pending |
 | REQ-cross-unit-sync | Phase 4 | Pending |
 | REQ-sync-status | Phase 4 | Pending |
