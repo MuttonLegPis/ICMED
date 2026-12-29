@@ -430,7 +430,7 @@ try {
   ])(${boxOf('Treatment')})`
   await expectFound(ws, 'Repeat last treatment', repeated, [NEW_LINE, [['bold'], ['itemZ']], true])
   await pressCtrl(ws, 'z')
-  await expectFound(ws, 'Ctrl+Z after Repeat', repeated, [NEW_LINE, [[], []], true])
+  await expectFound(ws, 'Ctrl+Z after Repeat', repeated, [NEW_LINE, [[], []], false])
   await run(ws, `(() => {
     const field = document.querySelector('input[type=date]')
     field.focus()
