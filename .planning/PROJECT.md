@@ -30,14 +30,13 @@ In `.planning/` files, "Phase N" means a roadmap phase unless it says "the brief
 - ✓ One login per unit, usable offline — Phase 1 (tagging new visits with the unit is completed in Phase 3)
 - ✓ Patient registration with duplicate warning, approximate current age and unit-prefixed codes — Phase 2
 - ✓ Document-style case file page, one per patient — Phase 2 (visits are added in Phase 3)
+- ✓ Visit notes with rich-text Complain, Treatment and Footnote, auto-save, visit history, tagged with the unit — Phase 3 (formatting across sync is Phase 4)
+- ✓ Repeat Last Treatment and pinned previous Footnote — Phase 3
 
 ### Active
 
 Acceptance criteria are in `.planning/REQUIREMENTS.md` (25 requirements).
 
-- [ ] New visits are tagged with the logged-in unit (Phase 3)
-- [ ] Visits with rich-text Complain, Treatment and Footnote, auto-save and full visit history
-- [ ] Repeat Last Treatment and pinned previous Footnote
 - [ ] Today's Visits home screen, case file browser, instant search and keyboard shortcuts
 - [ ] Automatic cross-unit sync, with a status indicator and Sync Now
 - [ ] Trash and restore, and automatic local backups
@@ -169,4 +168,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-29 after Phase 2*
+*Last updated: 2026-12-30 after Phase 3*

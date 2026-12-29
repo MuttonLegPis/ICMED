@@ -1,19 +1,20 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 03
-current_phase_name: Visit Notes
-status: verifying
-stopped_at: "Paused in Phase 3 end gates: finish secure-phase, then ui-review, code review, verifier"
-last_updated: "2026-12-29T20:39:34.085Z"
+current_phase: 4
+current_phase_name: Cross-Unit Sync
+status: planning
+stopped_at: Phase 3 complete, ready to plan Phase 4
+last_updated: "2026-12-29T21:51:53.819Z"
 last_activity: 2026-12-30
-last_activity_desc: Phase 03 execution started
-state_head: 166bb166e13f456828212d3b278014fbb1815a84
+last_activity_desc: Phase 3 complete, transitioned to Phase 4
+state_head: 46a2b043fe7056977dd1a75e2744b2e9da892a88
 progress:
   total_phases: 6
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 22
   completed_plans: 22
+  percent: 50
 milestone_name: milestone
 ---
 
@@ -21,25 +22,25 @@ milestone_name: milestone
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-29)
+See: .planning/PROJECT.md (updated 2026-12-30)
 
 **Core value:** The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
-**Current focus:** Phase 03 — Visit Notes
+**Current focus:** Phase 4 — Cross-Unit Sync
 
 ## Current Position
 
-Phase: 03 (Visit Notes) — EXECUTING
-Plan: 5 of 5
-Status: Phase complete — ready for verification
-Last activity: 2026-12-30 — Phase 03 execution started
+Phase: 4 — Cross-Unit Sync
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-30 — Phase 3 complete, transitioned to Phase 4
 
-Progress: [███░░░░░░░] 33%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 17
+- Total plans completed: 22
 - Average duration: -
 - Total execution time: 0 hours
 
@@ -49,6 +50,7 @@ Progress: [███░░░░░░░] 33%
 |-------|-------|-------|----------|
 | 1 | 11 | - | - |
 | 02 | 6 | - | - |
+| 3 | 5 | - | - |
 
 **Recent Trend:**
 
@@ -150,6 +152,8 @@ None yet.
 No blockers. Details for each item are in the ROADMAP.md planning notes.
 
 - [Phase 2]: Patient codes must work past 999; one unit's login used on two PCs could duplicate codes
+- [Phase 3]: One smoke run once saved a stray "l" in a note ("two daysl"), cause unknown; watch for it
+- [Phase 3]: The written visit card has no heading (the date field replaced it), so screen-reader heading navigation skips it; review IN-01 (window X reuses the leave dialog) is still open
 - [Phase 4]: Edits made during a push must stay pending; equal edit times need a tie-break
 - [Phase 4]: No indicator state exists for being online while sync fails
 - [Phase 6]: Backups must be WAL-safe; crashes and long sessions produce none
@@ -172,6 +176,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-29T20:39:33.764Z
-Stopped at: Paused in Phase 3 end gates: finish secure-phase, then ui-review, code review, verifier
+Last session: 2026-12-29T20:46:12.847Z
+Stopped at: Phase 3 complete, ready to plan Phase 4
 Resume file: None
