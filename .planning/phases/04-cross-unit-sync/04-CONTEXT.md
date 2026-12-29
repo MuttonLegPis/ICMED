@@ -34,6 +34,10 @@ Today's Visits, search and shortcuts are Phase 5; trash, backups, print and sett
 ### Carried over from the Phase 2 review (not discussed)
 - **D-09:** Saving an unchanged patient edit must not change `updated_at` or mark the row pending (Phase 2 WR-01, open), or a no-op save could overwrite a newer edit from the other unit.
 
+### Decided during plan review
+- **D-10:** A sync server that gives no response while the internet works shows "Not syncing", not "Offline". The app checks a second internet address when the server is silent to tell the two apart (the check sends no clinic data).
+- **D-11:** Closing from the login screen with unsent changes from an earlier run closes without asking; they send after the next login.
+
 ### Claude's Discretion
 - How far off the clock must be before the D-07 banner shows.
 - Wording and placement of the header states, the D-03 message and the D-04 notice, within the existing look.

@@ -28,6 +28,10 @@
 #### Carried over from the Phase 2 review (not discussed)
 - **D-09:** Saving an unchanged patient edit must not change `updated_at` or mark the row pending (Phase 2 WR-01, open), or a no-op save could overwrite a newer edit from the other unit.
 
+#### Decided during plan review (after this research)
+- **D-10:** A sync server that gives no response while the internet works shows "Not syncing", not "Offline". The app checks a second internet address when the server is silent to tell the two apart (the check sends no clinic data).
+- **D-11:** Closing from the login screen with unsent changes from an earlier run closes without asking; they send after the next login.
+
 ### Claude's Discretion
 - How far off the clock must be before the D-07 banner shows.
 - Wording and placement of the header states, the D-03 message and the D-04 notice, within the existing look.
@@ -111,7 +115,7 @@ Not applicable: this phase installs nothing.
                                         |
                               session unlocked and has password? ── no ──> status: not syncing (reason)
                                         | yes
-                              obtain_token ── no response ──> status: offline
+                              obtain_token ── no response ──> second address answers? yes: not syncing, no: offline (D-10)
                                         |
                   PUSH pending rows in small batches ──────> Worker ──> D1
                     accepted ─> mark synced IF updated_at unchanged
@@ -217,9 +221,9 @@ interface SyncStatus {
 }
 ```
 
-Order of precedence: no password in the session (`recovery` or `passwordChanged`) -> `notSyncing`; last cycle got no response -> `offline`; last cycle failed -> `notSyncing` / `server`; `pending > 0` or first cycle not finished -> `syncing`; else `synced`.
+Order of precedence: no password in the session (`recovery` or `passwordChanged`) -> `notSyncing`; last cycle got no response and the internet check failed too -> `offline`; last cycle failed, or got no response while the internet works (D-10) -> `notSyncing` / `server`; `pending > 0` or first cycle not finished -> `syncing`; else `synced`.
 
-**Offline against Not syncing:** no HTTP response = Offline; any HTTP response that is not success = Not syncing. Change `send` in `server.rs` so every `request.send()` error is `Unreachable`: today only `error.is_timeout() || error.is_connect()` is (line 137), so a dropped pooled connection would read as a server fault. See Open Question 1.
+**Offline against Not syncing (D-10):** any HTTP response that is not success = Not syncing. No HTTP response = ask `http://www.msftconnecttest.com/connecttest.txt`, the address Windows itself uses to see whether it is online: exactly "Microsoft Connect Test" means the internet works, so Not syncing; anything else means Offline. Checked on this PC on 2026-12-30: 200 with that text. It is plain http on purpose: nothing is sent, and it also answers when a wrong clock breaks TLS. Tests use a local stub server. Change `send` in `server.rs` so every `request.send()` error is `Unreachable`: today only `error.is_timeout() || error.is_connect()` is (line 137), so a dropped pooled connection would read as a server fault.
 
 `obtain_token` returns `RetryLater` for both no-network and server fault [VERIFIED: crates/core/src/auth/service.rs:45-51 declares `Ready, PasswordRejected, RetryLater, NotApplicable`]. Make it `RetryLater(ServerError)` so the status can tell them apart. On `Unauthorized` from push or pull, clear the session token so the next cycle logs in again; that is how a password reset is detected.
 
@@ -229,7 +233,7 @@ Order of precedence: no password in the session (`recovery` or `passwordChanged`
 - **D-04:** do not map changed rows to screens. When `revision` changes, the open view re-reads what it shows (`listVisits`, `getPatient`, `listRecentPatients(0, shownCount)`) and compares; show Refresh only on a difference. The echo of this PC's own pushes then shows nothing. Exclude the visit being written from the comparison and from the refresh, and keep an unstored new card.
 - **D-05:** `VisitEditor` saves only when its draft differs from what it last wrote, so a pulled newer row is not overwritten until the doctor types. Then all three boxes and the date are saved from the card, which is row-level newest-wins. **Discretion recommendation:** on card close, and before mounting the editor on Edit, re-read that visit and replace it in the list. Closing without typing then shows the other unit's text, the same as both databases.
 - **D-07:** skew = `|midpoint of request send/receive - server_time|`, updated on every push and pull. Recommend a 2-minute threshold; hide the banner when it falls back under.
-- **D-08:** in the page. After `mayClose()` (editor flush) returns true and the session is unlocked and `pending + refused > 0`: if not offline, `syncNow()` and poll up to 5 s; if rows remain, or offline, show the dialog. Reuse one pending promise, because every further click on the window X calls the handler again (Phase 3 does the same in `VisitEditor`). Tauri destroys the window after the handler resolves unless `preventDefault()` was called [CITED: github.com/tauri-apps/tauri, packages/api/src/window.ts].
+- **D-08:** in the page. After `mayClose()` (editor flush) returns true and the session is unlocked and `pending + refused > 0`: call `syncNow()` whenever the session has a password, also when the last state was offline, because that state can be half a minute old; show the dialog as UI-SPEC screen 6 says. A session that is not unlocked closes without asking (D-11). Reuse one pending promise, because every further click on the window X calls the handler again (Phase 3 does the same in `VisitEditor`). Tauri destroys the window after the handler resolves unless `preventDefault()` was called [CITED: github.com/tauri-apps/tauri, packages/api/src/window.ts].
 - **D-09:** two guards. In `PatientFormView.save`, return to the case file without calling `updatePatient` when the form equals `opened` (this covers a row pulled while the form was open). In `update_patient`, add `AND (full_name IS NOT ?2 OR ...)` for values equal after cleaning, and keep "patient not found" an error rather than treating 0 changed rows as one.
 
 ### Anti-Patterns to Avoid
@@ -258,7 +262,7 @@ Order of precedence: no password in the session (`recovery` or `passwordChanged`
 4. **CPU overrun looks like a server fault:** Error 1102 is an HTML page, not the Worker's JSON. The one-by-one fallback is what gets past it.
 5. **No-op patient save overwrites the other unit:** the Rust guard alone does not cover a pull that arrives while the form is open.
 6. **Unreadable pulled page stalls pull for good** (unknown table, constraint). Push still works because it runs first; the status must show Not syncing, not Synced.
-7. **A badly wrong clock can break TLS**, which shows as Offline and never reaches the D-07 banner [ASSUMED].
+7. **A badly wrong clock can break TLS**, which shows as Not syncing (the internet check is plain http) and never reaches the D-07 banner [ASSUMED].
 8. **Existing tests that this phase will break:**
    - `PatientFormView.test.ts`, "an unchanged age above 120 can be saved...": asserts `update` is called for a form equal to what opened; the D-09 guard skips it.
    - `service_tests.rs:526`: asserts `TokenOutcome::RetryLater`.
@@ -327,7 +331,7 @@ Run `/gsd-ui-phase 4` before planning the UI tasks: the phase has UI and no UI-S
 | wrangler (local Worker) | yes, in `worker/node_modules` | 4.177.0 pinned | - |
 | Second Windows 11 PC | not checked, needs the user | - | two `ClinicCore`s in tests; optionally a debug-only env var in `lib.rs` that changes the dev identifier, giving a second app copy its own data folder and single-instance lock |
 
-Simulating states on one PC: stop the local Worker for Offline; start it without `JWT_SECRET` for a 500 (Not syncing).
+Simulating states on one PC: stop the local Worker with the internet on for Not syncing (D-10), and switch the network off as well for Offline; start the Worker without `JWT_SECRET` for a 500 (Not syncing).
 
 ## Validation Architecture
 
@@ -388,23 +392,21 @@ Simulating states on one PC: stop the local Worker for Offline; start it without
 
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
-| A1 | Cloudflare's edge answers whenever the internet is up, so no response means Offline | Pattern 5 | A dead server shows as Offline, not Not syncing (Open Question 1) |
+| A1 | Withdrawn: D-10 settles it with a check of a second address | Pattern 5 | - |
 | A2 | 10 rows per push has more CPU margin than 25 | Pattern 2 | Some pushes hit 1102; the one-by-one fallback still gets them through |
 | A3 | D1 counts the text primary-key index as a written row; visits are written for about 5 minutes | Quota Check | Estimate shifts; margin is several times over |
 | A4 | A very wrong PC clock fails TLS | Pitfall 7 | Banner would work after all; no plan change |
 
 ## Open Questions (RESOLVED)
 
-Both recommendations were adopted as planner assumptions: question 1 in 04-01-PLAN.md, question 2 in 04-05-PLAN.md. UI-SPEC says the same.
-
 1. **A server that does not answer at all: Offline or Not syncing?**
-   - What we know: D-01 puts "server down" under Not syncing. A server answering with errors can be told apart. No response at all looks the same as no internet without probing a second address.
+   - What we know: the user put "server down" under Not syncing. A server answering with errors can be told apart. No response at all looks the same as no internet without probing a second address.
    - What's unclear: whether showing Offline in that case is acceptable.
-   - Recommendation: accept it; do not add a probe.
-2. **D-08 on the login screen with unsent rows from an earlier run: ask or close?**
+   - Resolved by D-10: Not syncing while the internet works. The app checks a second address when the server is silent (04-01 task 2, 04-02 task 1). This replaces the recommendation not to add a probe.
+2. **Closing on the login screen with unsent rows from an earlier run: ask or close?**
    - What we know: a locked app cannot send, and no changes can be made there.
-   - What's unclear: D-08 does not say.
-   - Recommendation: ask only in an unlocked session.
+   - What's unclear: the decision about closing does not say.
+   - Resolved by D-11: it closes without asking (04-07 task 2).
 
 ## Sources
 

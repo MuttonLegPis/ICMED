@@ -133,11 +133,11 @@ One line. Left: unit name, as built. Right, in this order, 16px apart: record-no
 |-------|-----|------|------------|
 | Synced | solid, status good | "Synced · just now" (under 1 minute), "Synced · 1 min ago", "Synced · {n} mins ago" | muted |
 | Syncing | solid, status busy | "Syncing 1 change…", "Syncing {n} changes…", or "Syncing…" when nothing is waiting | muted |
-| Offline (no answer from the server) | solid, destructive | "Offline — Saving locally" (REQ) | text, body |
-| Not syncing (server error, or no password in this session) | hollow ring, destructive | "Not syncing — saved on this PC" (D-01) | destructive, label weight |
+| Offline (no answer from the server, and none from the internet check) | solid, destructive | "Offline — Saving locally" (REQ) | text, body |
+| Not syncing (server error, no answer from the server while the internet works, or no password in this session) | hollow ring, destructive | "Not syncing — saved on this PC" (D-01) | destructive, label weight |
 
-- Precedence, highest first: no password in the session (Not syncing), no answer (Offline), last cycle failed (Not syncing), changes waiting or first cycle not finished (Syncing), Synced.
-- A server that does not answer at all shows Offline; no second address is probed (DEFAULT, RESEARCH open question 1).
+- Precedence, highest first: no password in the session (Not syncing), no internet (Offline), last cycle failed or server silent while the internet works (Not syncing), changes waiting or first cycle not finished (Syncing), Synced.
+- When the server does not answer at all, the app checks a second internet address: if that answers the state is Not syncing, if not it is Offline (D-10). The check sends no clinic data and shows nothing of its own.
 - {n} counts unsent rows (a new patient with its case file is 2), without refused records (DEFAULT).
 - Time since last sync is measured by the app's own clock, not the PC time, and updates while the screen is open.
 - Before the first status answer the right side is empty. If reading the status fails, the last one stays.
@@ -211,13 +211,14 @@ Order on window close: the Phase 3 save of the open card runs first. Then, only 
 |-----------|------------|
 | Can try to send | `AppDialog` at once, title "Sending 1 change…" / "Sending {n} changes…". If all are sent, the window closes by itself |
 | Not sent after 5 seconds, or the try fails (wait DEFAULT) | Same dialog, title becomes "1 change not sent. Close anyway?" / "{n} changes not sent. Close anyway?" |
-| Offline, or no password in this session | The "not sent" title at once |
+| Last known state Offline | The "not sent" title at once, while the app still tries to send; if all are sent, the window closes by itself |
+| No password in this session | The "not sent" title at once |
 
 - Body: "Your changes are saved on this PC. They stay here until they are sent."
 - Buttons, right-aligned: secondary "Keep open" (first and focused; Escape does the same), primary "Close anyway". Nothing is lost, so it is not destructive.
 - "Keep open" closes the dialog and returns focus to where it was. Sync carries on.
 - Pressing the window X again while it shows does not open a second one. The dialog is on top of any other dialog.
-- Login, Setup and start-up error screens never ask (DEFAULT).
+- Login, Setup and start-up error screens never ask (D-11).
 
 ### 7. Unchanged patient save (D-09)
 

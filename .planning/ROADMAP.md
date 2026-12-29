@@ -164,22 +164,28 @@ Plans:
   4. A note edited while its sync is in progress still reaches the other unit with its final text
   5. The header shows Synced, Syncing N changes or Offline correctly, and Sync Now starts a sync immediately
 
-**Plans**: 6 plans
+**Plans**: 8 plans
 
 Plans:
 **Wave 1**
-- [ ] 04-01-PLAN.md — A saved record reaches the server and the other PC by itself, with the state in the header and Sync Now
+- [ ] 04-01-PLAN.md — A record saved in the window reaches the server and the other PC by itself, and survives every interruption
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 04-02-PLAN.md — Newest edit wins whatever the clocks say, refused records set aside, checked against the real Worker
-- [ ] 04-03-PLAN.md — Header status, reasons and banners, and the password without closing the app
+- [ ] 04-02-PLAN.md — The four states told apart, with the internet check, and Sync Now for the page
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-04-PLAN.md — Refresh notice on the case file and Home, and no note from old text
-- [ ] 04-05-PLAN.md — Closing with unsent changes, and an unchanged patient save that changes nothing
+- [ ] 04-03-PLAN.md — Newest edit wins whatever the clocks say, refused records set aside, checked against the real Worker
+- [ ] 04-04-PLAN.md — The state, Sync Now and records that could not sync in the header
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-06-PLAN.md — Both clinics in two real windows, and the two-PC checklist
+- [ ] 04-05-PLAN.md — A header that stays, banners with the reason, and the password without closing the app
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-06-PLAN.md — Refresh notice on the case file and Home, and no note from old text
+- [ ] 04-07-PLAN.md — An unchanged patient save that changes nothing, and closing with unsent changes
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-08-PLAN.md — Both clinics in two real windows, and the two-PC checklist
 
 **UI hint**: yes
 
@@ -249,6 +255,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Foundation and Unit Login | 11/11 | Complete    | 2026-12-28 |
 | 2. Patients and Case Files | 6/6 | Complete    | 2026-12-29 |
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
-| 4. Cross-Unit Sync | 0/6 | Not started | - |
+| 4. Cross-Unit Sync | 0/8 | Not started | - |
 | 5. Finding and Navigating | 0/TBD | Not started | - |
 | 6. Recovery, Printing and Clinic-Day Check | 0/TBD | Not started | - |

@@ -41,19 +41,25 @@ The exact commands and their failure signs are in each plan's `<verify>`.
 
 | Task | Wave | Requirement | Threat Ref | Automated check |
 |------|------|-------------|------------|-----------------|
-| 04-01 T1 | 1 | offline, sync, status | T-04-01 to T-04-06 | core tests with two PCs, web tests, app smoke test |
-| 04-01 T2 | 1 | status | T-04-05 | `cargo test sync_status`, AppHeader tests |
-| 04-02 T1 | 2 | offline, sync (criterion 3) | T-04-07, T-04-12 | core tests: sync, visits, patients |
-| 04-02 T2 | 2 | sync, status (D-03, D-07) | T-04-08 to T-04-11 | core tests: sync, server |
-| 04-02 T3 | 2 | sync | T-04-08 | `node scripts/core-integration.mjs` |
-| 04-03 T1 | 2 | status (criterion 5) | T-04-15, T-04-16 | AppHeader tests |
-| 04-03 T2 | 2 | status (D-02, D-07) | T-04-13, T-04-14 | PasswordDialog and AppHeader tests, app smoke test |
-| 04-04 T1 | 3 | sync (D-04 to D-06) | T-04-17 to T-04-19 | VisitList and CaseFileView tests |
-| 04-04 T2 | 3 | sync (D-04) | T-04-19 | HomeView tests |
-| 04-05 T1 | 3 | offline (D-08) | T-04-20, T-04-21 | App and shell-components tests, app smoke test |
-| 04-05 T2 | 3 | sync (D-09) | T-04-22 | `cargo test patients::`, PatientFormView tests |
-| 04-06 T1 | 4 | all, criteria 1 to 5 | T-04-23 to T-04-25 | app smoke test with two windows |
-| 04-06 T2 | 4 | all | T-04-23 | full suite, core integration, app smoke test; two PCs by hand |
+| 04-01 T1 | 1 | offline, sync (criteria 1, 2, 4) | T-04-01 to T-04-06 | core tests with two PCs, app smoke test |
+| 04-01 T2 | 1 | offline, sync (D-10 check) | T-04-06, T-04-26, T-04-27 | core tests: sync, server |
+| 04-02 T1 | 2 | status (D-01, D-10) | T-04-28, T-04-29 | `cargo test sync_status` |
+| 04-02 T2 | 2 | status | T-04-29 | adapter tests |
+| 04-03 T1 | 3 | offline, sync (criterion 3) | T-04-07, T-04-12 | core tests: sync, visits, patients |
+| 04-03 T2 | 3 | sync, status (D-03, D-07) | T-04-08 to T-04-11 | core tests: sync, server |
+| 04-03 T3 | 3 | sync | T-04-08 | `node scripts/core-integration.mjs` |
+| 04-04 T1 | 3 | status (criterion 5) | - | AppHeader tests |
+| 04-04 T2 | 3 | status (criterion 5, D-03) | T-04-15, T-04-16 | AppHeader tests |
+| 04-05 T1 | 4 | status (D-02, D-07) | - | AppHeader and App tests |
+| 04-05 T2 | 4 | status (D-02) | T-04-13, T-04-14 | AppHeader tests, app smoke test |
+| 04-06 T1 | 5 | sync (D-04 to D-06) | T-04-17 to T-04-19 | VisitList and CaseFileView tests |
+| 04-06 T2 | 5 | sync (D-04) | T-04-19 | HomeView tests |
+| 04-07 T1 | 5 | sync (D-09) | T-04-22 | `cargo test patients::`, PatientFormView tests |
+| 04-07 T2 | 5 | offline (D-08, D-11) | T-04-20, T-04-21 | App and shell-components tests, app smoke test |
+| 04-08 T1 | 6 | all, criteria 1 to 5 | T-04-23 to T-04-25 | app smoke test with two windows |
+| 04-08 T2 | 6 | all | T-04-23 | full suite, core integration; two PCs by hand |
+
+The app smoke test runs once in each wave that changes what the real window shows (1, 4, 5 and 6), always in the last task that needs it. Waves 2 and 3 change nothing that only a real window can show; wave 4 covers them.
 
 ## Sampling Rate
 - **Per task commit:** the quick command for the touched side.
