@@ -100,6 +100,17 @@ async function open() {
   throw new Error('no page in the app window', { cause: lastError })
 }
 
+// Asks the window to close, as the X button does, and waits for the process to end by itself.
+async function close(app) {
+  const exited = once(app, 'exit', { signal: AbortSignal.timeout(10_000) })
+  execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' })
+  try {
+    await exited
+  } catch {
+    throw new Error('the app was still running 10 s after being asked to close')
+  }
+}
+
 async function waitFor(ws, ...texts) {
   const deadline = Date.now() + 30_000
   let text = ''
@@ -198,6 +209,27 @@ if (!existsSync(exe)) throw new Error(`${exe} is missing; run npm run app:build`
 
 const state = mkdtempSync(join(tmpdir(), 'icmed-app-smoke-'))
 let worker, app, ws
+
+async function logIn() {
+  await type(ws, 'input[type=password]', password)
+  await press(ws, 'Log in to Vasna')
+  await waitFor(ws, 'Vasna Unit', 'VAS-0001')
+}
+
+async function openFile(number, ...texts) {
+  await typeInField(ws, 'Find by patient code', number)
+  await press(ws, 'Open file')
+  return waitFor(ws, 'Back to patients', ...texts)
+}
+
+// Starts the app again after it ended, and logs in offline.
+async function reopen() {
+  ws.close()
+  ;({ app, ws } = await open())
+  await waitFor(ws, 'Log in to Vasna')
+  await logIn()
+}
+
 try {
   step(`start a local Worker on port ${WORKER_PORT}`)
   worker = await startLocalWorker({ persistTo: state, port: WORKER_PORT })
@@ -340,14 +372,11 @@ try {
   await waitFor(ws, 'Wrong password')
 
   step('the right password opens Home offline')
-  await type(ws, 'input[type=password]', password)
-  await press(ws, 'Log in to Vasna')
-  await waitFor(ws, 'Vasna Unit', 'VAS-0001', 'Test Patient')
+  await logIn()
+  await waitFor(ws, 'Test Patient')
 
   step('see the formatting again after the restart')
-  await typeInField(ws, 'Find by patient code', '2')
-  await press(ws, 'Open file')
-  await waitFor(ws, 'Back to patients', 'Patient Test', 'slant')
+  await openFile('2', 'Patient Test', 'slant')
   await expectFound(ws, 'formatting after a restart', textsOf('document.querySelector("article")', ['.rich-text b', '.rich-text i', '.rich-text u', '.rich-text li']), [
     ['strong', 'bold'],
     ['slant'],
@@ -358,9 +387,7 @@ try {
   await waitFor(ws, 'Recent patients', 'Test Patient')
 
   step('find the patient by code, with the button and with Enter')
-  await typeInField(ws, 'Find by patient code', '1')
-  await press(ws, 'Open file')
-  await waitFor(ws, 'Back to patients', 'Test Patient', NOTE)
+  await openFile('1', 'Test Patient', NOTE)
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Test Patient')
   await typeInField(ws, 'Find by patient code', '1')
@@ -376,12 +403,57 @@ try {
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Edited Patient')
 
-  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and the visits')
+  step('force-close the app in the middle of a note')
+  await openFile('1', 'Edited Patient', NOTE)
+  await press(ws, 'New visit')
+  await waitFor(ws, 'There is already a visit today')
+  // The dialog has to cover the patient bar, which is above the rest of the page.
+  await expectFound(ws, 'the dialog over the patient bar', `(() => {
+    const r = document.querySelector('.patient-bar').getBoundingClientRect()
+    return !!document.elementFromPoint(r.x + 1, r.y + 1).closest('.backdrop')
+  })()`, true)
+  await press(ws, 'Add second visit')
+  await waitFor(ws, 'Complain', 'Done')
+  await run(ws, `${boxOf('Complain')}.focus()`)
+  const words = []
+  const from = Date.now()
+  while (Date.now() < from + 4000) {
+    const word = `word${String(words.length).padStart(3, '0')}`
+    await send(ws, 'Input.insertText', { text: `${word} ` })
+    words.push({ word, at: Date.now() })
+    await sleep(Math.max(0, from + words.length * 100 - Date.now()))
+  }
+  const stoppedAt = Date.now()
+  await stop(app)
+  await reopen()
+  const after = await openFile('1', NOTE, words[0].word)
+  const lost = words.filter(({ word }) => !after.includes(word))
+  console.log(`  lost the last ${lost.length} of ${words.length} words`)
+  const overdue = lost.filter(({ at }) => stoppedAt - at > 2000)
+  if (overdue.length) throw new Error(`lost words typed over 2 s before the stop: ${overdue.map((w) => w.word)}`)
+
+  step('close the window in the middle of a note')
+  await press(ws, 'Edit')
+  await waitFor(ws, 'Done')
+  await typeInBox(ws, 'Complain', 'closingword')
+  await close(app)
+  await reopen()
+  await openFile('1', 'closingword')
+
+  step('close the window on Home, where nothing is being written')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients')
+  await close(app)
+  await reopen()
+
+  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and three visits')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
   const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
   const caseFiles = db.prepare('SELECT id, patient_id FROM case_files').all()
-  const visits = db.prepare('SELECT case_file_id, clinic_id, sync_status, complain, treatment, footnote FROM visits').all()
+  const visits = db
+    .prepare('SELECT case_file_id, clinic_id, sync_status, complain, treatment, footnote FROM visits ORDER BY visit_date')
+    .all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
   const rows = patients.map((p) => `${p.full_name} ${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
@@ -394,9 +466,10 @@ try {
   }
   const [file, formattedFile] = patients.map((p) => caseFiles.find((c) => c.patient_id === p.id))
   const summary = visits.map((v) => `${v.case_file_id} ${v.clinic_id} ${v.sync_status}`).sort().join()
-  const wanted = [file, formattedFile].map((f) => `${f.id} vasna pending`).sort().join()
+  const wanted = [file, file, formattedFile].map((f) => `${f.id} vasna pending`).sort().join()
   const note = visits.find((v) => v.case_file_id === file.id)
-  if (summary !== wanted || note.complain !== NOTE) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
+  // The first visit of the file still holds only what it had before the second was written.
+  if (summary !== wanted || note.complain !== NOTE || note.treatment || note.footnote) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
   const formatted = visits.find((v) => v.case_file_id === formattedFile.id)
   const tags = [formatted.complain, formatted.treatment, formatted.footnote].join('').match(/<[^>]*>/g) ?? []
   const refused = tags.filter((tag) => !ALLOWED.test(tag))
