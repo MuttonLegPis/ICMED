@@ -127,7 +127,7 @@ Plans:
   4. Earlier visits show as collapsed cards with date and preview, expand on click, and stay read-only until Edit; adding a visit never changes an earlier one
   5. For a returning patient, the last Footnote shows as a banner and one click copies the last Treatment into the new visit for editing
 
-**Plans**: 2/5 plans executed
+**Plans**: 3/5 plans executed
 
 Plans:
 **Wave 1**
@@ -135,7 +135,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 03-02-PLAN.md — Formatting toolbar, shortcuts and paste
-- [ ] 03-03-PLAN.md — Visit cards, Edit, and the question about a second visit today
+- [x] 03-03-PLAN.md — Visit cards, Edit, and the question about a second visit today
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 03-04-PLAN.md — Save timing, failed saves, and leaving or closing mid-note
@@ -232,7 +232,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Foundation and Unit Login | 11/11 | Complete    | 2026-12-28 |
 | 2. Patients and Case Files | 6/6 | Complete    | 2026-12-29 |
-| 3. Visit Notes | 2/5 | In Progress | - |
+| 3. Visit Notes | 3/5 | In Progress | - |
 | 4. Cross-Unit Sync | 0/TBD | Not started | - |
 | 5. Finding and Navigating | 0/TBD | Not started | - |
 | 6. Recovery, Printing and Clinic-Day Check | 0/TBD | Not started | - |

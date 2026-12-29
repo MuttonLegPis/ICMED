@@ -55,7 +55,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
   - Nothing is created until New Visit is clicked
   - Visit date and unit are added automatically
   - The three boxes are stacked full width and grow as you type
-- [ ] **REQ-visit-history**: A patient can have any number of visits, all kept in the case file
+- [x] **REQ-visit-history**: A patient can have any number of visits, all kept in the case file
   - Visits show as collapsed cards with the date and a short preview; click to expand
   - Past visits are read-only until Edit is clicked
   - Each visit is one row, edited in place, with no history of old text; a new visit never overwrites an earlier one (R2)
@@ -145,7 +145,7 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-patient-codes | Phase 2 | Complete |
 | REQ-case-file-page | Phase 2 | Complete |
 | REQ-visit-entry | Phase 3 | Pending |
-| REQ-visit-history | Phase 3 | Pending |
+| REQ-visit-history | Phase 3 | Complete |
 | REQ-rich-text | Phase 3 | Pending |
 | REQ-auto-save | Phase 3 | Pending |
 | REQ-repeat-last-treatment | Phase 3 | Pending |
