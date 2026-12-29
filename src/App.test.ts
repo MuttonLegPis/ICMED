@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { AdapterError, adapterKey } from './adapters/DataAdapter'
 import { MemoryAdapter } from './adapters/memory'
 import App from './App.vue'
+import { mayClose } from './before-close'
 import { createAppRouter } from './router'
 import type { SessionState } from './types/session'
 
@@ -134,4 +135,19 @@ test('a notice that arrives leaves the open form and its typed name alone', asyn
   await flushPromises()
   expect(app.get('h1').text()).toBe('New patient')
   expect((app.get('input[autocomplete="off"]').element as HTMLInputElement).value).toBe('Asha Patel')
+})
+
+test('App listens for the close request once, and stops when unmounted', async () => {
+  const adapter = answering(unlocked)
+  const stop = vi.fn()
+  const listen = vi.spyOn(adapter, 'onCloseRequested').mockResolvedValue(stop)
+  await start(adapter)
+  expect(listen).toHaveBeenCalledExactlyOnceWith(mayClose)
+  mounted.pop()!.unmount()
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+test('the app opens normally when listening for the close request fails', async () => {
+  const adapter = answering(unlocked, new MemoryAdapter({ errors: { onCloseRequested: new AdapterError('internal') } }))
+  expect((await start(adapter)).get('h1').text()).toBe('Patients')
 })

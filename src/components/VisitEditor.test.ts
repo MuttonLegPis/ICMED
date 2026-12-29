@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { RouterView } from 'vue-router'
 import { AdapterError, adapterKey, type Patient, type Visit, type VisitInput } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
+import { mayClose } from '../before-close'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
 
@@ -497,4 +498,143 @@ test('a save still queued when the card is removed writes the typed text', async
   view.unmount()
   await calls[0].ok()
   expect(calls.map((c) => c.input.complain)).toEqual(['a', 'ab'])
+})
+
+// Leaving the page and closing the window.
+const dialogOf = (view: VueWrapper) => view.find('[role="dialog"]')
+
+// The buttons of the leave dialog, after checking that it is the only one and what it says.
+function question(view: VueWrapper, second: string) {
+  expect(view.findAll('[role="dialog"]')).toHaveLength(1)
+  const dialog = dialogOf(view)
+  expect(dialog.get('h2').text()).toBe('This visit is not saved')
+  expect(dialog.get('p').text()).toBe('If you leave now, the text typed since the last save will be lost.')
+  const buttons = dialog.findAll('button')
+  expect(buttons.map((b) => b.text())).toEqual(['Stay on this page', second])
+  expect(document.activeElement).toBe(buttons[0].element)
+  return buttons
+}
+
+test.each([
+  ['Back to patients', 'home'],
+  ['Edit patient', 'patient-edit'],
+])('"%s" right after a keystroke saves first and asks nothing', async (label, route) => {
+  const { view, router, adapter, button, complain } = await writing()
+  type(complain, 'just typed')
+  await button(label).trigger('click')
+  await wait()
+  expect(router.currentRoute.value.name).toBe(route)
+  expect(dialogOf(view).exists()).toBe(false)
+  expect((await adapter.listVisits('a'))[0].complain).toBe('just typed')
+  await router.push({ name: 'patient', params: { id: 'a' } })
+  await wait()
+  expect(view.findAll('[role="textbox"]')).toHaveLength(0)
+  expect(view.get('article').text()).toContain('just typed')
+})
+
+test.each([
+  ['a failing save', 'text'],
+  ['a box over the limit', 'a'.repeat(100_001)],
+])('with %s, leaving asks first, and Stay or Escape keep the page and the text', async (_, text) => {
+  const { view, router, adapter, button, treatment } = await writing()
+  failing(adapter)
+  for (const stay of ['button', 'Escape']) {
+    treatment.focus()
+    type(treatment, text)
+    button('Back to patients').element.focus()
+    await button('Back to patients').trigger('click')
+    await wait()
+    const [first] = question(view, 'Leave without saving')
+    if (stay === 'button') await first.trigger('click')
+    else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await wait()
+    expect(dialogOf(view).exists()).toBe(false)
+    expect(router.currentRoute.value.name).toBe('patient')
+    expect(treatment.innerHTML).toBe(text)
+    expect(document.activeElement).toBe(treatment)
+  }
+})
+
+test('"Leave without saving" leaves, and nothing is written afterwards', async () => {
+  const { view, router, adapter, button, complain } = await writing()
+  const save = failing(adapter)
+  type(complain, 'given up')
+  await button('Back to patients').trigger('click')
+  await wait()
+  const [, leave] = question(view, 'Leave without saving')
+  save.mockRestore()
+  const after = vi.spyOn(adapter, 'saveVisit')
+  await leave.trigger('click')
+  await wait(5000)
+  window.dispatchEvent(new Event('blur'))
+  await wait()
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(after).not.toHaveBeenCalled()
+})
+
+test('a locked app leaves the page at once', async () => {
+  const { view, router, adapter, complain } = await writing()
+  failing(adapter)
+  type(complain, 'text')
+  setSession({ kind: 'locked', clinicId: 'vasna' })
+  await router.push({ name: 'home' })
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(dialogOf(view).exists()).toBe(false)
+})
+
+test('a close request while writing resolves true once the text is saved', async () => {
+  const { view, adapter, complain } = await writing()
+  const calls = held(adapter)
+  type(complain, 'just typed')
+  let answer: boolean | undefined
+  mayClose().then((value) => (answer = value))
+  await wait()
+  expect(answer).toBeUndefined()
+  await calls[0].ok()
+  expect(answer).toBe(true)
+  expect(dialogOf(view).exists()).toBe(false)
+})
+
+test('a close request with a failing save asks once, and a second request gets the same answer', async () => {
+  const { view, adapter, complain } = await writing()
+  failing(adapter)
+  complain.focus()
+  type(complain, 'text')
+  const answers: boolean[] = []
+  const request = () => mayClose().then((value) => answers.push(value))
+  request()
+  request()
+  await wait()
+  request()
+  await wait()
+  const [stay] = question(view, 'Close without saving')
+  expect(answers).toEqual([])
+  await stay.trigger('click')
+  await wait()
+  expect(answers).toEqual([false, false, false])
+  expect(document.activeElement).toBe(complain)
+
+  request()
+  await wait()
+  const [, close] = question(view, 'Close without saving')
+  await close.trigger('click')
+  await wait()
+  expect(answers.at(-1)).toBe(true)
+})
+
+test('a close request resolves true once no card is being written', async () => {
+  const { adapter, button, router, complain } = await writing()
+  type(complain, 'text')
+  await button('Done').trigger('click')
+  await wait()
+  failing(adapter)
+  expect(await mayClose()).toBe(true)
+
+  await button('New visit').trigger('click')
+  await wait()
+  // The visit of today is asked about first.
+  await button('Add second visit').trigger('click')
+  await wait()
+  await router.push({ name: 'home' })
+  expect(await mayClose()).toBe(true)
 })

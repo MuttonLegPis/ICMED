@@ -1,5 +1,5 @@
 import { emit } from '@tauri-apps/api/event'
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { DesktopSqliteAdapter } from './desktop'
 
@@ -106,4 +106,19 @@ test('onSessionChanged delivers payloads until it is stopped', async () => {
   await stop()
   await emit('session-changed', { kind: 'setup_required' })
   expect(seen.mock.calls).toEqual([[state]])
+})
+
+test.each([
+  [true, 1],
+  [false, 0],
+])('onCloseRequested: an answer of %s destroys the window %i times', async (answer, times) => {
+  mockWindows('main')
+  const commands: string[] = []
+  mockIPC((cmd) => void commands.push(cmd), { shouldMockEvents: true })
+  const mayClose = vi.fn(async () => answer)
+  await adapter.onCloseRequested(mayClose)
+  await emit('tauri://close-requested')
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(mayClose).toHaveBeenCalledOnce()
+  expect(commands.filter((cmd) => cmd === 'plugin:window|destroy')).toHaveLength(times)
 })
