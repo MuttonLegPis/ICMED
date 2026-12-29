@@ -96,3 +96,47 @@ node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit 
 
 - [ ] Close the app and uninstall icmed in Windows Settings > Apps > Installed apps. Leave the option to delete application data **unticked**. Expected: the app is removed.
 - [ ] Run the installer again and open icmed. Expected: it asks for the password, so the PC is still set up.
+
+## 11. Visit notes
+
+Do this section only in the development build (`target/debug/icmed.exe`, with its own data folder), **never in the
+installed app**: a test patient there stays marked to be sent, reaches the real records once sync exists, and "Reset
+this PC" refuses while such rows exist.
+
+On the dev PC, open **PowerShell** in the project folder and run these one at a time. Choose a throwaway password when
+asked. The last command keeps running; leave its window open.
+
+```powershell
+npm ci
+npm --prefix worker ci
+npm run app:build
+cd worker
+node node_modules/wrangler/bin/wrangler.js d1 migrations apply DB --local
+cd ..
+node scripts/account.mjs --unit vasna --local
+cd worker
+node node_modules/wrangler/bin/wrangler.js dev --ip 127.0.0.1 --port 8787 --var "JWT_SECRET:$(New-Guid)"
+```
+
+In a second PowerShell window in the project folder, delete the development data folder (the smoke test leaves one with
+a password nobody knows) and start the app:
+
+```powershell
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\com.icmed.clinic.dev" -ErrorAction SilentlyContinue
+.\target\debug\icmed.exe
+```
+
+Set it up with unit ID `vasna` and that password, then register an invented patient and press **New visit**.
+
+- [ ] Copy formatted text with a bullet list from Word and paste it into Complain. Expected: bold, italics, underline and bullets stay; colours, fonts and pictures do not.
+- [ ] Do the same with text from a web page. Expected: the same.
+- [ ] Press Ctrl+B, type, press Ctrl+B again; do the same with Ctrl+I and Ctrl+U. Expected: bold, italic and underlined text, and the matching button looks pressed while it is on.
+- [ ] Pick a past date in **Visit date** with the mouse, press **Done**, press **Edit**, then type another past date with the keyboard and press **Done**. Expected: each time the visit shows that date and sits in its place by date.
+- [ ] Type a note longer than the window. Expected: the formatting buttons stay just under the patient bar, and the cursor never hides behind them.
+- [ ] Type a few words and at once minimise the window, then bring it back. Expected: "Saved".
+- [ ] Type a few words and at once close the window. Open the app and log in. Expected: the words are there.
+- [ ] While typing, end icmed in Task Manager. Open it again and log in. Expected: the note is there; at most the last 2 seconds of typing are missing.
+- [ ] Set Windows Scale to 125%, then 150%, and open the case file with a visit that has a footnote and a **New visit**. Expected: text wraps, no button or "From" date is cut off, and there is no sideways scrolling. Set the scale back.
+- [ ] If the doctor writes in Gujarati: type a sentence with the Gujarati keyboard, close and reopen. Expected: the letters appear as typed and are still there.
+
+When you are done, stop the app and press Ctrl+C in the first window.

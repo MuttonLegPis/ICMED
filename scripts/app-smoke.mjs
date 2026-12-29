@@ -31,6 +31,9 @@ const WORD_HTML =
   '<img src="https://example.invalid/x.png"></p>' +
   '<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">· </span>first point</p>' +
   '<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">· </span>second point</p>'
+const FOOTNOTE = 'Invented footnote: ask about the allergy'
+const NEW_LINE = 'Invented new line'
+const PAST_DAY = '2026-01-15'
 const ALLOWED = /^<(\/?(b|i|u|ul|li|div)|br)>$/
 
 const step = (name) => console.log(`- ${name}`)
@@ -115,7 +118,7 @@ async function waitFor(ws, ...texts) {
   const deadline = Date.now() + 30_000
   let text = ''
   while (Date.now() < deadline) {
-    text = (await run(ws, 'document.body.innerText')) ?? ''
+    text = (await run(ws, 'document.body?.innerText')) ?? ''
     if (texts.every((wanted) => text.includes(wanted))) return text
     await sleep(250)
   }
@@ -403,6 +406,44 @@ try {
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Edited Patient')
 
+  step('see the last footnote, repeat the last treatment, undo it and date the visit back')
+  await openFile('2', 'Patient Test', 'slant')
+  const treatment = await run(ws, `[...document.querySelectorAll('article .label')]
+    .find((l) => l.textContent.trim() === 'Treatment').nextElementSibling.innerHTML`)
+  await press(ws, 'Edit')
+  await waitFor(ws, 'Done')
+  await typeInBox(ws, 'Footnote', FOOTNOTE)
+  await press(ws, 'Done')
+  // The card is read-only again, so the next press is not ignored.
+  await waitFor(ws, 'Hide')
+  await press(ws, 'New visit')
+  await waitFor(ws, 'There is already a visit today')
+  await press(ws, 'Add second visit')
+  await waitFor(ws, 'Footnote from', FOOTNOTE)
+  await typeInBox(ws, 'Treatment', NEW_LINE)
+  await press(ws, 'Repeat last treatment')
+  // The first line, the old formatting anywhere in the box, and whether the button can be pressed.
+  const repeated = `((box) => [
+    box.innerText.split('\\n')[0],
+    ${textsOf('box', ['b', 'li'])},
+    [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Repeat last treatment').disabled,
+  ])(${boxOf('Treatment')})`
+  await expectFound(ws, 'Repeat last treatment', repeated, [NEW_LINE, [['bold'], ['itemZ']], true])
+  await pressCtrl(ws, 'z')
+  await expectFound(ws, 'Ctrl+Z after Repeat', repeated, [NEW_LINE, [[], []], true])
+  await run(ws, `(() => {
+    const field = document.querySelector('input[type=date]')
+    field.focus()
+    field.value = '${PAST_DAY}'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await press(ws, 'Done')
+  await waitFor(ws, 'Thursday, 15 January 2026')
+  await expectFound(ws, 'the visit dated back is below the other',
+    `[...document.querySelectorAll('article h3')].map((h) => h.textContent.includes('15 January 2026'))`, [false, true])
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients')
+
   step('force-close the app in the middle of a note')
   await openFile('1', 'Edited Patient', NOTE)
   await press(ws, 'New visit')
@@ -446,13 +487,13 @@ try {
   await close(app)
   await reopen()
 
-  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and three visits')
+  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and four visits')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
   const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
   const caseFiles = db.prepare('SELECT id, patient_id FROM case_files').all()
   const visits = db
-    .prepare('SELECT case_file_id, clinic_id, sync_status, complain, treatment, footnote FROM visits ORDER BY visit_date')
+    .prepare('SELECT case_file_id, clinic_id, sync_status, visit_date, complain, treatment, footnote FROM visits ORDER BY visit_date')
     .all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
@@ -466,11 +507,16 @@ try {
   }
   const [file, formattedFile] = patients.map((p) => caseFiles.find((c) => c.patient_id === p.id))
   const summary = visits.map((v) => `${v.case_file_id} ${v.clinic_id} ${v.sync_status}`).sort().join()
-  const wanted = [file, file, formattedFile].map((f) => `${f.id} vasna pending`).sort().join()
+  const wanted = [file, file, formattedFile, formattedFile].map((f) => `${f.id} vasna pending`).sort().join()
   const note = visits.find((v) => v.case_file_id === file.id)
   // The first visit of the file still holds only what it had before the second was written.
   if (summary !== wanted || note.complain !== NOTE || note.treatment || note.footnote) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
-  const formatted = visits.find((v) => v.case_file_id === formattedFile.id)
+  // Ordered by date, so the visit dated back comes first.
+  const [dated, formatted] = visits.filter((v) => v.case_file_id === formattedFile.id)
+  const indiaDay = new Date(Date.parse(dated.visit_date) + 5.5 * 3_600_000).toISOString().slice(0, 10)
+  if (indiaDay !== PAST_DAY || formatted.treatment !== treatment) {
+    throw new Error(`after Repeat and a changed date: ${JSON.stringify({ dated, formatted })}`)
+  }
   const tags = [formatted.complain, formatted.treatment, formatted.footnote].join('').match(/<[^>]*>/g) ?? []
   const refused = tags.filter((tag) => !ALLOWED.test(tag))
   if (!tags.length || refused.length) throw new Error(`stored formatting: found ${JSON.stringify(refused)} in ${JSON.stringify(formatted)}`)
