@@ -59,10 +59,10 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
   - Visits show as collapsed cards with the date and a short preview; click to expand
   - Past visits are read-only until Edit is clicked
   - Each visit is one row, edited in place, with no history of old text; a new visit never overwrites an earlier one (R2)
-- [ ] **REQ-rich-text**: Complain, Treatment and Footnote are lightweight rich-text boxes
+- [x] **REQ-rich-text**: Complain, Treatment and Footnote are lightweight rich-text boxes
   - Bold, italics, underline, bullet lists and free text are supported
   - Formatting survives saving and syncing
-- [ ] **REQ-auto-save**: Notes save automatically while typing
+- [x] **REQ-auto-save**: Notes save automatically while typing
   - Notes are saved every 1-2 s while typing
   - Accidental closes and power cuts do not lose saved notes
 - [ ] **REQ-repeat-last-treatment**: One click copies the previous visit's Treatment into the new visit, where it can be edited
@@ -146,8 +146,8 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-case-file-page | Phase 2 | Complete |
 | REQ-visit-entry | Phase 3 | Pending |
 | REQ-visit-history | Phase 3 | Complete |
-| REQ-rich-text | Phase 3 | Pending |
-| REQ-auto-save | Phase 3 | Pending |
+| REQ-rich-text | Phase 3 | Complete |
+| REQ-auto-save | Phase 3 | Complete |
 | REQ-repeat-last-treatment | Phase 3 | Pending |
 | REQ-pinned-footnote | Phase 3 | Pending |
 | REQ-offline-operation | Phase 4 | Pending |
