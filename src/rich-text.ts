@@ -82,6 +82,21 @@ export function bullet() {
   for (let i = 0; i < at; i++) selection.modify('move', 'forward', 'character')
 }
 
+/** Adds sanitized HTML below the box's text. The box must have focus. */
+export function append(box: HTMLElement, html: string) {
+  if (box.textContent!.trim()) {
+    // Without an empty line of its own the browser joins the text to the last line, or puts it in a list item.
+    let line = box.lastChild as HTMLElement
+    if (!(line.nodeName === 'DIV' && line.innerHTML === '<br>')) {
+      line = box.appendChild(document.createElement('div'))
+      line.append(document.createElement('br'))
+    }
+    getSelection()!.collapse(line, 0)
+  } else getSelection()!.selectAllChildren(box)
+  // A browser command, so that one Ctrl+Z takes it out again.
+  document.execCommand('insertHTML', false, html)
+}
+
 /** The text on one line. The input must be sanitized. */
 export function plainText(html: string): string {
   // A space at each block edge, or textContent joins the words of neighbouring blocks.

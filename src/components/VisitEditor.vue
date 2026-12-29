@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAdapter, type Visit } from '../adapters/DataAdapter'
 import { setBeforeClose } from '../before-close'
-import { istToday } from '../ist-date'
+import { formatIstDate, istToday } from '../ist-date'
 import { BAD_VISIT_DATE, boxTooLong, TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
-import { BOX_LIMIT, bullet, plainText, sanitize } from '../rich-text'
+import { append, BOX_LIMIT, bullet, plainText, sanitize } from '../rich-text'
 import { useSession } from '../session'
 import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
+import NoticeBanner from './NoticeBanner.vue'
 import TextField from './TextField.vue'
 
-const props = defineProps<{ patientId: string; visit: Visit; isNew: boolean }>()
+// others: this patient's other visits, newest first.
+const props = defineProps<{ patientId: string; visit: Visit; others: Visit[]; isNew: boolean }>()
 const emit = defineEmits<{ saved: [visit: Visit]; done: [] }>()
 
 const BOXES = { complain: 'Complain', treatment: 'Treatment', footnote: 'Footnote' } as const
@@ -55,6 +57,17 @@ const draft = {
 }
 let written = cleaned(draft)
 let stored = !props.isNew
+
+// For a new visit: the newest one, from either unit, dated on or before it, whose box has text.
+const earlier = (key: 'treatment' | 'footnote') =>
+  computed(() =>
+    props.isNew
+      ? props.others.find((v) => istToday(new Date(v.visitDate)) <= date.value && clean(v[key]))
+      : undefined,
+  )
+const reminder = earlier('footnote')
+const lastTreatment = earlier('treatment')
+const repeated = ref(false) // once per card, so a double click cannot add it twice
 
 const status = ref<'' | 'saving' | 'saved' | 'failed'>('')
 const problem = ref('') // why the last save failed, '' when it did not
@@ -180,13 +193,24 @@ function paste(key: Box, event: ClipboardEvent) {
     holder.textContent = value
     stored = holder.innerHTML.replace(/\r?\n/g, '<div></div>')
   }
+  if (fits(key, stored)) document.execCommand(html ? 'insertHTML' : 'insertText', false, value)
+}
+
+// False, with the message under the box, when the box cannot take that much more.
+function fits(key: Box, added: string) {
   // shortcut: a selection the paste would replace is counted too, so pasting over selected text in a
   // nearly full box can be refused; subtract the selection's HTML if that ever happens.
-  if (sanitize(boxes[key]!.innerHTML).length + stored.length > BOX_LIMIT) {
-    refused.value[key] = true
-    return
-  }
-  document.execCommand(html ? 'insertHTML' : 'insertText', false, value)
+  if (sanitize(boxes[key]!.innerHTML).length + added.length <= BOX_LIMIT) return true
+  refused.value[key] = true
+  return false
+}
+
+function repeat() {
+  const html = sanitize(lastTreatment.value!.treatment)
+  if (!fits('treatment', html)) return
+  repeated.value = true
+  boxes.treatment!.focus()
+  append(boxes.treatment!, html)
 }
 
 function input(key: Box) {
@@ -290,6 +314,10 @@ defineExpose({ flush, finish, focus })
 
 <template>
   <article ref="card" class="card">
+    <NoticeBanner v-if="reminder" class="reminder">
+      <div class="label">Footnote from {{ formatIstDate(new Date(reminder.visitDate)) }}</div>
+      <div class="rich-text" v-html="sanitize(reminder.footnote)" />
+    </NoticeBanner>
     <div class="date">
       <TextField
         ref="dateField"
@@ -332,7 +360,15 @@ defineExpose({ flush, finish, focus })
       </div>
     </div>
     <div v-for="(label, key) in BOXES" :key="key" class="field">
-      <div :id="`${id}-${key}`" class="label">{{ label }}</div>
+      <div class="head">
+        <div :id="`${id}-${key}`" class="label">{{ label }}</div>
+        <div v-if="key === 'treatment' && lastTreatment" class="repeat">
+          <AppButton variant="secondary" :disabled="repeated" @mousedown.prevent @click="repeat">
+            Repeat last treatment
+          </AppButton>
+          <span class="muted">From {{ formatIstDate(new Date(lastTreatment.visitDate)) }}</span>
+        </div>
+      </div>
       <div
         :ref="(el) => (boxes[key] = el as HTMLElement)"
         class="box rich-text"
@@ -371,6 +407,11 @@ defineExpose({ flush, finish, focus })
   scroll-margin-top: calc(-1 * var(--toolbar-height));
 }
 
+.card > .reminder {
+  border: var(--accent-line-width) solid var(--color-accent);
+  border-radius: var(--radius-control);
+}
+
 /* No z-index: the patient bar has to stay above. */
 .tools {
   position: sticky;
@@ -397,11 +438,17 @@ defineExpose({ flush, finish, focus })
 
 .row,
 .group,
-.state {
+.state,
+.head,
+.repeat {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
+}
+
+.head {
+  justify-content: space-between;
 }
 
 .state {

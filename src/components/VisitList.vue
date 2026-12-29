@@ -173,6 +173,7 @@ const done = () =>
           :ref="(el) => el && (editor = el as InstanceType<typeof VisitEditor>)"
           :patient-id="patient.id"
           :visit="visit"
+          :others="visits.filter((v) => v.id !== visit.id)"
           :is-new="visit.id === added"
           @saved="saved"
           @done="done"
