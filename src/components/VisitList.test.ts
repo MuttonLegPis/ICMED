@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 import { AdapterError, adapterKey, type Patient } from '../adapters/DataAdapter'
-import { MemoryAdapter, type MemoryOptions } from '../adapters/memory'
+import { MemoryAdapter, type MemoryData, type MemoryOptions } from '../adapters/memory'
 import { istToday } from '../ist-date'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
@@ -218,5 +218,138 @@ test('visits that cannot be read offer no New visit', async () => {
   const { view } = await open(withPatient({ errors: { listVisits: new AdapterError('internal') } }))
   expect(view.text()).toContain('Could not load visits.')
   expect(button(view, 'New visit')).toBeUndefined()
+  expect(view.text()).not.toContain('No visits yet')
+})
+
+const stored = (id: string, visitDate: string, fields: Partial<MemoryData['visits'][number]> = {}) => ({
+  id,
+  patientId: 'a',
+  clinicId: 'vasna' as const,
+  visitDate,
+  complain: '',
+  treatment: '',
+  footnote: '',
+  ...fields,
+})
+
+const headers = (view: View) => view.findAll('button[aria-expanded]')
+const expandedStates = (view: View) => headers(view).map((h) => h.attributes('aria-expanded'))
+const cardTexts = (view: View) => view.findAll('article').map((card) => card.text())
+
+test('visits are listed newest first, the newest open, and each card opens on its own', async () => {
+  const visits = [
+    stored('b', '2026-12-02T05:00:00.000Z', { complain: 'Middle' }),
+    stored('c', '2026-12-03T05:00:00.000Z', { complain: 'Newest' }),
+    stored('a', '2026-12-01T05:00:00.000Z', { complain: 'Oldest' }),
+  ]
+  const { view } = await open(withPatient({ visits }))
+  expect(cardTexts(view).map((text) => text.match(/Newest|Middle|Oldest/)![0])).toEqual(['Newest', 'Middle', 'Oldest'])
+  expect(expandedStates(view)).toEqual(['true', 'false', 'false'])
+
+  await headers(view)[2].trigger('click')
+  expect(expandedStates(view)).toEqual(['true', 'false', 'true'])
+  await headers(view)[0].trigger('click')
+  expect(expandedStates(view)).toEqual(['false', 'false', 'true'])
+})
+
+test('a card header has the India date, the unit that wrote it and Show or Hide, without a time', async () => {
+  const visits = [stored('v', '2026-11-30T19:00:00.000Z', { clinicId: 'vadodara' })]
+  const { view } = await open(withPatient({ visits }))
+  const header = view.get('h3 > button[aria-expanded]')
+  expect(header.text()).toContain('Tuesday, 1 December 2026 Vadodara')
+  expect(header.text()).not.toMatch(/\d:\d\d/)
+  const toggle = header.get('[aria-hidden="true"]')
+  expect(toggle.text()).toBe('Hide')
+  await header.trigger('click')
+  expect(toggle.text()).toBe('Show')
+})
+
+test.each([
+  [
+    { complain: '<div>Cough</div><div>at night</div>', treatment: 'Rest<ul><li>fluids</li><li>steam</li></ul>', footnote: 'x' },
+    ['Complain: Cough at night', 'Treatment: Rest fluids steam'],
+  ],
+  [{ treatment: 'Rest<br>well', complain: '<div><br></div>' }, ['Treatment: Rest well']],
+  [{ footnote: 'Call back' }, ['No complain or treatment written']],
+  [{}, ['No notes written']],
+])('a collapsed card previews %j', async (fields, lines) => {
+  const { view } = await open(withPatient({ visits: [stored('v', '2026-12-01T05:00:00.000Z', fields)] }))
+  await headers(view)[0].trigger('click')
+  expect(view.findAll('article p').map((p) => p.text())).toEqual(lines)
+  expect(view.find('.rich-text').exists()).toBe(false)
+  expect(button(view, 'Edit')).toBeUndefined()
+})
+
+test('an expanded card shows the formatted text, without empty sections and with nothing to type in', async () => {
+  const visits = [
+    stored('b', '2026-12-02T05:00:00.000Z', { complain: '<b>Cough</b>', footnote: '<ul><li>Call</li></ul>' }),
+    stored('a', '2026-12-01T05:00:00.000Z'),
+  ]
+  const { view } = await open(withPatient({ visits }))
+  await headers(view)[1].trigger('click')
+  const [full, empty] = view.findAll('article')
+  expect(full.findAll('.label').map((p) => p.text())).toEqual(['Complain', 'Footnote'])
+  expect(full.findAll('.rich-text').map((el) => el.element.innerHTML)).toEqual(['<b>Cough</b>', '<ul><li>Call</li></ul>'])
+  expect(empty.text()).toContain('No notes written')
+  expect(empty.find('.label').exists()).toBe(false)
+  expect(view.find('[contenteditable]').exists()).toBe(false)
+  expect(full.get('button.secondary').attributes('aria-label')).toBe('Edit visit of Wednesday, 2 December 2026')
+})
+
+test('hostile markup shows as text, without attributes, in the preview and in the section', async () => {
+  const complain = '<b onclick="x()" style="color:red">Bold</b><script>alert(1)</script><img src="x" onerror="x()">'
+  const { view } = await open(withPatient({ visits: [stored('v', '2026-12-01T05:00:00.000Z', { complain })] }))
+  expect(view.get('.rich-text').element.innerHTML).toBe('<b>Bold</b>')
+  await headers(view)[0].trigger('click')
+  const preview = view.get('article p')
+  expect(preview.text()).toBe('Complain: Bold')
+  expect(view.find('article script, article img, article [onclick], article [style]').exists()).toBe(false)
+})
+
+test('all of 60 visits are listed', async () => {
+  const visits = Array.from({ length: 60 }, (_, i) => stored(`v${i}`, new Date(Date.UTC(2026, 0, i + 1)).toISOString()))
+  const { view } = await open(withPatient({ visits }))
+  expect(view.findAll('article')).toHaveLength(60)
+})
+
+test('before the answer the section has its heading and nothing else', async () => {
+  const adapter = withPatient()
+  vi.spyOn(adapter, 'listVisits').mockReturnValue(new Promise(() => {}))
+  const { view } = await open(adapter)
+  expect(view.get('section').text()).toBe('Visits')
+  expect(view.find('section button').exists()).toBe(false)
+})
+
+test('a failed load is tried again, and focus goes to the heading or back to Try again', async () => {
+  const adapter = withPatient({ visits: [stored('v', '2026-12-01T05:00:00.000Z', { complain: 'Cough' })] })
+  const list = vi.spyOn(adapter, 'listVisits').mockRejectedValue(new AdapterError('internal'))
+  const { view } = await open(adapter)
+  expect(view.get('section [role="alert"]').text()).toBe('Could not load visits.')
+
+  await button(view, 'Try again').trigger('click')
+  await settle()
+  expect(document.activeElement).toBe(button(view, 'Try again').element)
+
+  list.mockRestore()
+  await button(view, 'Try again').trigger('click')
+  await settle()
+  expect(view.text()).toContain('Cough')
+  expect(expandedStates(view)).toEqual(['true'])
+  expect(view.text()).not.toContain('Could not load visits.')
+  expect(document.activeElement).toBe(view.get('section h2').element)
+})
+
+test('an answer that arrives after the page was left does nothing', async () => {
+  const adapter = withPatient()
+  let answer!: (visits: []) => void
+  vi.spyOn(adapter, 'listVisits').mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const { view, router } = await open(adapter)
+  await button(view, 'Back to patients').trigger('click')
+  await settle()
+  const focused = document.activeElement
+  answer([])
+  await settle()
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(document.activeElement).toBe(focused)
   expect(view.text()).not.toContain('No visits yet')
 })
