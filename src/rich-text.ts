@@ -64,20 +64,21 @@ export function sanitize(html: string): string {
   return out.innerHTML
 }
 
-/** The bullet list command. Chromium moves the caret to the line start, so it is put back. */
+/** The bullet list command. Chromium moves the caret to the paragraph start, so it is put back. Counting
+ * from the visual line would not do: the indent moves where a long line wraps. */
 export function bullet() {
   const selection = getSelection()!
-  let at: number | undefined // characters from the line start
+  let at: number | undefined // characters from the paragraph start
   if (selection.isCollapsed) {
     const caret = selection.getRangeAt(0).cloneRange()
-    selection.modify('extend', 'backward', 'lineboundary')
+    selection.modify('extend', 'backward', 'paragraphboundary')
     at = selection.toString().length
     selection.removeAllRanges()
     selection.addRange(caret)
   }
   document.execCommand('insertUnorderedList')
   if (at === undefined) return
-  selection.modify('move', 'backward', 'lineboundary')
+  selection.modify('move', 'backward', 'paragraphboundary')
   for (let i = 0; i < at; i++) selection.modify('move', 'forward', 'character')
 }
 

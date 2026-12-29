@@ -22,6 +22,16 @@ const localAppData = process.env.LOCALAPPDATA ?? ''
 const dataDir = join(localAppData, DEV_ID)
 const password = randomBytes(18).toString('base64url')
 const NOTE = 'Invented complaint: mild cough for two days'
+// Long enough to wrap, so that the bullet indent moves the line breaks.
+const LONG = Array.from({ length: 60 }, (_, i) => `invented${i}`).join(' ')
+const LONG_MARKED = `${LONG.slice(0, 400)}Z${LONG.slice(400)}`
+// The shape of Word's clipboard: styled spans, an image and list paragraphs.
+const WORD_HTML =
+  '<p class="MsoNormal">Known <span style="font-weight:bold">strong</span> <span style="color:red">red</span>' +
+  '<img src="https://example.invalid/x.png"></p>' +
+  '<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">· </span>first point</p>' +
+  '<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">· </span>second point</p>'
+const ALLOWED = /^<(\/?(b|i|u|ul|li|div)|br)>$/
 
 const step = (name) => console.log(`- ${name}`)
 
@@ -117,10 +127,59 @@ const typeInField = (ws, label, text) =>
   typeInto(ws, `[...document.querySelectorAll('label')].find((l) => l.textContent.trim() === '${label}').control`, text)
 
 // A box is found by its label too, but it has no select().
+const boxOf = (label) =>
+  `[...document.querySelectorAll('[role=textbox]')].find((b) => document.getElementById(b.getAttribute('aria-labelledby')).textContent.trim() === '${label}')`
+
 async function typeInBox(ws, label, text) {
-  await run(ws, `[...document.querySelectorAll('[role=textbox]')].find((b) => document.getElementById(b.getAttribute('aria-labelledby')).textContent.trim() === '${label}').focus()`)
+  await run(ws, `${boxOf(label)}.focus()`)
   await send(ws, 'Input.insertText', { text })
 }
+
+async function typeKeys(ws, text) {
+  for (const char of text) {
+    await send(ws, 'Input.dispatchKeyEvent', { type: 'keyDown', key: char, text: char })
+    await send(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', key: char })
+  }
+}
+
+async function pressCtrl(ws, letter) {
+  const code = letter.toUpperCase()
+  const key = { key: letter, code: `Key${code}`, windowsVirtualKeyCode: code.charCodeAt(0), modifiers: 2 }
+  await send(ws, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
+  await send(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+}
+
+// A real mouse click, which would take the focus from the box if the button let it.
+async function click(ws, label) {
+  const { x, y } = await run(ws, `(() => {
+    const r = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  })()`)
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await send(ws, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+  }
+}
+
+async function expectFound(ws, what, expression, wanted) {
+  const found = JSON.stringify(await run(ws, expression))
+  if (found !== JSON.stringify(wanted)) throw new Error(`${what}: found ${found}`)
+}
+
+// The page has scrolled, the tool row is still under the patient bar, and the caret is below the row.
+const IN_VIEW = `(() => {
+  const bar = document.querySelector('.patient-bar').getBoundingClientRect()
+  const tools = document.querySelector('[role=group]').closest('.tools').getBoundingClientRect()
+  const selection = getSelection()
+  let caret = selection.getRangeAt(0).getBoundingClientRect()
+  // An empty line has no caret rectangle of its own.
+  if (!caret.height) caret = selection.anchorNode.getBoundingClientRect()
+  const ok = scrollY > 0 && Math.abs(tools.top - bar.bottom) <= 1 && caret.top >= tools.bottom - 1 && caret.bottom <= innerHeight + 1
+  return ok || { scrollY, bar: bar.bottom, tools: [tools.top, tools.bottom], caret: [caret.top, caret.bottom], innerHeight }
+})()`
+
+// The text of every element of each tag that the selector reaches.
+const textsOf = (scope, tags) =>
+  `${JSON.stringify(tags)}.map((tag) => [...${scope}.querySelectorAll(tag)].map((e) => e.textContent.trim()))`
 
 const press = (ws, label) =>
   run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click()`)
@@ -207,6 +266,67 @@ try {
   await typeInBox(ws, 'Complain', NOTE)
   await waitFor(ws, 'Saved')
 
+  step('format a note by key, button and paste')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients', 'Patient Test')
+  await press(ws, 'Patient Test')
+  await waitFor(ws, 'Back to patients', 'No visits yet')
+  await press(ws, 'New visit')
+  await waitFor(ws, 'Complain', 'Done')
+  await run(ws, `${boxOf('Treatment')}.focus()`)
+  await typeKeys(ws, 'rest ')
+  for (const [letter, word] of [['b', 'bold'], ['i', 'slant'], ['u', 'under']]) {
+    await pressCtrl(ws, letter)
+    await typeKeys(ws, word)
+    await pressCtrl(ws, letter)
+    await typeKeys(ws, ' ')
+  }
+  await expectFound(ws, 'Ctrl+B, Ctrl+I and Ctrl+U', textsOf(boxOf('Treatment'), ['b', 'i', 'u']), [['bold'], ['slant'], ['under']])
+
+  await pressEnter(ws)
+  await typeKeys(ws, 'item')
+  await click(ws, 'Bullet list')
+  await typeKeys(ws, 'Z')
+  await expectFound(ws, 'the Bullet list button', textsOf(boxOf('Treatment'), ['li']), [['itemZ']])
+
+  // The caret in the middle of a wrapped line has to stay at the same character.
+  await typeInBox(ws, 'Footnote', LONG)
+  await run(ws, `getSelection().collapse(${boxOf('Footnote')}.firstChild, 400)`)
+  await click(ws, 'Bullet list')
+  await typeKeys(ws, 'Z')
+  await expectFound(ws, 'a bullet on a wrapped line', textsOf(boxOf('Footnote'), ['li']), [[LONG_MARKED]])
+
+  await run(ws, `(() => {
+    const data = new DataTransfer()
+    data.setData('text/html', ${JSON.stringify(WORD_HTML)})
+    const box = ${boxOf('Complain')}
+    box.focus()
+    box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })()`)
+  await expectFound(ws, 'a paste from Word', textsOf(boxOf('Complain'), ['b', 'li', 'img', '[style]']), [
+    ['strong'],
+    ['first point', 'second point'],
+    [],
+    [],
+  ])
+
+  // Down past the bottom of the window, then back up with the arrow key.
+  await run(ws, `${boxOf('Footnote')}.focus(); getSelection().selectAllChildren(${boxOf('Footnote')}); getSelection().collapseToEnd()`)
+  for (let i = 0; i < 40; i++) await pressEnter(ws)
+  await typeKeys(ws, 'end')
+  await expectFound(ws, 'typing below the window', IN_VIEW, true)
+  const up = { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 }
+  for (let i = 0; i < 42; i++) {
+    await send(ws, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...up })
+    await send(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', ...up })
+  }
+  await expectFound(ws, 'moving the caret back up', IN_VIEW, true)
+
+  await waitFor(ws, 'Saved')
+  await press(ws, 'Done')
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients')
+
   step('stop the app and the Worker, then start the app again')
   ws.close()
   await stop(app)
@@ -223,6 +343,19 @@ try {
   await type(ws, 'input[type=password]', password)
   await press(ws, 'Log in to Vasna')
   await waitFor(ws, 'Vasna Unit', 'VAS-0001', 'Test Patient')
+
+  step('see the formatting again after the restart')
+  await typeInField(ws, 'Find by patient code', '2')
+  await press(ws, 'Open file')
+  await waitFor(ws, 'Back to patients', 'Patient Test', 'slant')
+  await expectFound(ws, 'formatting after a restart', textsOf('document.querySelector("article")', ['.rich-text b', '.rich-text i', '.rich-text u', '.rich-text li']), [
+    ['strong', 'bold'],
+    ['slant'],
+    ['under'],
+    ['first point', 'second point', 'itemZ', LONG_MARKED],
+  ])
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Recent patients', 'Test Patient')
 
   step('find the patient by code, with the button and with Enter')
   await typeInField(ws, 'Find by patient code', '1')
@@ -243,12 +376,12 @@ try {
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Edited Patient')
 
-  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and the visit')
+  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and the visits')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
   const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
   const caseFiles = db.prepare('SELECT id, patient_id FROM case_files').all()
-  const visits = db.prepare('SELECT case_file_id, clinic_id, sync_status, complain FROM visits').all()
+  const visits = db.prepare('SELECT case_file_id, clinic_id, sync_status, complain, treatment, footnote FROM visits').all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
   const rows = patients.map((p) => `${p.full_name} ${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
@@ -259,9 +392,15 @@ try {
   if (ids(caseFiles.map((c) => c.patient_id)) !== ids(patients.map((p) => p.id))) {
     throw new Error(`unexpected case files: ${JSON.stringify(caseFiles)}`)
   }
-  const file = caseFiles.find((c) => c.patient_id === patients[0].id)
-  const found = visits.map((v) => `${v.case_file_id} ${v.clinic_id} ${v.sync_status} ${v.complain}`).join()
-  if (found !== `${file.id} vasna pending ${NOTE}`) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
+  const [file, formattedFile] = patients.map((p) => caseFiles.find((c) => c.patient_id === p.id))
+  const summary = visits.map((v) => `${v.case_file_id} ${v.clinic_id} ${v.sync_status}`).sort().join()
+  const wanted = [file, formattedFile].map((f) => `${f.id} vasna pending`).sort().join()
+  const note = visits.find((v) => v.case_file_id === file.id)
+  if (summary !== wanted || note.complain !== NOTE) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
+  const formatted = visits.find((v) => v.case_file_id === formattedFile.id)
+  const tags = [formatted.complain, formatted.treatment, formatted.footnote].join('').match(/<[^>]*>/g) ?? []
+  const refused = tags.filter((tag) => !ALLOWED.test(tag))
+  if (!tags.length || refused.length) throw new Error(`stored formatting: found ${JSON.stringify(refused)} in ${JSON.stringify(formatted)}`)
 } finally {
   step('stop the app and the Worker')
   ws?.close()

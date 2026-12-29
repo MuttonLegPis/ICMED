@@ -1,6 +1,6 @@
 // All note text here is invented.
-import { describe, expect, test } from 'vitest'
-import { BOX_LIMIT, plainText, sanitize } from './rich-text'
+import { describe, expect, test, vi } from 'vitest'
+import { BOX_LIMIT, bullet, plainText, sanitize } from './rich-text'
 
 const ALLOWED = ['B', 'I', 'U', 'UL', 'LI', 'DIV', 'BR']
 
@@ -151,4 +151,19 @@ describe('every v-html value is sanitized', () => {
     expect(views['/src/components/VisitCard.vue']).toContain('v-html="sanitize(')
     expect(Object.entries(views).filter(([, source]) => showsUnsanitized(source)).map(([path]) => path)).toEqual([])
   })
+})
+
+// What the commands do is checked in the real window (scripts/app-smoke.mjs); jsdom has no editor.
+test('a bullet counts the caret from the paragraph start, so wrapping cannot move it', () => {
+  const box = document.body.appendChild(document.createElement('div'))
+  box.textContent = 'item'
+  getSelection()!.collapse(box.firstChild, 4)
+  const moved = vi.spyOn(Selection.prototype, 'modify')
+  bullet()
+  expect(moved.mock.calls).toEqual([
+    ['extend', 'backward', 'paragraphboundary'],
+    ['move', 'backward', 'paragraphboundary'],
+  ])
+  moved.mockRestore()
+  box.remove()
 })
