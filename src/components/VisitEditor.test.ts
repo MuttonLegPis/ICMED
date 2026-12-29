@@ -881,3 +881,25 @@ test('hostile markup in an old note comes through neither the banner nor Repeat'
   await repeatOf(view)!.trigger('click')
   expect(run.mock.calls[0][2]).toBe('<b>Bold</b>')
 })
+
+test('undoing Repeat removes its empty line and offers Repeat again', async () => {
+  const { view, treatment } = await both({ treatment: 'dose' }, {})
+  inserting()
+  treatment.innerHTML = 'mine'
+  await repeatOf(view)!.trigger('click')
+  // What Ctrl+Z leaves in the real window.
+  treatment.innerHTML = 'mine<div><br></div>'
+  treatment.dispatchEvent(new InputEvent('input', { inputType: 'historyUndo', bubbles: true }))
+  await nextTick()
+  expect(treatment.innerHTML).toBe('mine')
+  expect(repeatOf(view)!.attributes('disabled')).toBeUndefined()
+})
+
+test('a visit dated after today closes with Done when its date is left alone', async () => {
+  const { view, button } = await returning(past('f', '2999-05-05T05:00:00.000Z', { complain: 'cough' }))
+  await button('Edit').trigger('click')
+  await flushPromises()
+  await button('Done').trigger('click')
+  await flushPromises()
+  expect(view.findAll('[role="textbox"]')).toHaveLength(0)
+})

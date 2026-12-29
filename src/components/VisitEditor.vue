@@ -82,7 +82,10 @@ let kept = 0
 let givenUp = false // the doctor chose to leave without saving
 
 async function write() {
-  if (givenUp) return true
+  if (givenUp) {
+    kept = typed // or flush() would loop for ever
+    return true
+  }
   const at = typed
   try {
     const next = cleaned(draft)
@@ -131,7 +134,8 @@ function applyDate() {
   today.value = istToday() // midnight may have passed
   const value = dateValue.value
   // The length refuses a six-digit year, which would pass the string comparison.
-  badDate.value = !(value.length === 10 && value >= '1900-01-01' && value <= today.value)
+  // An unchanged date is never bad: a PC with a wrong clock may have written a future one.
+  badDate.value = value !== date.value && !(value.length === 10 && value >= '1900-01-01' && value <= today.value)
   if (badDate.value || value === date.value) return
   date.value = value
   changed()
@@ -205,17 +209,26 @@ function fits(key: Box, added: string) {
   return false
 }
 
+let beforeRepeat: string | undefined // the Treatment box before Repeat
+
 function repeat() {
   const html = sanitize(lastTreatment.value!.treatment)
   if (!fits('treatment', html)) return
   repeated.value = true
+  beforeRepeat = boxes.treatment!.innerHTML
   boxes.treatment!.focus()
   append(boxes.treatment!, html)
 }
 
-function input(key: Box) {
+function input(key: Box, event: Event) {
+  const box = boxes[key]!
   refused.value[key] = false
-  draft[key] = boxes[key]!.innerHTML
+  // Undo does not take back the empty line append() added, so finish it here.
+  if (key === 'treatment' && (event as InputEvent).inputType === 'historyUndo') {
+    if (box.innerHTML === `${beforeRepeat}<div><br></div>`) box.lastChild!.remove()
+    if (box.innerHTML === beforeRepeat) repeated.value = false
+  }
+  draft[key] = box.innerHTML
   changed()
 }
 
@@ -377,7 +390,7 @@ defineExpose({ flush, finish, focus })
         aria-multiline="true"
         :aria-labelledby="`${id}-${key}`"
         spellcheck="false"
-        @input="input(key)"
+        @input="input(key, $event)"
         @focusout="left(key, $event)"
         @paste.prevent="paste(key, $event)"
         @drop.prevent
@@ -412,9 +425,10 @@ defineExpose({ flush, finish, focus })
   border-radius: var(--radius-control);
 }
 
-/* No z-index: the patient bar has to stay above. */
+/* Above the disabled Repeat button, which its opacity would paint over this row; below the patient bar. */
 .tools {
   position: sticky;
+  z-index: 1;
   top: var(--bar-height);
   padding: var(--space-sm) 0;
   background: var(--color-dominant);

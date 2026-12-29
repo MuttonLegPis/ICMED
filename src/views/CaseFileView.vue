@@ -87,7 +87,7 @@ onUnmounted(() => {
 .patient-bar {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   display: flex;
   align-items: center;
   min-height: var(--space-3xl);

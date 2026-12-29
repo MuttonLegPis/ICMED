@@ -226,6 +226,9 @@ section {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-md);
+}
+
+.failed p {
   color: var(--color-destructive);
 }
 

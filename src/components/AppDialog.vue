@@ -59,8 +59,8 @@ onUnmounted(() => {
   overflow: auto;
   padding: var(--space-md);
   background: var(--color-backdrop);
-  /* Above the patient bar of the case file, which has 1. */
-  z-index: 2;
+  /* Above the patient bar of the case file, which has 2. */
+  z-index: 3;
 }
 
 /* Auto margins centre the dialog and still let a short window scroll to its top. */

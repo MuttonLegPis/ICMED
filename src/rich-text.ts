@@ -31,10 +31,14 @@ function listIn(parent: Element) {
   return last?.nodeName === 'UL' ? (last as Element) : parent.appendChild(parent.ownerDocument.createElement('ul'))
 }
 
-function copy(from: Node, to: Element) {
+// pre: the text is preformatted, so its newlines are line breaks.
+function copy(from: Node, to: Element, pre = false) {
   const doc = to.ownerDocument
   for (const child of from.childNodes) {
-    if (child.nodeType === 3) to.append(doc.createTextNode(child.textContent!))
+    if (child.nodeType === 3) {
+      const lines = pre ? child.textContent!.split(/\r?\n/) : [child.textContent!]
+      lines.forEach((line, i) => to.append(...(i ? [doc.createElement('br'), line] : [line])))
+    }
     const node = child as HTMLElement
     if (node.nodeType !== 1 || node.matches(DROP)) continue
     const style = node.getAttribute('style') ?? ''
@@ -51,7 +55,7 @@ function copy(from: Node, to: Element) {
       target = target.appendChild(doc.createElement(tag))
     }
     for (const mark of marks(node)) target = target.appendChild(doc.createElement(mark))
-    copy(node, target)
+    copy(node, target, pre || node.tagName === 'PRE' || node.style.whiteSpace.startsWith('pre'))
     if (node.matches('td,th')) target.append(' ')
   }
 }
@@ -79,7 +83,15 @@ export function bullet() {
   document.execCommand('insertUnorderedList')
   if (at === undefined) return
   selection.modify('move', 'backward', 'paragraphboundary')
-  for (let i = 0; i < at; i++) selection.modify('move', 'forward', 'character')
+  // Measured as counted, in UTF-16 units: one "character" move can cover several of them (Gujarati, emoji).
+  let seen = 0
+  while (seen < at) {
+    selection.modify('extend', 'forward', 'character')
+    const length = selection.toString().length
+    if (length === seen) break // the end of the text
+    seen = length
+  }
+  selection.collapseToEnd()
 }
 
 /** Adds sanitized HTML below the box's text. The box must have focus. */

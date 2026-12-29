@@ -196,3 +196,10 @@ test.each([
 test.each(['', '<div><br></div>'])('append replaces the content of a box without text, %j', (content) => {
   expect(appendTo(content)).toMatchObject({ box: content, at: 'box' })
 })
+
+test.each(['<pre>a\nb</pre>', '<div style="white-space: pre-wrap"><span>a\r\nb</span></div>'])(
+  'preformatted lines stay separate lines, %j',
+  (input) => {
+    expect(sanitize(input)).toBe('<div>a<br>b</div>')
+  },
+)
