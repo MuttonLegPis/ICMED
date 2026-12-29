@@ -71,7 +71,7 @@ async function once(action: () => Promise<unknown>) {
 async function close() {
   const id = writing.value
   if (!id) return true
-  if (!(await editor!.flush())) return false
+  if (!(await editor!.finish())) return false
   if (id === unstored) visits.value = visits.value!.filter((v) => v.id !== id)
   else expanded.value.add(id)
   visits.value!.sort(newestVisitFirst)

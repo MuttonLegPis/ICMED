@@ -3,13 +3,14 @@ import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useAdapter, type Visit } from '../adapters/DataAdapter'
 import { setBeforeClose } from '../before-close'
-import { formatIstDate, istToday } from '../ist-date'
-import { boxTooLong, TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
+import { istToday } from '../ist-date'
+import { BAD_VISIT_DATE, boxTooLong, TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
 import { BOX_LIMIT, bullet, plainText, sanitize } from '../rich-text'
 import { useSession } from '../session'
 import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
+import TextField from './TextField.vue'
 
 const props = defineProps<{ patientId: string; visit: Visit; isNew: boolean }>()
 const emit = defineEmits<{ saved: [visit: Visit]; done: [] }>()
@@ -34,16 +35,20 @@ const clean = (html: string) => {
   const safe = sanitize(html)
   return plainText(safe) ? safe : ''
 }
-const cleaned = (text: Record<'date' | Box, string>) => ({
-  date: text.date,
+const cleaned = (text: Record<Box, string>) => ({
+  date: date.value,
   complain: clean(text.complain),
   treatment: clean(text.treatment),
   footnote: clean(text.footnote),
 })
 
+const date = ref(istToday(new Date(props.visit.visitDate))) // the last good date
+const dateValue = ref(date.value) // what the field holds, which may be no date yet
+const today = ref(istToday())
+const badDate = ref(false)
+
 // Filled from the boxes as they are typed in. Saving reads this, never the page.
 const draft = {
-  date: istToday(new Date(props.visit.visitDate)),
   complain: props.visit.complain,
   treatment: props.visit.treatment,
   footnote: props.visit.footnote,
@@ -102,8 +107,31 @@ function save() {
   return (queue = queue.then(write))
 }
 
+function changed() {
+  typed++
+  status.value = 'saving'
+  timer ??= setTimeout(save, 1000) // never restarted: a maximum wait, not a debounce
+}
+
+// Not on "change", which fires while a date is still being typed. A bad value leaves the date as it was.
+function applyDate() {
+  today.value = istToday() // midnight may have passed
+  const value = dateValue.value
+  // The length refuses a six-digit year, which would pass the string comparison.
+  badDate.value = !(value.length === 10 && value >= '1900-01-01' && value <= today.value)
+  if (badDate.value || value === date.value) return
+  date.value = value
+  changed()
+}
+
+function leftDate() {
+  applyDate()
+  saveNow()
+}
+
 /** True when nothing is left unwritten. */
 async function flush() {
+  applyDate()
   let ok = await save()
   while (ok && kept !== typed) ok = await save()
   return ok
@@ -164,12 +192,11 @@ function paste(key: Box, event: ClipboardEvent) {
 function input(key: Box) {
   refused.value[key] = false
   draft[key] = boxes[key]!.innerHTML
-  typed++
-  status.value = 'saving'
-  timer ??= setTimeout(save, 1000) // never restarted: a maximum wait, not a debounce
+  changed()
 }
 
 const card = ref<HTMLElement>()
+const dateField = ref<InstanceType<typeof TextField>>()
 const tools = ref<HTMLElement>()
 
 /** Puts the caret at the end of Complain. A new card is also scrolled to just under the patient bar. */
@@ -251,15 +278,34 @@ onBeforeUnmount(() => {
 })
 onBeforeRouteLeave(() => mayLeave('Leave without saving'))
 
-defineExpose({ flush, focus })
+/** For Done and for opening another card: also false, with focus on the date, while the date is bad. */
+async function finish() {
+  if (!(await flush())) return false
+  if (badDate.value) dateField.value!.focus()
+  return !badDate.value
+}
+
+defineExpose({ flush, finish, focus })
 </script>
 
 <template>
   <article ref="card" class="card">
-    <h3>
-      {{ formatIstDate(new Date(visit.visitDate)) }}
-      <span class="muted">{{ UNIT_NAMES[visit.clinicId] }}</span>
-    </h3>
+    <div class="date">
+      <TextField
+        ref="dateField"
+        v-model="dateValue"
+        label="Visit date"
+        type="date"
+        min="1900-01-01"
+        :max="today"
+        :error="badDate ? BAD_VISIT_DATE : undefined"
+        announce
+        @focus="today = istToday()"
+        @blur="leftDate"
+      >
+        <template #suffix><span class="unit muted">{{ UNIT_NAMES[visit.clinicId] }}</span></template>
+      </TextField>
+    </div>
     <div ref="tools" class="tools">
       <div class="row">
         <div class="group" role="group" aria-label="Formatting">
@@ -334,11 +380,14 @@ defineExpose({ flush, focus })
   border-bottom: var(--border-width) solid var(--color-border);
 }
 
-h3 {
-  margin: 0;
-  font-size: var(--body-size);
-  font-weight: var(--label-weight);
-  line-height: var(--body-line);
+/* As wide as a date needs, with the unit beside it. */
+.date :deep(input) {
+  width: auto;
+}
+
+.unit {
+  align-self: center;
+  margin-left: var(--space-sm);
 }
 
 .muted {
