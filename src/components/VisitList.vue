@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { newestVisitFirst, useAdapter, type Patient, type Visit } from '../adapters/DataAdapter'
 import { useSession } from '../session'
 import AppButton from './AppButton.vue'
@@ -15,19 +15,43 @@ const unit = computed(() => (session.value?.kind === 'unlocked' ? session.value.
 
 const visits = ref<Visit[]>() // undefined until the answer
 const failed = ref(false)
+const expanded = ref(new Set<string>())
 const writing = ref<string>() // the visit in the writing card
 const added = ref<string>() // the one made by New visit
 let unstored: string | undefined // the new one, until its first save
 let editor = null as InstanceType<typeof VisitEditor> | null
 const newButton = ref<InstanceType<typeof AppButton>>()
 
-onMounted(async () => {
+const heading = ref<HTMLElement>()
+const failedBlock = ref<HTMLElement>()
+let shown = true // false once the page is left, when a late answer must do nothing
+
+async function load() {
+  failed.value = false
   try {
-    visits.value = await adapter.listVisits(props.patient.id)
+    const found = await adapter.listVisits(props.patient.id)
+    if (!shown) return
+    visits.value = found
+    if (found.length) expanded.value.add(found[0].id)
   } catch {
     failed.value = true
   }
-})
+}
+
+// Pressing "Try again" removes the button, which would leave focus on body.
+async function retry() {
+  await load()
+  await nextTick()
+  if (failed.value) failedBlock.value?.querySelector('button')?.focus()
+  else heading.value?.focus()
+}
+
+function toggle(id: string) {
+  if (!expanded.value.delete(id)) expanded.value.add(id)
+}
+
+onMounted(load)
+onUnmounted(() => (shown = false))
 
 /** Saves and closes the writing card. False when it has to stay open. */
 async function close() {
@@ -66,10 +90,13 @@ async function done() {
 <template>
   <section>
     <div class="title">
-      <h2>Visits</h2>
+      <h2 ref="heading" tabindex="-1">Visits</h2>
       <AppButton v-if="visits" ref="newButton" @click="newVisit">New visit</AppButton>
     </div>
-    <p v-if="failed" class="failed" role="alert">Could not load visits.</p>
+    <div v-if="failed" ref="failedBlock" class="failed">
+      <p role="alert">Could not load visits.</p>
+      <AppButton variant="secondary" @click="retry">Try again</AppButton>
+    </div>
     <template v-if="visits">
       <EmptyState v-if="!visits.length" heading="No visits yet" body="Select New visit to write the first one." />
       <!-- One wrapper for both forms, so the first save never remounts the writing card. -->
@@ -83,7 +110,7 @@ async function done() {
           @saved="saved"
           @done="done"
         />
-        <VisitCard v-else :visit="visit" />
+        <VisitCard v-else :visit="visit" :expanded="expanded.has(visit.id)" @toggle="toggle(visit.id)" />
       </div>
     </template>
   </section>
@@ -103,6 +130,15 @@ section {
 }
 
 .failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
   color: var(--color-destructive);
+}
+
+/* Focused by script after a retry, and not a control. */
+h2[tabindex='-1']:focus {
+  outline: none;
 }
 </style>
