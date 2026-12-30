@@ -535,7 +535,7 @@ fn a_refused_token_is_replaced_and_a_refused_login_ends_the_password() {
 }
 
 fn status(core: &ClinicCore) -> SyncStatus {
-    core.sync_status().ok().expect("a status")
+    core.sync_status().expect("a status")
 }
 
 fn state(core: &ClinicCore) -> SyncState {
