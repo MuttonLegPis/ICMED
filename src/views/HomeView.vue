@@ -5,19 +5,12 @@ import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
-import NoticeBanner from '../components/NoticeBanner.vue'
 import PatientTable from '../components/PatientTable.vue'
 import TextField from '../components/TextField.vue'
 import { setReturnPoint, takeReturnPoint } from '../home-state'
 import { useSession } from '../session'
-import { UNIT_NAMES, type Notice } from '../types/session'
+import { UNIT_NAMES } from '../types/session'
 
-const NOTICES: Record<Notice, string> = {
-  password_changed:
-    'The password for this unit has changed. Next time you open the app, log in with the new password.',
-  recovery_session:
-    'Opened with the recovery code. Changes stay on this PC until you next log in with the password.',
-}
 const PAGE = 50
 
 const adapter = useAdapter()
@@ -117,7 +110,6 @@ onUnmounted(() => {
 <template>
   <template v-if="home">
     <AppHeader :clinic-id="home.clinicId" />
-    <NoticeBanner v-if="home.notice">{{ NOTICES[home.notice] }}</NoticeBanner>
     <main>
       <div class="title">
         <h1>Patients</h1>

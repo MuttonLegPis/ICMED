@@ -1,15 +1,22 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { AdapterError, adapterKey, type SyncStatus } from '../adapters/DataAdapter'
+import { AdapterError, adapterKey, type AdapterErrorCode, type SyncStatus } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
+import App from '../App.vue'
+import { createAppRouter } from '../router'
+import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
+import type { Notice } from '../types/session'
 import AppHeader from './AppHeader.vue'
 
 const { status, setStatus } = useSyncStatus()
+const { setSession } = useSession()
+const unlocked = (notice: Notice | null = null) => setSession({ kind: 'unlocked', clinicId: 'vasna', notice })
 enableAutoUnmount(afterEach)
 
 beforeEach(() => {
   setStatus(null)
+  unlocked()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
 })
 afterEach(() => {
@@ -239,5 +246,214 @@ describe('a record that could not sync', () => {
     expect(header.find('img').exists()).toBe(false)
     expect(message(header).text()).toContain(name)
     expect(message(header).get('[title]').attributes('title')).toBe(name)
+  })
+})
+
+const RECOVERY =
+  'Not syncing: this session was opened with the recovery code. Select Enter password to send changes.'
+const CHANGED =
+  'Not syncing: the password for this unit has changed. Select Enter password and type the new one.'
+const CLOCK =
+  "This PC's clock is wrong. In Windows Settings, open Time & language, then Date & time, and turn on Set time automatically."
+
+describe('the banners with the reason', () => {
+  const banners = (header: Header) => header.findAll('.notice[role="status"]').map((b) => b.text())
+
+  test.each<[Notice, string]>([
+    ['recovery_session', RECOVERY],
+    ['password_changed', CHANGED],
+  ])('%s shows its banner, outside the sticky header', async (notice, text) => {
+    unlocked(notice)
+    const header = await show(adapterWith({ state: 'notSyncing' }))
+    expect(banners(header)).toEqual([text])
+    expect(header.find('header .notice').exists()).toBe(false)
+  })
+
+  test('there is none without a reason', async () => {
+    expect(banners(await show(adapterWith()))).toEqual([])
+  })
+
+  test('the clock banner goes when a later status says the clock is right', async () => {
+    const adapter = adapterWith({ clockWrong: true })
+    const header = await show(adapter)
+    expect(banners(header)).toEqual([CLOCK])
+    adapter.syncStatus = { ...adapter.syncStatus, clockWrong: false }
+    await wait(1000)
+    expect(banners(header)).toEqual([])
+  })
+
+  test('the password comes before the clock, and both show', async () => {
+    unlocked('password_changed')
+    const header = await show(adapterWith({ state: 'notSyncing', clockWrong: true }))
+    expect(banners(header)).toEqual([CHANGED, CLOCK])
+  })
+})
+
+describe('the password without closing the app', () => {
+  const dialog = (header: Header) => header.find('[role="dialog"]')
+  const field = (header: Header) => header.get<HTMLInputElement>('[role="dialog"] input')
+  const inDialog = (header: Header, text: string) =>
+    header.findAll('[role="dialog"] button').find((b) => b.text() === text)!
+  const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+
+  // A click focuses a button in the app window, but not in jsdom.
+  async function ask(adapter = adapterWith({ state: 'notSyncing' }), notice: Notice = 'recovery_session') {
+    unlocked(notice)
+    const header = await show(adapter)
+    ;(button(header).element as HTMLElement).focus()
+    await press(header)
+    return header
+  }
+
+  async function submit(header: Header, password: string) {
+    await field(header).setValue(password)
+    await header.get('[role="dialog"] form').trigger('submit')
+    await flushPromises()
+  }
+
+  test.each<Notice>(['recovery_session', 'password_changed'])(
+    'with %s the button is Enter password, and opens the dialog instead of syncing',
+    async (notice) => {
+      const adapter = adapterWith({ state: 'notSyncing' })
+      const cycle = vi.spyOn(adapter, 'syncNow')
+      const header = await ask(adapter, notice)
+      expect(button(header).text()).toBe('Enter password')
+      expect(button(header).classes()).toContain('secondary')
+      expect(dialog(header).exists()).toBe(true)
+      expect(header.find('header [role="dialog"]').exists()).toBe(false)
+      expect(cycle).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each<[string[], string]>([
+    [['Asha Patel'], 'Not synced: a record for Asha Patel.'],
+    [['Asha Patel', 'Mina Shah', 'Ravi Desai'], 'Not synced: records for Asha Patel and 2 more.'],
+  ])('with a notice the message about %j does not name Sync Now', async (refused, text) => {
+    unlocked('recovery_session')
+    const header = await show(adapterWith({ state: 'notSyncing', refused }))
+    expect(header.get('.refused').text()).toBe(text)
+  })
+
+  test('asks for the password of this unit, with the field focused', async () => {
+    const header = await ask()
+    expect(dialog(header).get('h2').text()).toBe('Enter the password')
+    expect(dialog(header).get('p').text()).toBe('Enter the Vasna password to start syncing.')
+    expect(dialog(header).get('label').text()).toBe('Password')
+    expect(field(header).element.type).toBe('password')
+    expect(document.activeElement).toBe(field(header).element)
+    expect(dialog(header).findAll('button').map((b) => b.text())).toEqual(['Show', 'Not now', 'Start syncing'])
+    // Submit, so Enter in the field starts syncing.
+    expect(inDialog(header, 'Start syncing').attributes('type')).toBe('submit')
+    expect(inDialog(header, 'Not now').classes()).toContain('secondary')
+    expect(inDialog(header, 'Start syncing').classes()).toContain('primary')
+  })
+
+  test('an empty field is asked for, and nothing is called', async () => {
+    const adapter = adapterWith({ state: 'notSyncing' })
+    const login = vi.spyOn(adapter, 'loginWithPassword')
+    const header = await ask(adapter)
+    await submit(header, '')
+    expect(dialog(header).text()).toContain('Enter the password.')
+    expect(document.activeElement).toBe(field(header).element)
+    expect(login).not.toHaveBeenCalled()
+  })
+
+  test('while checking, all is disabled and Escape does nothing', async () => {
+    const adapter = adapterWith({ state: 'notSyncing' })
+    const login = vi.spyOn(adapter, 'loginWithPassword').mockReturnValue(new Promise(() => {}))
+    const header = await ask(adapter)
+    await submit(header, 'preview-only')
+    await submit(header, 'preview-only')
+    expect(login).toHaveBeenCalledExactlyOnceWith('preview-only')
+    expect(field(header).element.disabled).toBe(true)
+    expect(inDialog(header, 'Not now').attributes('disabled')).toBeDefined()
+    expect(inDialog(header, 'Checking…').attributes('disabled')).toBeDefined()
+    escape()
+    await flushPromises()
+    expect(dialog(header).exists()).toBe(true)
+  })
+
+  test.each<[AdapterErrorCode, string]>([
+    ['invalid_credentials', 'Wrong password. Try again.'],
+    ['wrong_password', 'Wrong password. Try again.'],
+    ['wrong_password_offline', 'Wrong password. Try again.'],
+    ['password_changed_offline', 'Wrong password. Try again.'],
+    ['server_unreachable', 'Cannot reach the server. Check the internet connection and try again.'],
+    ['server_error', 'The server had a problem. Try again in a few minutes.'],
+    ['locked_out', 'Too many wrong attempts. Wait 15 minutes, then try again.'],
+    ['internal', 'The app had a problem. Close it and open it again.'],
+  ])('%s clears and refocuses the field', async (code, text) => {
+    const header = await ask(
+      new MemoryAdapter({ errors: { loginWithPassword: new AdapterError(code) } }),
+    )
+    await submit(header, 'typed-secret')
+    expect(dialog(header).get('.error').text()).toBe(text)
+    expect(field(header).element.value).toBe('')
+    expect(field(header).element.disabled).toBe(false)
+    expect(document.activeElement).toBe(field(header).element)
+    expect(document.body.innerHTML).not.toContain('typed-secret')
+  })
+
+  test.each(['Not now', 'Escape'])('%s closes it, with focus on Enter password', async (way) => {
+    const header = await ask()
+    if (way === 'Escape') escape()
+    else await inDialog(header, way).trigger('click')
+    await flushPromises()
+    expect(dialog(header).exists()).toBe(false)
+    expect(button(header).text()).toBe('Enter password')
+    expect(document.activeElement).toBe(button(header).element)
+  })
+
+  test('the right password starts syncing and leaves the note being written alone', async () => {
+    const adapter = new MemoryAdapter({
+      setupComplete: true,
+      patients: [
+        {
+          id: 'a',
+          clinicId: 'vasna',
+          patientCode: 'VAS-0001',
+          fullName: 'Asha Patel',
+          gender: 'female',
+          age: null,
+          ageRecordedOn: null,
+          phone: null,
+          address: null,
+          openedDate: '2026-12-28',
+          duplicateCode: false,
+        },
+      ],
+    })
+    await adapter.loginWithRecoveryCode('ABCD-EFGH-JKMN-PQRS')
+    const cycle = vi.spyOn(adapter, 'syncNow')
+    const router = createAppRouter()
+    const app = mount(App, {
+      attachTo: document.body,
+      global: { plugins: [router], provide: { [adapterKey as symbol]: adapter } },
+    })
+    await flushPromises()
+    await router.push({ name: 'patient', params: { id: 'a' } })
+    await flushPromises()
+    const byText = (text: string) => app.findAll('button').find((b) => b.text() === text)!
+    await byText('New visit').trigger('click')
+    await flushPromises()
+    const box = app.get('[role="textbox"]')
+    box.element.innerHTML = 'mild cough'
+    await box.trigger('input')
+
+    const enter = byText('Enter password')
+    ;(enter.element as HTMLElement).focus()
+    await enter.trigger('click')
+    await app.get('[role="dialog"] input').setValue('preview-only')
+    await app.get('[role="dialog"] form').trigger('submit')
+    await flushPromises()
+
+    expect(app.find('[role="dialog"]').exists()).toBe(false)
+    expect(app.find('.notice').exists()).toBe(false)
+    expect(cycle).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(enter.element)
+    expect(enter.text()).toBe('Sync Now')
+    expect(router.currentRoute.value.name).toBe('patient')
+    expect(app.get('[role="textbox"]').element).toBe(box.element)
+    expect(box.element.innerHTML).toBe('mild cough')
   })
 })

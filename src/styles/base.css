@@ -3,9 +3,9 @@
   accent-color: var(--color-accent);
 }
 
-/* Nothing scrolled to or focused ends up behind the sticky patient bar and tool row. */
+/* Nothing scrolled to or focused ends up behind the sticky header, patient bar and tool row. */
 html {
-  scroll-padding-top: calc(var(--bar-height) + var(--toolbar-height));
+  scroll-padding-top: calc(var(--header-height) + var(--bar-height) + var(--toolbar-height));
 }
 
 *,

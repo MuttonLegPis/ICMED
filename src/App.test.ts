@@ -51,6 +51,9 @@ test.each<[SessionState, string]>([
   expect((await start(answering(state))).get('h1').text()).toBe(heading)
 })
 
+const banners = (app: Awaited<ReturnType<typeof start>>) =>
+  app.findAll('.notice[role="status"]').map((b) => b.text())
+
 test('a pushed session change updates the screen and the notice', async () => {
   const adapter = new MemoryAdapter()
   const app = await start(adapter)
@@ -60,16 +63,16 @@ test('a pushed session change updates the screen and the notice', async () => {
   expect(app.find('.notice[role="status"]').exists()).toBe(false)
   adapter.emit({ ...unlocked, notice: 'password_changed' })
   await flushPromises()
-  expect(app.get('.notice[role="status"]').text()).toBe(
-    'The password for this unit has changed. Next time you open the app, log in with the new password.',
-  )
+  expect(banners(app)).toEqual([
+    'Not syncing: the password for this unit has changed. Select Enter password and type the new one.',
+  ])
 })
 
 test('a recovery session shows its notice', async () => {
   const app = await start(answering({ ...unlocked, notice: 'recovery_session' }))
-  expect(app.get('.notice[role="status"]').text()).toBe(
-    'Opened with the recovery code. Changes stay on this PC until you next log in with the password.',
-  )
+  expect(banners(app)).toEqual([
+    'Not syncing: this session was opened with the recovery code. Select Enter password to send changes.',
+  ])
 })
 
 test('Home shows the unit, the heading and New patient', async () => {
@@ -136,6 +139,24 @@ test('a notice that arrives leaves the open form and its typed name alone', asyn
   await flushPromises()
   expect(app.get('h1').text()).toBe('New patient')
   expect((app.get('input[autocomplete="off"]').element as HTMLInputElement).value).toBe('Asha Patel')
+})
+
+test('the reasons show on Home, the patient form and the case file', async () => {
+  const adapter = answering({ ...unlocked, notice: 'recovery_session' })
+  adapter.syncStatus = { ...adapter.syncStatus, clockWrong: true }
+  const app = await start(adapter)
+  const both = [expect.stringContaining('recovery code'), expect.stringContaining('clock is wrong')]
+  expect(banners(app)).toEqual(both)
+  await newPatient(app)
+  await flushPromises()
+  expect(app.get('h1').text()).toBe('New patient')
+  expect(banners(app)).toEqual(both)
+  await app.get('input[autocomplete="off"]').setValue('Asha Patel')
+  await app.get('input[type="radio"][value="female"]').setValue()
+  await app.get('form').trigger('submit')
+  await flushPromises()
+  expect(app.get('h1').text()).toBe('Asha Patel')
+  expect(banners(app)).toEqual(both)
 })
 
 test('App listens for the close request once, and stops when unmounted', async () => {
