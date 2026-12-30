@@ -182,11 +182,9 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-/* One line, so the bar stays one row beside the Refresh notice. */
+/* A long name wraps inside the bar, so nothing is hidden behind an ellipsis. */
 h1.name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 main {

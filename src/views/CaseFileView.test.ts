@@ -381,7 +381,7 @@ test('No visits yet stays until Refresh', async () => {
   expect(headers(view).map((h) => h.attributes('aria-expanded'))).toEqual(['false'])
 })
 
-test('a long name is cut to one line, with the whole name in the title', async () => {
+test('a long name wraps in the bar, with the whole name in the title', async () => {
   const fullName = 'Asha Patel '.repeat(12).trim()
   const { view } = await open(withPatients(patient({ fullName })))
   expect(view.get('h1').classes()).toContain('name')
