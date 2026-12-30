@@ -428,3 +428,191 @@ test.each(['saves', 'fails'])('the open note is saved before anything is counted
     expect(sync).toHaveBeenCalledOnce()
   }
 })
+
+// Two patients with one visit each, to go from one to the other through the search pop-up.
+const person = (id: string, patientCode: string, fullName: string) => ({
+  id,
+  clinicId: 'vasna' as const,
+  patientCode,
+  fullName,
+  gender: 'female',
+  age: null,
+  ageRecordedOn: null,
+  phone: null,
+  address: null,
+  openedDate: '2026-12-01',
+  duplicateCode: false,
+})
+const note = (patientId: string, complain: string) => ({
+  id: `${patientId}-visit`,
+  patientId,
+  clinicId: 'vasna' as const,
+  visitDate: '2026-12-27T05:00:00.000Z',
+  complain,
+  treatment: '',
+  footnote: '',
+})
+
+async function twoPatients() {
+  const adapter = answering(
+    unlocked,
+    new MemoryAdapter({
+      patients: [person('a', 'VAS-0012', 'Asha Patel'), person('b', 'VAS-0013', 'Bina Shah')],
+      visits: [note('a', 'cough of Asha'), note('b', 'fever of Bina')],
+    }),
+  )
+  vi.spyOn(adapter, 'onCloseRequested')
+  const router = createAppRouter()
+  const app = await start(adapter, router)
+  const button = (label: string) => app.findAll('button').find((b) => b.text() === label)!
+  const click = async (label: string) => {
+    await button(label).trigger('click')
+    await flushPromises()
+  }
+  const dialog = () => app.find('[role="dialog"]')
+  const field = () => app.get<HTMLInputElement>('[role="dialog"] input')
+  const typeSearch = async (text: string) => {
+    await click('Search')
+    await field().setValue(text)
+    await flushPromises()
+  }
+  const enter = async () => {
+    await field().trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+  }
+  const open = async (code: string) => {
+    await typeSearch(code)
+    await enter()
+  }
+  const go = async (to: Parameters<typeof router.push>[0]) => {
+    await router.push(to)
+    await flushPromises()
+  }
+  const box = () => app.get('[role="textbox"]').element as HTMLElement
+  const write = async (text: string) => {
+    box().focus()
+    box().innerHTML = text
+    box().dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+  const heading = () => app.get('h1').text()
+  return { app, adapter, router, button, click, dialog, field, typeSearch, enter, open, go, box, write, heading }
+}
+
+test.each(['home', 'patient-new', 'patient'])('%s has Search after the unit name, and it opens an empty field', async (name) => {
+  const page = await twoPatients()
+  await page.go({ name, params: name === 'patient' ? { id: 'a' } : {} })
+  await page.app.get('header > .unit + button').trigger('click')
+  await flushPromises()
+  expect(page.dialog().get('h2').text()).toBe('Find a patient')
+  expect(page.dialog().get('label').text()).toBe('Name, patient code or mobile number')
+  expect(page.dialog().text()).toContain('12 finds Vasna patient VAS-0012.')
+  expect(page.field().element.value).toBe('')
+  expect(document.activeElement).toBe(page.field().element)
+})
+
+test.each(['Enter', 'click'])('a result shows name, code and last visit, and %s opens the case file', async (how) => {
+  const page = await twoPatients()
+  await page.typeSearch('12')
+  const results = page.app.findAll('[role="dialog"] li')
+  expect(results.map((li) => li.findAll('p').map((p) => p.text()))).toEqual([
+    ['Asha Patel', 'VAS-0012 · Last visit 27 Dec 2026'],
+  ])
+  expect(page.dialog().get('[role="status"]').text()).toBe('1 patient found')
+  if (how === 'Enter') await page.enter()
+  else {
+    await results[0]!.trigger('click')
+    await flushPromises()
+  }
+  expect(page.dialog().exists()).toBe(false)
+  expect(page.heading()).toBe('Asha Patel')
+})
+
+test('Enter before the answer opens the first result when it arrives', async () => {
+  const page = await twoPatients()
+  let answer!: () => void
+  const real = page.adapter.searchPatients.bind(page.adapter)
+  vi.spyOn(page.adapter, 'searchPatients').mockImplementation(async (text) => {
+    await new Promise<void>((resolve) => (answer = resolve))
+    return real(text)
+  })
+  await page.typeSearch('12')
+  await page.enter()
+  expect(page.dialog().exists()).toBe(true)
+  answer()
+  await flushPromises()
+  expect(page.heading()).toBe('Asha Patel')
+})
+
+test('from one case file another patient opens with nothing of the first', async () => {
+  const page = await twoPatients()
+  await page.open('12')
+  expect(page.app.text()).toContain('cough of Asha')
+  await page.open('13')
+  expect(page.heading()).toBe('Bina Shah')
+  expect(page.app.text()).toContain('fever of Bina')
+  for (const text of ['Asha', 'VAS-0012', 'cough']) expect(page.app.html()).not.toContain(text)
+})
+
+test('choosing the patient whose case file is open only closes the pop-up', async () => {
+  const page = await twoPatients()
+  await page.open('12')
+  await page.click('New visit')
+  await page.write('still typing')
+  const box = page.box()
+  await page.open('12')
+  expect(page.dialog().exists()).toBe(false)
+  expect(page.box()).toBe(box)
+  expect(box.innerHTML).toBe('still typing')
+})
+
+test.each(['Escape', 'Close'])('%s closes the pop-up, which opens empty the next time', async (how) => {
+  const page = await twoPatients()
+  await page.typeSearch('12')
+  if (how === 'Escape') {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+  } else await page.click(how)
+  expect(page.dialog().exists()).toBe(false)
+  await page.click('Search')
+  expect(page.field().element.value).toBe('')
+  expect(page.app.findAll('[role="dialog"] li')).toHaveLength(0)
+})
+
+test('the pop-up goes when the session is locked, and does not come back', async () => {
+  const page = await twoPatients()
+  await page.typeSearch('12')
+  page.adapter.emit({ kind: 'locked', clinicId: 'vasna' })
+  await flushPromises()
+  expect(page.dialog().exists()).toBe(false)
+  page.adapter.emit(unlocked)
+  await flushPromises()
+  expect(page.dialog().exists()).toBe(false)
+})
+
+test('no match says so', async () => {
+  const page = await twoPatients()
+  await page.typeSearch('99')
+  expect(page.dialog().text()).toContain('No patient found. Check the spelling or the number.')
+})
+
+test('a failed search says so and keeps the text', async () => {
+  const page = await twoPatients()
+  vi.spyOn(page.adapter, 'searchPatients').mockRejectedValue(new AdapterError('internal'))
+  await page.typeSearch('12')
+  expect(page.dialog().get('[role="alert"]').text()).toBe('Could not search. Try again.')
+  expect(page.field().element.value).toBe('12')
+})
+
+test('the window X closes the pop-up, so a failed save asks in view', async () => {
+  const page = await twoPatients()
+  const listen = vi.mocked(page.adapter.onCloseRequested)
+  vi.spyOn(page.adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+  await page.open('12')
+  await page.click('New visit')
+  await page.write('mild cough')
+  await page.click('Search')
+  void listen.mock.calls[0]![0]()
+  await flushPromises()
+  expect(page.app.findAll('[role="dialog"] h2').map((h) => h.text())).toEqual(['This visit is not saved'])
+})

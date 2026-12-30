@@ -253,9 +253,16 @@ async function logIn() {
   await waitFor(ws, 'Vasna Unit', 'VAS-0001')
 }
 
+// Presses "Search" and types into the new pop-up, then waits for a result.
+async function searchFor(socket, text) {
+  await press(socket, 'Search')
+  await typeInField(socket, 'Name, patient code or mobile number', text)
+  await until('search result', () => run(socket, `!!document.querySelector('[role=dialog] li')`))
+}
+
 async function openIn(socket, number, ...texts) {
-  await typeInField(socket, 'Find by patient code', number)
-  await press(socket, 'Open file')
+  await searchFor(socket, number)
+  await pressEnter(socket)
   return waitFor(socket, 'Back to patients', ...texts)
 }
 
@@ -507,13 +514,18 @@ try {
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Test Patient')
 
-  step('find the patient by code, with the button and with Enter')
+  step('find the patient by code, with Enter and with a click')
   await openFile('1', 'Test Patient', NOTE)
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Test Patient')
-  await typeInField(ws, 'Find by patient code', '1')
-  await pressEnter(ws)
-  await waitFor(ws, 'Back to patients', 'Test Patient')
+  await searchFor(ws, '1')
+  await run(ws, `document.querySelector('[role=dialog] li').click()`)
+  await waitFor(ws, 'Back to patients', 'Test Patient', NOTE)
+
+  step('go from one case file straight to another, and see nothing of the first')
+  await openFile('2', 'Patient Test', 'slant')
+  await expectFound(ws, 'the first patient on the second case file', `document.body.innerText.includes(${JSON.stringify(NOTE)})`, false)
+  await openFile('1', 'Test Patient', NOTE)
 
   step('edit the patient offline, and see the new name on the case file and the list')
   await press(ws, 'Edit patient')

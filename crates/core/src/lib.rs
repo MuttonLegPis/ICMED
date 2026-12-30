@@ -12,7 +12,9 @@ pub mod visits;
 pub use auth::service::{ClinicCore, RowMeta, SetupStarted, TokenOutcome};
 pub use db::open_db;
 pub use error::CoreError;
-pub use patients::{CodeLookup, PatientInput, PatientMatches, PatientRecord};
+pub use patients::{
+    CaseFileRow, CodeLookup, PatientInput, PatientMatches, PatientRecord, SearchResults,
+};
 pub use rusqlite::Connection;
 pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};
 pub use session::{Notice, SessionState};

@@ -49,6 +49,15 @@ export interface CodeLookup {
   patients: Patient[]
 }
 
+export interface CaseFileRow extends Patient {
+  lastVisit: string | null // UTC instant of the newest visit, at either unit
+}
+
+export interface SearchResults {
+  patients: CaseFileRow[] // the best six
+  more: number // matches beyond those
+}
+
 export interface PatientMatches {
   sameMobile: Patient[]
   similarName: Patient[] // at most 5
@@ -110,6 +119,8 @@ export interface DataAdapter {
   listRecentPatients(offset: number, limit: number): Promise<Patient[]>
   /** Reads a typed code, as Rust does, and returns the patients that have it. */
   findPatientByCode(text: string): Promise<CodeLookup>
+  /** Patients of both units who match the typed code, name or mobile number. */
+  searchPatients(text: string): Promise<SearchResults>
   /** Patients of both units who may be the one being registered. */
   findPatientMatches(name: string, phone: string): Promise<PatientMatches>
   /** With keepAge, the stored age and its date stay and input.age is ignored. */

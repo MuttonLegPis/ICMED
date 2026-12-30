@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAdapter } from '../adapters/DataAdapter'
 import { changes } from '../messages'
+import { searchOpen } from '../shortcuts'
 import AppButton from './AppButton.vue'
 import NoticeBanner from './NoticeBanner.vue'
 import PasswordDialog from './PasswordDialog.vue'
@@ -115,6 +116,8 @@ const refused = computed(() => {
 <template>
   <header>
     <span class="unit">{{ UNIT_NAMES[clinicId] }} Unit</span>
+    <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it. -->
+    <AppButton class="search" variant="secondary" @mousedown.prevent @click="searchOpen = true">Search</AppButton>
     <div class="sync">
       <span class="live" role="status">
         <span v-if="refused" class="refused">
@@ -155,6 +158,10 @@ header {
   background: var(--color-dominant);
   border-bottom: var(--accent-line-width) solid var(--color-accent);
   white-space: nowrap;
+}
+
+.search {
+  flex-shrink: 0;
 }
 
 .unit {

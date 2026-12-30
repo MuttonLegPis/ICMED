@@ -12,6 +12,19 @@ export function formatIstDate(date = new Date()): string {
   return `${p.weekday}, ${p.day} ${p.month} ${p.year}`
 }
 
+const short = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+/** "27 Dec 2026". From en-US parts, because en-GB writes "Sept". */
+export function formatShortDate(date: Date): string {
+  const p = Object.fromEntries(short.formatToParts(date).map((part) => [part.type, part.value]))
+  return `${p.day} ${p.month} ${p.year}`
+}
+
 const DAY_MS = 86_400_000
 // IST is UTC+5:30 all year.
 const IST_OFFSET_MS = 5.5 * 3_600_000

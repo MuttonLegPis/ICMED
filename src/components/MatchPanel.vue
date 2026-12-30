@@ -56,7 +56,7 @@ const groups = computed(() =>
 <template>
   <div>
     <!-- Always in the page and only its text changes, so screen readers announce it. -->
-    <p class="count" role="status">{{ count }}</p>
+    <p class="visually-hidden" role="status">{{ count }}</p>
     <div v-if="failed || total" class="panel">
       <p v-if="failed" role="alert">Could not check for existing patients. You can still save.</p>
       <template v-else>
@@ -87,16 +87,6 @@ const groups = computed(() =>
 </template>
 
 <style scoped>
-/* Read out, not shown: the heading and rows already show it. */
-.count {
-  position: absolute;
-  width: var(--border-width);
-  height: var(--border-width);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .panel {
   display: flex;
   flex-direction: column;

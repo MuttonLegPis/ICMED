@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { useAdapter, type SyncStatus } from './adapters/DataAdapter'
+import { useAdapter, type CaseFileRow, type SyncStatus } from './adapters/DataAdapter'
 import { mayClose } from './before-close'
 import AppButton from './components/AppButton.vue'
 import AppDialog from './components/AppDialog.vue'
+import SearchDialog from './components/SearchDialog.vue'
 import { notSentTitle, sendingTitle } from './messages'
 import { useSession } from './session'
+import { searchOpen } from './shortcuts'
 import type { SessionState } from './types/session'
 
 const SCREENS: Record<SessionState['kind'], string> = {
@@ -27,8 +29,21 @@ const shown = computed(() =>
   screen.value === 'home' ? UNLOCKED_ROUTES.includes(String(route.name)) : route.name === screen.value,
 )
 
+const unit = computed(() => (session.value?.kind === 'unlocked' ? session.value.clinicId : null))
+
 setSession(null)
-watch(screen, (name) => name && router.replace({ name }))
+watch(screen, (name) => {
+  searchOpen.value = false
+  if (name) router.replace({ name })
+})
+
+async function openPatient(patient: CaseFileRow) {
+  searchOpen.value = false
+  // So the pop-up has given the focus back to the note before leaving it may ask.
+  await nextTick()
+  if (route.name === 'patient' && route.params.id === patient.id) return
+  await router.push({ name: 'patient', params: { id: patient.id } })
+}
 
 let stop: (() => void) | undefined
 onMounted(async () => {
@@ -55,6 +70,9 @@ let pending: Promise<boolean> | undefined
 const requestClose = () => (pending ??= askToClose().finally(() => (pending = undefined)))
 
 async function askToClose() {
+  // The pop-up would lie over the question that a failed save asks.
+  searchOpen.value = false
+  await nextTick()
   // First the note being written, so that it is counted and sent too.
   if (!(await mayClose())) return false
   // A locked app cannot send; its records go out after the next login.
@@ -118,8 +136,12 @@ onUnmounted(() => unlisten?.())
 
 <template>
   <!-- Only when the route has caught up, so no screen shows for the wrong session. -->
-  <RouterView v-if="screen && shown" />
-  <!-- After the screen, so that it lies above any dialog there. -->
+  <RouterView v-if="screen && shown" v-slot="{ Component, route: current }">
+    <!-- Keyed, or the router would show one patient's screen for the next. -->
+    <component :is="Component" :key="current.path" />
+  </RouterView>
+  <SearchDialog v-if="searchOpen && unit" :clinic-id="unit" @open="openPatient" @close="searchOpen = false" />
+  <!-- After the screen and the search, so that it lies above any dialog there. -->
   <AppDialog v-if="answer" :title="title" @close="answer(false)">
     <p>Your changes are saved on this PC. They stay here until they are sent.</p>
     <!-- "Keep open" is first, so the dialog focuses it. -->

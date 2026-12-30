@@ -100,6 +100,30 @@ describe('MemoryAdapter', () => {
     expect(await adapter.findPatientMatches('Asha', '')).toEqual(nothing)
   })
 
+  test('searches codes of both units, parts of a mobile and word starts, six at most', async () => {
+    const adapter = new MemoryAdapter()
+    const add = (fullName: string, phone = '') =>
+      adapter.registerPatient({ fullName, gender: 'female', age: null, phone, address: '' })
+    const id = await add('Shah Shilpa', '98765 43210')
+    for (let n = 0; n < 7; n++) await add('Asha Patel')
+    adapter.saved.patients.push({ ...(await adapter.getPatient(id)), id: 'vad', patientCode: 'VAD-0001', phone: null })
+    const found = async (text: string) => (await adapter.searchPatients(text)).patients.map((p) => p.patientCode)
+    expect(await found('1')).toEqual(['VAS-0001', 'VAD-0001'])
+    expect(await found('vad 1')).toEqual(['VAD-0001'])
+    expect(await found('6543')).toEqual(['VAS-0001'])
+    expect(await found('+91 98765-43210')).toEqual(['VAS-0001'])
+    expect(await found('654')).toEqual([])
+    expect(await found('sh shah')).toEqual(['VAD-0001', 'VAS-0001'])
+    expect(await found('hilpa')).toEqual([])
+    expect(await found('   ')).toEqual([])
+    const many = await adapter.searchPatients('pat as')
+    expect([many.patients.length, many.more]).toEqual([6, 1])
+    await adapter.saveVisit({ id: 'v1', patientId: id, date: '2026-12-01', complain: 'a', treatment: '', footnote: '' })
+    expect((await adapter.searchPatients('shilpa')).patients.map((p) => p.lastVisit?.slice(0, 10) ?? null)).toEqual(
+      expect.arrayContaining(['2026-12-01', null]),
+    )
+  })
+
   test('forced errors and emitted states reach the caller', async () => {
     const adapter = new MemoryAdapter({ errors: { resetPc: new AdapterError('pending_changes', 3) } })
     await expect(adapter.resetPc('preview-only', 'RESET')).rejects.toMatchObject({ code: 'pending_changes', count: 3 })

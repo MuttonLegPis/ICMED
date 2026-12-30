@@ -9,6 +9,7 @@ import {
   type Patient,
   type PatientInput,
   type PatientMatches,
+  type SearchResults,
   type SyncStatus,
   type Visit,
   type VisitInput,
@@ -29,6 +30,23 @@ export type MemoryOptions = Partial<MemoryData> & {
 
 // Same rule as Rust: any case, spaces and hyphens ignored, O is 0, I and L are 1.
 const normalize = (code: string) => code.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')
+
+const mobile = (text: string | null) => (text ?? '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
+const words = (text: string) => text.toLowerCase().split(/[\s!-/:-@[-`{-~]+/).filter(Boolean)
+// A short rule for previews and screen tests; the full one is in Rust.
+const CODE_TEXT = /^\s*(VAS|VAD)?[\s-]*0*(\d{1,9})\s*$/i
+
+/** True when every typed word starts a different word of the name. */
+function startsWords(typed: string[], name: string) {
+  const left = words(name)
+  // Longest first, so a short word cannot take the only word a longer one starts.
+  return [...typed]
+    .sort((a, b) => b.length - a.length)
+    .every((word) => {
+      const at = left.findIndex((other) => other.startsWith(word))
+      return at >= 0 && left.splice(at, 1).length > 0
+    })
+}
 
 const codeNumber = (p: Patient) => Number(p.patientCode?.slice(4) ?? 0)
 const newestFirst = (a: Patient, b: Patient) => codeNumber(b) - codeNumber(a) || a.id.localeCompare(b.id)
@@ -199,24 +217,54 @@ export class MemoryAdapter implements DataAdapter {
 
   async findPatientByCode(text: string): Promise<CodeLookup> {
     this.check('findPatientByCode')
-    // A short rule for previews and screen tests; the full one is in Rust.
-    const [, prefix, digits] = /^\s*(VAS|VAD)?[\s-]*0*(\d{1,9})\s*$/i.exec(text) ?? []
+    const [, prefix, digits] = CODE_TEXT.exec(text) ?? []
     if (digits === undefined) return { code: null, patients: [] }
     const unit = prefix?.toUpperCase() ?? (this.data.clinicId === 'vasna' ? 'VAS' : 'VAD')
     const code = `${unit}-${digits.padStart(4, '0')}`
     return { code, patients: this.data.patients.filter((p) => p.patientCode === code).map((p) => ({ ...p })) }
   }
 
+  // Codes, mobiles from 4 digits on, and names by word start. The spelling rules are only in Rust.
+  async searchPatients(text: string): Promise<SearchResults> {
+    this.check('searchPatients')
+    const compact = text.replace(/[\s+-]/g, '')
+    const [, prefix, digits] = CODE_TEXT.exec(compact) ?? []
+    const rows = this.data.patients
+      .map((p) => ({ ...p, lastVisit: this.lastVisit(p.id) }))
+      .sort(
+        (a, b) =>
+          (b.lastVisit ?? b.openedDate ?? '').localeCompare(a.lastVisit ?? a.openedDate ?? '') ||
+          (a.patientCode ?? '').localeCompare(b.patientCode ?? ''),
+      )
+    let found: typeof rows
+    if (digits !== undefined || /^\d+$/.test(compact)) {
+      const own = this.data.clinicId === 'vasna' ? 'VAS' : 'VAD'
+      const units = prefix ? [prefix.toUpperCase()] : [own, own === 'VAS' ? 'VAD' : 'VAS']
+      found = digits === undefined ? [] : units.flatMap((unit) => rows.filter((p) => p.patientCode === `${unit}-${digits.padStart(4, '0')}`))
+      if (/^\d{4,}$/.test(compact)) {
+        found.push(...rows.filter((p) => !found.includes(p) && mobile(p.phone).includes(mobile(compact))))
+      }
+    } else {
+      const typed = words(text)
+      found = typed.length ? rows.filter((p) => startsWords(typed, p.fullName)) : []
+    }
+    return { patients: found.slice(0, 6), more: Math.max(0, found.length - 6) }
+  }
+
+  private lastVisit(patientId: string) {
+    const dates = this.data.visits.filter((v) => v.patientId === patientId).map((v) => v.visitDate)
+    return dates.sort().at(-1) ?? null
+  }
+
   // The same mobile, or the same words in any order. The spelling rules are only in Rust.
   async findPatientMatches(name: string, phone: string): Promise<PatientMatches> {
     this.check('findPatientMatches')
-    const mobile = (text: string | null) => (text ?? '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
-    const words = (text: string) => text.toLowerCase().split(/[\s!-/:-@[-`{-~]+/).filter(Boolean).sort().join(' ')
+    const sorted = (text: string) => words(text).sort().join(' ')
     const newest = this.data.patients.map((p) => ({ ...p })).sort(newestFirst)
     const number = mobile(phone)
     const sameMobile = number.length === 10 ? newest.filter((p) => mobile(p.phone) === number) : []
-    const typed = words(name)
-    const similar = typed ? newest.filter((p) => !sameMobile.includes(p) && words(p.fullName) === typed) : []
+    const typed = sorted(name)
+    const similar = typed ? newest.filter((p) => !sameMobile.includes(p) && sorted(p.fullName) === typed) : []
     return { sameMobile, similarName: similar.slice(0, 5), moreSimilar: Math.max(0, similar.length - 5) }
   }
 

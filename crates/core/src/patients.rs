@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use rusqlite::{OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -57,6 +57,28 @@ pub struct PatientMatches {
     /// Similar names beyond those.
     pub more_similar: usize,
 }
+
+/// A patient with their newest visit at either unit.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseFileRow {
+    #[serde(flatten)]
+    pub patient: PatientRecord,
+    /// UTC instant.
+    pub last_visit: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct SearchResults {
+    /// The best six.
+    pub patients: Vec<CaseFileRow>,
+    /// Matches beyond those.
+    pub more: usize,
+}
+
+/// The newest visit, of either unit, in the case file `c` of the query around it.
+const LAST_VISIT: &str = "(SELECT max(v.visit_date) FROM visits v \
+     WHERE v.case_file_id = c.id AND v.deleted_at IS NULL)";
 
 // A pulled patient can arrive before its case file, hence the LEFT JOIN.
 const SELECT_PATIENT: &str = "\
@@ -127,6 +149,16 @@ fn parse_code(text: &str, unit_prefix: &str) -> Option<String> {
         return None;
     }
     Some(format!("{prefix}-{:04}", digits.parse::<u32>().ok()?))
+}
+
+fn patients(
+    db: &Connection,
+    sql: &str,
+    params: impl Params,
+) -> Result<Vec<PatientRecord>, CoreError> {
+    let mut query = db.prepare(sql)?;
+    let rows = query.query_map(params, record)?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// A name's words in lowercase. Only ASCII punctuation splits, so Gujarati vowel signs stay.
@@ -355,7 +387,7 @@ impl ClinicCore {
             "{SELECT_PATIENT} AND p.clinic_id = ?1 \
              ORDER BY CAST(substr(p.patient_code, 5) AS INTEGER) DESC, p.id LIMIT ?2 OFFSET ?3"
         );
-        self.patients(&sql, params![unit, limit, offset])
+        patients(&self.db(), &sql, params![unit, limit, offset])
     }
 
     /// The patients with the typed code: none, one, or more if two PCs gave the same code.
@@ -365,11 +397,50 @@ impl ClinicCore {
         let patients = match &code {
             Some(code) => {
                 let sql = format!("{SELECT_PATIENT} AND p.patient_code = ?1 ORDER BY p.id");
-                self.patients(&sql, [code])?
+                patients(&self.db(), &sql, [code])?
             }
             None => Vec::new(),
         };
         Ok(CodeLookup { code, patients })
+    }
+
+    /// Patients of both units who match the typed text, the logged-in unit's code first. So far
+    /// only a code is read. Spaces, hyphens and plus signs do not matter.
+    pub fn search_patients(&self, text: &str) -> Result<SearchResults, CoreError> {
+        let unit = unit_prefix(&self.new_row_meta()?.clinic_id)?;
+        let compact: String = text
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '-' && *c != '+')
+            .collect();
+        let mut codes: Vec<String> = parse_code(&compact, unit).into_iter().collect();
+        // Digits alone mean that number at both units.
+        if compact.bytes().all(|b| b.is_ascii_digit()) {
+            let other = if unit == "VAS" { "VAD" } else { "VAS" };
+            codes.extend(parse_code(&compact, other));
+        }
+
+        let db = self.db();
+        let sql = format!("{SELECT_PATIENT} AND p.patient_code = ?1 ORDER BY p.id");
+        let mut found = Vec::new();
+        for code in codes {
+            found.extend(patients(&db, &sql, [code])?);
+        }
+        let more = found.len().saturating_sub(6);
+        let sql = format!("SELECT {LAST_VISIT} FROM case_files c WHERE c.patient_id = ?1");
+        let rows = found.into_iter().take(6).map(|patient| {
+            let last_visit = db
+                .query_row(&sql, [&patient.id], |r| r.get(0))
+                .optional()?
+                .flatten();
+            Ok(CaseFileRow {
+                patient,
+                last_visit,
+            })
+        });
+        Ok(SearchResults {
+            patients: rows.collect::<Result<_, CoreError>>()?,
+            more,
+        })
     }
 
     /// Patients of either unit who may be the one being registered. It only reads.
@@ -382,13 +453,14 @@ impl ClinicCore {
         self.new_row_meta()?;
         let mobile = normalize_mobile(phone)
             .filter(|m| m.len() == 10 && m.bytes().all(|b| b.is_ascii_digit()));
+        let db = self.db();
         let same_mobile = match mobile {
             Some(mobile) => {
                 let sql = format!(
                     "{SELECT_PATIENT} AND p.phone = ?1 \
                      ORDER BY CAST(substr(p.patient_code, 5) AS INTEGER) DESC, p.id"
                 );
-                self.patients(&sql, [mobile])?
+                patients(&db, &sql, [mobile])?
             }
             None => Vec::new(),
         };
@@ -398,7 +470,6 @@ impl ClinicCore {
         let mut ranked = Vec::new();
         if !typed.is_empty() {
             // shortcut: scans every name per check, add a stored key column if it is slow past ~50k patients
-            let db = self.db();
             let mut query = db.prepare(
                 "SELECT id, full_name, CAST(substr(patient_code, 5) AS INTEGER) \
                  FROM patients WHERE deleted_at IS NULL",
@@ -422,20 +493,13 @@ impl ClinicCore {
         let sql = format!("{SELECT_PATIENT} AND p.id = ?1");
         let mut similar_name = Vec::new();
         for (_, _, id) in ranked.into_iter().take(5) {
-            similar_name.extend(self.patients(&sql, [id])?);
+            similar_name.extend(patients(&db, &sql, [id])?);
         }
         Ok(PatientMatches {
             same_mobile,
             similar_name,
             more_similar,
         })
-    }
-
-    fn patients(&self, sql: &str, params: impl Params) -> Result<Vec<PatientRecord>, CoreError> {
-        let db = self.db();
-        let mut query = db.prepare(sql)?;
-        let rows = query.query_map(params, record)?;
-        Ok(rows.collect::<Result<_, _>>()?)
     }
 }
 
@@ -831,6 +895,7 @@ mod tests {
         assert_eq!(code(core.get_patient(&id)), "internal");
         assert_eq!(code(core.list_recent_patients(0, 50)), "internal");
         assert_eq!(code(core.find_patient_by_code("1")), "internal");
+        assert_eq!(code(core.search_patients("1")), "internal");
         assert_eq!(
             code(core.find_patient_matches("Test Patient", "")),
             "internal"
@@ -844,6 +909,87 @@ mod tests {
             text(&core, "SELECT full_name FROM patients"),
             "Test Patient"
         );
+    }
+
+    /// The ids a search shows, in order.
+    fn searched(core: &ClinicCore, text: &str) -> Vec<String> {
+        let found = core.search_patients(text).unwrap();
+        found.patients.into_iter().map(|p| p.patient.id).collect()
+    }
+
+    #[test]
+    fn digits_find_that_number_at_both_units_and_a_prefix_only_that_code() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "vad", Some("VAD-0012"), false);
+        insert(&core, "vas", Some("VAS-0012"), false);
+        insert(&core, "three", Some("VAD-0003"), false);
+        insert(&core, "other-three", Some("VAS-0003"), false);
+        for typed in ["12", " 0012 ", "1-2", "+12"] {
+            assert_eq!(searched(&core, typed), ["vas", "vad"], "{typed}");
+        }
+        for typed in ["VAS-12", "vas 12", "VAS12"] {
+            assert_eq!(searched(&core, typed), ["vas"], "{typed}");
+        }
+        assert_eq!(searched(&core, "vad 3"), ["three"]);
+        for typed in ["", " - ", "VAS", "Old Row", "12a", "9876543210", "99"] {
+            assert!(searched(&core, typed).is_empty(), "{typed}");
+        }
+        let (_folder, core) = pc("vadodara");
+        insert(&core, "vas", Some("VAS-0012"), false);
+        insert(&core, "vad", Some("VAD-0012"), false);
+        assert_eq!(searched(&core, "12"), ["vad", "vas"]);
+    }
+
+    #[test]
+    fn a_shared_code_shows_both_tagged_and_six_show_with_the_rest_counted() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "b", Some("VAS-0001"), false);
+        insert(&core, "a", Some("VAS-0001"), false);
+        insert(&core, "trashed", Some("VAS-0001"), true);
+        let found = core.search_patients("VAS-1").unwrap();
+        let tagged: Vec<(&str, bool)> = found
+            .patients
+            .iter()
+            .map(|p| (p.patient.id.as_str(), p.patient.duplicate_code))
+            .collect();
+        assert_eq!((tagged, found.more), (vec![("a", true), ("b", true)], 0));
+        for n in 0..6 {
+            insert(&core, &format!("c{n}"), Some("VAS-0001"), false);
+        }
+        let found = core.search_patients("VAS-1").unwrap();
+        assert_eq!((found.patients.len(), found.more), (6, 2));
+    }
+
+    #[test]
+    fn a_result_has_the_newest_visit_that_is_not_trashed_from_either_unit() {
+        let (_folder, core) = pc("vasna");
+        let patient = register(&core, &input("Test Patient"));
+        let last = || {
+            let mut found = core.search_patients("1").unwrap();
+            found.patients.remove(0).last_visit
+        };
+        assert_eq!(last(), None);
+        sql(
+            &core,
+            "INSERT INTO visits (id, clinic_id, updated_at, deleted_at, case_file_id, visit_date) \
+             SELECT v.column1, v.column2, 't', v.column3, c.id, v.column4 FROM case_files c, \
+             (VALUES ('old', 'vasna', NULL, '2026-12-01T05:00:00.000Z'), \
+                     ('new', 'vadodara', NULL, '2026-12-20T05:00:00.000Z'), \
+                     ('gone', 'vasna', 't', '2026-12-25T05:00:00.000Z')) v",
+        );
+        assert_eq!(last().as_deref(), Some("2026-12-20T05:00:00.000Z"));
+        let found = serde_json::to_value(core.search_patients("1").unwrap()).unwrap();
+        assert_eq!(found["more"], 0);
+        assert_eq!(found["patients"][0]["id"], patient.id.as_str());
+        assert_eq!(found["patients"][0]["patientCode"], "VAS-0001");
+        assert_eq!(
+            found["patients"][0]["lastVisit"],
+            "2026-12-20T05:00:00.000Z"
+        );
+        // A pulled patient whose case file has not arrived has none.
+        insert(&core, "pulled", Some("VAS-0007"), false);
+        let found = core.search_patients("7").unwrap();
+        assert_eq!(found.patients[0].last_visit, None);
     }
 
     /// Every column of every patient and case file, to tell that nothing changed.

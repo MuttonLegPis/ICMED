@@ -5,6 +5,7 @@ import { MemoryAdapter } from '../adapters/memory'
 import App from '../App.vue'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
+import { searchOpen } from '../shortcuts'
 import { useSyncStatus } from '../sync-status'
 import type { Notice } from '../types/session'
 import AppHeader from './AppHeader.vue'
@@ -99,9 +100,10 @@ describe('the state in words and shape', () => {
     const adapter = adapterWith()
     vi.spyOn(adapter, 'getSyncStatus').mockReturnValue(new Promise(() => {}))
     const header = await show(adapter)
-    expect(header.get('header').text()).toBe('Vasna Unit')
+    expect(header.get('.unit').text()).toBe('Vasna Unit')
+    expect(header.get('.sync').text()).toBe('')
     expect(live(header).text()).toBe('')
-    expect(header.find('button').exists()).toBe(false)
+    expect(header.findAll('button').map((b) => b.text())).toEqual(['Search'])
   })
 })
 
@@ -133,7 +135,7 @@ describe('reading the status', () => {
   })
 })
 
-const button = (header: Header) => header.get('button')
+const button = (header: Header) => header.get('.sync button')
 
 async function press(header: Header) {
   await button(header).trigger('click')
@@ -207,6 +209,19 @@ describe('Sync Now', () => {
     await wait(1000)
     expect(status.value?.state).toBe('offline')
   })
+})
+
+test('Search follows the unit name, and keeps the focus where it is', async () => {
+  searchOpen.value = false
+  const header = await show(adapterWith())
+  const search = header.get('header > .unit + button')
+  expect(search.text()).toBe('Search')
+  expect(search.classes()).toContain('secondary')
+  const down = new MouseEvent('mousedown', { cancelable: true })
+  search.element.dispatchEvent(down)
+  expect(down.defaultPrevented).toBe(true)
+  await search.trigger('click')
+  expect(searchOpen.value).toBe(true)
 })
 
 describe('a record that could not sync', () => {
