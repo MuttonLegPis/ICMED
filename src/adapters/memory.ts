@@ -9,6 +9,7 @@ import {
   type Patient,
   type PatientInput,
   type PatientMatches,
+  type SyncStatus,
   type Visit,
   type VisitInput,
 } from './DataAdapter'
@@ -234,6 +235,16 @@ export class MemoryAdapter implements DataAdapter {
     }
     this.data.visits.splice(old ? at : this.data.visits.length, 1, { ...visit, patientId })
     return visit
+  }
+
+  syncStatus!: SyncStatus
+
+  async getSyncStatus(): Promise<SyncStatus> {
+    return null!
+  }
+
+  async syncNow(): Promise<SyncStatus> {
+    return null!
   }
 
   private check(method: keyof DataAdapter) {

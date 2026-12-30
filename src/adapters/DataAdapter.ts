@@ -73,6 +73,16 @@ export interface VisitInput {
   footnote: string
 }
 
+export interface SyncStatus {
+  state: 'synced' | 'syncing' | 'offline' | 'notSyncing'
+  waiting: number // unsent records without the refused ones
+  unsent: number // every record the server has not accepted
+  secondsSinceSync: number | null // by the app's own clock; null before the first sync
+  refused: string[] // names of patients with a record the server refused
+  clockWrong: boolean
+  revision: number // rises when records from the server were stored
+}
+
 /** The order Rust lists visits in. */
 export const newestVisitFirst = (a: Visit, b: Visit) =>
   b.visitDate.localeCompare(a.visitDate) || b.id.localeCompare(a.id)
@@ -108,6 +118,10 @@ export interface DataAdapter {
   listVisits(patientId: string): Promise<Visit[]>
   /** Adds the visit, or changes the one with the same id. */
   saveVisit(input: VisitInput): Promise<Visit>
+  /** How sync stands. Rejects while the app is locked. */
+  getSyncStatus(): Promise<SyncStatus>
+  /** Runs a cycle now. Resolves with the status once that cycle has ended. */
+  syncNow(): Promise<SyncStatus>
 }
 
 export const adapterKey: InjectionKey<DataAdapter> = Symbol('DataAdapter')

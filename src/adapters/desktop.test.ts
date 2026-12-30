@@ -58,6 +58,29 @@ test('each method calls its command with camelCase arguments', async () => {
   ])
 })
 
+test('the sync calls take no arguments and give the answer unchanged', async () => {
+  const calls: unknown[][] = []
+  const status = {
+    state: 'notSyncing',
+    waiting: 1,
+    unsent: 2,
+    secondsSinceSync: null,
+    refused: ['A'],
+    clockWrong: true,
+    revision: 3,
+  }
+  mockIPC((cmd, args) => {
+    calls.push([cmd, { ...(args as object) }])
+    return status
+  })
+  expect(await adapter.getSyncStatus()).toEqual(status)
+  expect(await adapter.syncNow()).toEqual(status)
+  expect(calls).toEqual([
+    ['get_sync_status', {}],
+    ['sync_now', {}],
+  ])
+})
+
 test('progress messages reach onProgress as numbers, and none after the answer', async () => {
   const onProgress = vi.fn()
   let channel: unknown
@@ -86,6 +109,11 @@ describe('a rejected call becomes an AdapterError', () => {
       code: 'pending_changes',
       count: 3,
     })
+  })
+
+  test.each(['getSyncStatus', 'syncNow'] as const)('from %s too', async (method) => {
+    failingWith({ code: 'database' })
+    await expect(adapter[method]()).rejects.toMatchObject({ name: 'AdapterError', code: 'internal' })
   })
 
   test.each([[{ code: 'database' }], ['missing required key password'], [null]])(

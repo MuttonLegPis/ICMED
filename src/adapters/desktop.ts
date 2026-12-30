@@ -11,6 +11,7 @@ import {
   type Patient,
   type PatientInput,
   type PatientMatches,
+  type SyncStatus,
   type Visit,
   type VisitInput,
 } from './DataAdapter'
@@ -72,4 +73,6 @@ export class DesktopSqliteAdapter implements DataAdapter {
     call<void>('update_patient', { id, input, keepAge })
   listVisits = (patientId: string) => call<Visit[]>('list_visits', { patientId })
   saveVisit = (input: VisitInput) => call<Visit>('save_visit', { input })
+  getSyncStatus = async (): Promise<SyncStatus> => null!
+  syncNow = async (): Promise<SyncStatus> => null!
 }
