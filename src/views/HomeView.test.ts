@@ -6,8 +6,10 @@ import { MemoryAdapter } from '../adapters/memory'
 import { takeReturnPoint } from '../home-state'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
+import { useSyncStatus } from '../sync-status'
 
 const { setSession } = useSession()
+const { setStatus } = useSyncStatus()
 const mounted: { unmount(): void }[] = []
 
 // Like the real observer: it answers once after each observe, and again when visibility changes.
@@ -41,6 +43,7 @@ const scrolledTo = (y: number) => Object.defineProperty(window, 'scrollY', { val
 
 beforeEach(() => {
   takeReturnPoint()
+  setStatus(null)
   scrolledTo(0)
   setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
   inView = false
@@ -439,4 +442,147 @@ test('a failed reload on return says so and leaves focus on the field', async ()
   expect(view.get('[role="alert"]').text()).toBe(NOT_LOADED)
   expect(button(view, 'Try again').exists()).toBe(true)
   expect(document.activeElement).toBe(lookupField(view).element)
+})
+
+/** Records from the other unit were stored: the header reads a higher revision. */
+async function arrive(adapter: MemoryAdapter) {
+  adapter.syncStatus = { ...adapter.syncStatus, revision: adapter.syncStatus.revision + 1 }
+  setStatus(adapter.syncStatus)
+  await flushPromises()
+}
+
+const notice = (view: View) => view.find('.recent [role="status"]')
+const names = (view: View) => rows(view).map((_, i) => nameIn(view, i).text())
+const newcomer = (code: number) =>
+  patient({ id: `p${code}`, patientCode: `VAS-${String(code).padStart(4, '0')}`, fullName: `Patient ${code}` })
+
+test('a name changed at the other unit shows the notice by the heading; the table waits for Refresh', async () => {
+  const { view, adapter } = await open(withPatients(patient()))
+  expect(notice(view).exists()).toBe(false)
+  adapter.saved.patients[0].fullName = 'Asha Shah'
+  await arrive(adapter)
+  expect(notice(view).text()).toContain('Changes from the other unit')
+  expect(notice(view).get('button').text()).toBe('Refresh')
+  expect(notice(view).element.previousElementSibling?.querySelector('h2')?.textContent).toBe('Recent patients')
+  expect(names(view)).toEqual(['Asha Patel'])
+})
+
+test.each([0, 3, 50])('a patient added to a list of %i shows the notice', async (count) => {
+  const { view, adapter } = await open(withPatients(...many(count)))
+  adapter.saved.patients.push(newcomer(count + 1))
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(true)
+  expect(rows(view)).toHaveLength(count)
+})
+
+test('only the loaded rows are compared', async () => {
+  const { view, adapter } = await open(withPatients(...many(120)))
+  adapter.saved.patients[59].fullName = 'Changed below' // the 61st row, not loaded yet
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(false)
+  await scrollToEnd()
+  expect(rows(view)).toHaveLength(100)
+  adapter.saved.patients[20].fullName = 'Changed in the last row'
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(true)
+})
+
+test('the same data shows nothing and moves nothing', async () => {
+  const { view, adapter } = await open(withPatients(...many(3)))
+  const scroll = vi.spyOn(window, 'scrollTo')
+  const focused = document.activeElement
+  const before = view.get('main').html()
+  await arrive(adapter)
+  expect(view.get('main').html()).toBe(before)
+  expect(document.activeElement).toBe(focused)
+  expect(scroll).not.toHaveBeenCalled()
+})
+
+test('Refresh replaces the rows without scrolling, focuses the heading and paging goes on', async () => {
+  const { view, adapter } = await open(withPatients(...many(120)))
+  await scrollToEnd()
+  adapter.saved.patients.push(newcomer(121))
+  await arrive(adapter)
+  const scroll = vi.spyOn(window, 'scrollTo')
+  const heading = view.get('h2').element as HTMLElement
+  const focus = vi.spyOn(heading, 'focus')
+  await click(view, 'Refresh')
+  expect(rows(view)).toHaveLength(100)
+  expect(names(view)[0]).toBe('Patient 121')
+  expect(notice(view).exists()).toBe(false)
+  expect(document.activeElement).toBe(heading)
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+  expect(scroll).not.toHaveBeenCalled()
+  await scrollToEnd()
+  expect(names(view)).toEqual(Array.from({ length: 121 }, (_, i) => `Patient ${121 - i}`))
+})
+
+test('at the end of the list, Refresh takes the new patients too', async () => {
+  const { view, adapter } = await open(withPatients(...many(3)))
+  adapter.saved.patients.push(newcomer(4), newcomer(5))
+  await arrive(adapter)
+  await click(view, 'Refresh')
+  expect(names(view)).toEqual(['Patient 5', 'Patient 4', 'Patient 3', 'Patient 2', 'Patient 1'])
+})
+
+test('a failed read says so, and a later good one clears it', async () => {
+  const { view, adapter, list } = await open(withPatients(patient()))
+  list.mockRejectedValueOnce(new AdapterError('internal'))
+  await arrive(adapter)
+  expect(notice(view).get('.failed').text()).toBe('Could not refresh. Try again.')
+  list.mockRejectedValueOnce(new AdapterError('internal'))
+  await click(view, 'Refresh')
+  expect(notice(view).get('.failed').text()).toBe('Could not refresh. Try again.')
+  expect(rows(view)).toHaveLength(1)
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(false)
+})
+
+test('No patients yet stays until Refresh', async () => {
+  const { view, adapter } = await open()
+  adapter.saved.patients.push(patient())
+  await arrive(adapter)
+  expect(view.text()).toContain('No patients yet')
+  await click(view, 'Refresh')
+  expect(view.text()).not.toContain('No patients yet')
+  expect(names(view)).toEqual(['Asha Patel'])
+})
+
+test('a page that loads while the comparison runs causes no false notice', async () => {
+  const { view, adapter, list } = await open(withPatients(...many(120)))
+  let answer!: (rows: Patient[]) => void
+  const first = await adapter.listRecentPatients(0, 50)
+  list.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  await arrive(adapter)
+  await scrollToEnd()
+  expect(rows(view)).toHaveLength(100)
+  answer(first)
+  await flushPromises()
+  expect(notice(view).exists()).toBe(false)
+  expect(list.mock.lastCall).toEqual([0, 100])
+})
+
+test('results of the code lookup never change by themselves', async () => {
+  const { view, adapter } = await open(withPatients(...twins()))
+  await lookUp(view, '12')
+  const matches = () => view.findAll('table')[0].html()
+  const before = matches()
+  adapter.saved.patients[1].fullName = 'Bharat Mehta'
+  await arrive(adapter)
+  expect(matches()).toBe(before)
+  await click(view, 'Refresh')
+  expect(matches()).toBe(before)
+})
+
+test('an answer after Home was left does nothing', async () => {
+  const { view, adapter, list, router } = await open(withPatients(patient()))
+  let answer!: (rows: Patient[]) => void
+  list.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  await arrive(adapter)
+  await openRow(view, 0)
+  const focused = document.activeElement
+  answer([])
+  await flushPromises()
+  expect(router.currentRoute.value.name).toBe('patient')
+  expect(document.activeElement).toBe(focused)
 })
