@@ -89,6 +89,8 @@ impl ClinicCore {
             "VACUUM INTO ?1",
             [temporary.to_str().ok_or(CoreError::Internal)?],
         )?;
+        // The copy took the mark with it, and a restore from it must not report a failure.
+        meta_delete(&Connection::open(&temporary)?, meta_key::BACKUP_FAILED)?;
         rename_patiently(&temporary, &folder.join(file_name(today)))
             .map_err(CoreError::DataFolder)?;
         meta_delete(db, meta_key::BACKUP_FAILED)?;
@@ -214,6 +216,7 @@ mod tests {
         assert_eq!(value::<String>(&file, cursor), "3");
         let db = Connection::open_with_flags(&file, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         assert_eq!(count_pending(&db).unwrap(), 1);
+        assert_eq!(meta_get(&db, meta_key::BACKUP_FAILED).unwrap(), None);
         assert!(!marked(&core));
     }
 
