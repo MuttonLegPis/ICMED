@@ -6,9 +6,11 @@ import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PatientTable from '../components/PatientTable.vue'
+import RefreshNotice from '../components/RefreshNotice.vue'
 import TextField from '../components/TextField.vue'
 import { setReturnPoint, takeReturnPoint } from '../home-state'
 import { useSession } from '../session'
+import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES } from '../types/session'
 
 const PAGE = 50
@@ -39,9 +41,59 @@ async function load(limit = PAGE) {
     failed.value = true
   }
   loading = false
-  // The observer reports only changes, so start again: the end may still be in view.
+  watchEnd()
+}
+
+// The observer reports only changes, so start again: the end may still be in view.
+function watchEnd() {
   observer?.disconnect()
   if (end.value && !ended && !failed.value) observer?.observe(end.value)
+}
+
+// What the other unit changed stays off the screen until Refresh (D-04).
+const notice = ref<'changed' | 'failed'>()
+const recentHeading = ref<HTMLElement>()
+const { status } = useSyncStatus()
+
+// As many rows as are shown, and a page more at the end of the list, so a new last patient is found.
+const shownLimit = () => (patients.value?.length ?? 0) + (ended ? PAGE : 0)
+
+async function compare() {
+  const rows = patients.value
+  if (!rows) return
+  try {
+    const fresh = await adapter.listRecentPatients(0, shownLimit())
+    if (!shown) return
+    // A page arrived meanwhile.
+    if (rows !== patients.value) return compare()
+    notice.value = JSON.stringify(fresh) === JSON.stringify(rows) ? undefined : 'changed'
+  } catch {
+    if (shown) notice.value = 'failed'
+  }
+}
+
+watch(() => status.value?.revision ?? 0, compare)
+
+// Not load(), which adds to the rows.
+async function refresh() {
+  // A page on its way would be added to the new rows.
+  if (loading) return
+  loading = true
+  const limit = shownLimit()
+  try {
+    const rows = await adapter.listRecentPatients(0, limit)
+    if (!shown) return
+    ended = rows.length < limit
+    patients.value = rows
+    notice.value = undefined
+    await nextTick()
+    // The button went with the notice.
+    recentHeading.value?.focus({ preventScroll: true })
+  } catch {
+    if (shown) notice.value = 'failed'
+  }
+  loading = false
+  watchEnd()
 }
 
 // Pressing "Try again" removes the button, which would leave focus on body.
@@ -133,10 +185,13 @@ onUnmounted(() => {
         </form>
         <PatientTable v-if="matches.length" :patients="matches" @open="open" />
       </section>
-      <section>
-        <div>
-          <h2>Recent patients</h2>
-          <p class="muted">Registered at {{ UNIT_NAMES[home.clinicId] }}, newest first</p>
+      <section class="recent">
+        <div class="title">
+          <div>
+            <h2 ref="recentHeading" tabindex="-1">Recent patients</h2>
+            <p class="muted">Registered at {{ UNIT_NAMES[home.clinicId] }}, newest first</p>
+          </div>
+          <RefreshNotice v-if="notice" :failed="notice === 'failed'" @refresh="refresh" />
         </div>
         <template v-if="patients">
           <EmptyState
@@ -186,6 +241,11 @@ section,
 
 .muted {
   color: var(--color-text-muted);
+}
+
+/* Focused by script after Refresh, and not a control. */
+h2[tabindex='-1']:focus {
+  outline: none;
 }
 
 .lookup {
