@@ -38,7 +38,9 @@ async function start(
   state: SessionState = unlocked,
   prepare: (adapter: MemoryAdapter) => void = () => {},
 ) {
-  const adapter = new MemoryAdapter({ patients, visits: [note('a', 'cough')], ...options })
+  // Copies: an edit changes the object that the adapter holds.
+  const stored = patients.map((p) => ({ ...p }))
+  const adapter = new MemoryAdapter({ patients: stored, visits: [note('a', 'cough')], ...options })
   vi.spyOn(adapter, 'getSession').mockResolvedValue(state)
   prepare(adapter)
   const router = createAppRouter()
@@ -335,7 +337,9 @@ describe('over a dialog the keys do nothing', () => {
     void page.router.push({ name: 'home' })
     await flushPromises()
     expect(page.dialogs()).toEqual(['Discard what you typed?'])
+    const register = vi.spyOn(page.adapter, 'registerPatient')
     await nothing(page)
+    expect(register).not.toHaveBeenCalled()
   })
 
   test("the question about today's visit", async () => {
@@ -404,7 +408,10 @@ describe('while a patient form shows "Saving…"', () => {
     const { page, fail } = await saving()
     expect(page.button('Saving…').exists()).toBe(true)
     expect(page.button('Search').attributes('disabled')).toBeDefined()
+    // The focused field is disabled, and loses the focus at a time of its own.
+    page.app.get('h1').element.focus()
     await nothing(page)
+    expect(page.adapter.registerPatient).toHaveBeenCalledOnce()
     await fail()
     expect(page.button('Search').attributes('disabled')).toBeUndefined()
     await page.press('KeyK')
@@ -435,4 +442,115 @@ test('the buttons name their shortcut', async () => {
   expect(named('New patient')).toEqual(['New patient (Ctrl+N)', 'Control+N'])
   await page.go('patient', 'a')
   expect(named('New visit')).toEqual(['New visit (Ctrl+N)', 'Control+N'])
+})
+
+describe('Ctrl+S', () => {
+  const FIELDS = {
+    Name: 'form input',
+    'a gender button': 'input[type="radio"][value="female"]',
+    Age: 'input[inputmode="numeric"]',
+    Mobile: 'input[inputmode="tel"]',
+    Address: 'textarea',
+  }
+
+  async function filled() {
+    const page = await start()
+    await page.go('patient-new')
+    await page.app.get('form input').setValue('Typed Name')
+    await page.app.get(FIELDS['a gender button']).setValue()
+    return page
+  }
+
+  test.each(Object.entries(FIELDS))('from %s registers a new patient once and opens the case file', async (_, field) => {
+    const page = await filled()
+    const register = vi.spyOn(page.adapter, 'registerPatient')
+    page.input(field).focus()
+    await page.press('KeyS')
+    expect(register).toHaveBeenCalledOnce()
+    expect(page.route()).toBe('patient')
+    expect(page.app.get('h1').text()).toBe('Typed Name')
+  })
+
+  test.each(Object.entries(FIELDS))('from %s stores an edit', async (_, field) => {
+    const page = await start()
+    await page.go('patient-edit', 'a')
+    const update = vi.spyOn(page.adapter, 'updatePatient')
+    await page.app.get('form input').setValue('Asha Shah')
+    page.input(field).focus()
+    await page.press('KeyS')
+    expect(update).toHaveBeenCalledOnce()
+    expect(page.route()).toBe('patient')
+    expect(page.app.get('h1').text()).toBe('Asha Shah')
+  })
+
+  test.each<[string, string, string, string]>([
+    ['a missing name', '', 'female', ''],
+    ['a missing gender', 'Typed Name', '', ''],
+    ['a bad age', 'Typed Name', 'female', '200'],
+  ])('with %s shows the same errors and focus as the button', async (_, name, gender, age) => {
+    async function after(how: (page: Page) => Promise<unknown>) {
+      const page = await start()
+      const register = vi.spyOn(page.adapter, 'registerPatient')
+      await page.go('patient-new')
+      await page.app.get('form input').setValue(name)
+      if (gender) await page.app.get(FIELDS['a gender button']).setValue()
+      await page.app.get(FIELDS.Age).setValue(age)
+      page.input(FIELDS.Address).focus()
+      await how(page)
+      await flushPromises()
+      expect(register).not.toHaveBeenCalled()
+      const at = page.focused() as HTMLInputElement
+      const errors = page.app.findAll('.error').map((e) => e.text())
+      mounted.pop()!.unmount()
+      return [errors, at.tagName, at.type, at.inputMode, at.value]
+    }
+    const byButton = await after((page) => page.app.get('form').trigger('submit'))
+    expect(byButton[0]).toHaveLength(1)
+    expect(await after((page) => page.press('KeyS'))).toEqual(byButton)
+  })
+
+  test('on an unchanged edit writes nothing and returns to the case file', async () => {
+    const page = await start()
+    await page.go('patient-edit', 'a')
+    const update = vi.spyOn(page.adapter, 'updatePatient')
+    await page.press('KeyS')
+    expect(update).not.toHaveBeenCalled()
+    expect(page.route()).toBe('patient')
+  })
+
+  test.each<[string, (adapter: MemoryAdapter) => void]>([
+    ['is loading', (a) => vi.spyOn(a, 'getPatient').mockReturnValue(new Promise(() => {}))],
+    ['has failed', (a) => vi.spyOn(a, 'getPatient').mockRejectedValue(new AdapterError('internal'))],
+  ])('does nothing while the edit form %s', async (_, prepare) => {
+    const page = await start({}, unlocked, prepare)
+    const update = vi.spyOn(page.adapter, 'updatePatient')
+    await page.go('patient-edit', 'a')
+    await nothing(page, ['KeyS'])
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['home', undefined],
+    ['patient', 'a'],
+  ])('does nothing on %s without a writing card', async (name, id) => {
+    const page = await start()
+    await page.go(name, id)
+    const writes = (['saveVisit', 'registerPatient', 'updatePatient'] as const).map((w) => vi.spyOn(page.adapter, w))
+    await nothing(page, ['KeyS'])
+    for (const write of writes) expect(write).not.toHaveBeenCalled()
+  })
+
+  test('from a note box stores the visit, and after Done does nothing', async () => {
+    const page = await start()
+    const save = vi.spyOn(page.adapter, 'saveVisit')
+    await page.go('patient', 'a')
+    await page.press('KeyN')
+    await page.write('rash')
+    await page.press('KeyS')
+    expect(save.mock.calls.map(([v]) => v.complain)).toEqual(['rash'])
+    expect(page.focused()).toBe(page.boxes()[0])
+    await page.click('Done')
+    await nothing(page, ['KeyS'])
+    expect(save).toHaveBeenCalledOnce()
+  })
 })

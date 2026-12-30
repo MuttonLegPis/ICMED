@@ -8,6 +8,7 @@ import { mayClose } from '../before-close'
 import { createAppRouter } from '../router'
 import { istToday } from '../ist-date'
 import { useSession } from '../session'
+import { runShortcut } from '../shortcuts'
 
 const { setSession } = useSession()
 const mounted: { unmount(): void }[] = []
@@ -923,4 +924,132 @@ test('a visit dated after today closes with Done when its date is left alone', a
   await button('Done').trigger('click')
   await flushPromises()
   expect(view.findAll('[role="textbox"]')).toHaveLength(0)
+})
+
+// Ctrl+S (D-13). shortcuts.test.ts has the key itself.
+const spokenOf = (view: VueWrapper) => view.get('p.visually-hidden[role="status"]').text()
+async function ctrlS(ms = 100) {
+  runShortcut('save')
+  await wait(ms)
+}
+
+test('Ctrl+S stores typed text at once, says Saved, and leaves the card, focus and caret', async () => {
+  const { view, adapter, complain } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  complain.focus()
+  type(complain, 'mild cough')
+  getSelection()!.collapse(complain.firstChild, 4)
+  await ctrlS(0)
+  expect(save.mock.calls.map(([input]) => input.complain)).toEqual(['mild cough'])
+  expect(statusOf(view)).toBe('Saved')
+  expect(document.activeElement).toBe(complain)
+  expect([getSelection()!.anchorNode, getSelection()!.anchorOffset]).toEqual([complain.firstChild, 4])
+  expect(view.findAll('[role="textbox"]')[0].element).toBe(complain)
+  type(complain, 'mild cough, fever')
+  await wait(1000)
+  expect(save.mock.calls.at(-1)![0].complain).toBe('mild cough, fever')
+})
+
+test.each([
+  ['a card opened with Edit and left alone', async () => editing()],
+  [
+    'nothing changed since the last save',
+    async () => {
+      const page = await writing()
+      type(page.complain, 'a')
+      await wait(1000)
+      return page
+    },
+  ],
+])('Ctrl+S on %s says Saved and writes nothing', async (_, prepare) => {
+  const { view, adapter } = await prepare()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  await ctrlS()
+  expect(statusOf(view)).toBe('Saved')
+  expect(spokenOf(view)).toBe('Saved')
+  expect(save).not.toHaveBeenCalled()
+})
+
+test('every press of Ctrl+S is read out, also the second in a row, and automatic saves are not', async () => {
+  const { view, complain } = await writing()
+  type(complain, 'a')
+  await wait(1000)
+  expect(spokenOf(view)).toBe('')
+  await ctrlS()
+  expect(spokenOf(view)).toBe('Saved')
+  await ctrlS(0)
+  expect(spokenOf(view)).toBe('')
+  await wait(100)
+  expect(spokenOf(view)).toBe('Saved')
+})
+
+test('Ctrl+S stores a date typed but not left yet', async () => {
+  const { view, adapter } = await editing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  await dateOf(view).setValue('2025-12-31')
+  await ctrlS()
+  expect(save.mock.calls.map(([input]) => input.date)).toEqual(['2025-12-31'])
+  expect(statusOf(view)).toBe('Saved')
+})
+
+test('Ctrl+S on an untouched new visit stores and shows nothing', async () => {
+  const { view, adapter } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  await ctrlS()
+  expect(save).not.toHaveBeenCalled()
+  expect(statusOf(view)).toBe('')
+  expect(spokenOf(view)).toBe('')
+})
+
+test('Ctrl+S with a failing save shows the message and never Saved', async () => {
+  const { view, adapter, complain } = await writing()
+  failing(adapter)
+  type(complain, 'keep me')
+  await ctrlS()
+  expect(statusOf(view)).toBe('Not saved')
+  expect(alertsOf(view)).toEqual(['The visit was not saved. Your text is still on screen. Try again.'])
+  expect(spokenOf(view)).toBe('')
+})
+
+test('Ctrl+S with a box over 100,000 characters names the box and never says Saved', async () => {
+  const { view, adapter, complain } = await writing()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  type(complain, 'a'.repeat(100_001))
+  await ctrlS()
+  expect(save).not.toHaveBeenCalled()
+  expect(statusOf(view)).toBe('Not saved')
+  expect(alertsOf(view)).toEqual(['Complain is too long to save. Shorten it to save this visit.'])
+  expect(spokenOf(view)).toBe('')
+})
+
+test.each(['text typed', 'nothing typed'])('Ctrl+S with a bad date and %s does not say Saved', async (what) => {
+  const { view, adapter, complain } = await editing()
+  await ctrlS()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  if (what === 'text typed') type(complain, 'new text')
+  await dateOf(view).setValue('')
+  await ctrlS()
+  expect(alertsOf(view)).toEqual([BAD_DATE])
+  expect(statusOf(view)).toBe('')
+  expect(spokenOf(view)).toBe('')
+  // The text beside the bad date is stored, under the last good date.
+  expect(save.mock.calls.map(([input]) => [input.complain, input.date])).toEqual(
+    what === 'text typed' ? [['new text', '2026-01-02']] : [],
+  )
+})
+
+test('Ctrl+S during a running save says Saved only when the newest text is stored', async () => {
+  const { view, adapter, complain } = await writing()
+  const calls = held(adapter)
+  type(complain, 'a')
+  await wait(1000)
+  type(complain, 'ab')
+  await ctrlS()
+  expect([statusOf(view), spokenOf(view)]).toEqual(['Saving…', ''])
+  await calls[0].ok()
+  expect([statusOf(view), spokenOf(view)]).toEqual(['Saving…', ''])
+  await calls[1].ok()
+  await wait(100)
+  expect(calls.map((c) => c.input.complain)).toEqual(['a', 'ab'])
+  expect([statusOf(view), spokenOf(view)]).toEqual(['Saved', 'Saved'])
 })
