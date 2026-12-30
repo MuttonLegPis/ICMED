@@ -1,9 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
-import { AdapterError, adapterKey } from './adapters/DataAdapter'
+import { AdapterError, adapterKey, type SyncStatus } from './adapters/DataAdapter'
 import { MemoryAdapter } from './adapters/memory'
 import App from './App.vue'
-import { mayClose } from './before-close'
 import { createAppRouter } from './router'
 import type { SessionState } from './types/session'
 
@@ -11,6 +10,7 @@ const mounted: { unmount(): void }[] = []
 
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -164,7 +164,7 @@ test('App listens for the close request once, and stops when unmounted', async (
   const stop = vi.fn()
   const listen = vi.spyOn(adapter, 'onCloseRequested').mockResolvedValue(stop)
   await start(adapter)
-  expect(listen).toHaveBeenCalledExactlyOnceWith(mayClose)
+  expect(listen).toHaveBeenCalledExactlyOnceWith(expect.any(Function))
   mounted.pop()!.unmount()
   expect(stop).toHaveBeenCalledOnce()
 })
@@ -172,4 +172,259 @@ test('App listens for the close request once, and stops when unmounted', async (
 test('the app opens normally when listening for the close request fails', async () => {
   const adapter = answering(unlocked, new MemoryAdapter({ errors: { onCloseRequested: new AdapterError('internal') } }))
   expect((await start(adapter)).get('h1').text()).toBe('Patients')
+})
+
+// The window's X, pressed on an app whose records stand as `status` says. The test answers syncNow.
+async function closing(
+  status: Partial<SyncStatus>,
+  state: SessionState = unlocked,
+  adapter = new MemoryAdapter(),
+) {
+  answering(state, adapter)
+  adapter.syncStatus = { ...adapter.syncStatus, ...status }
+  const listen = vi.spyOn(adapter, 'onCloseRequested')
+  const sends: { done(unsent: number): Promise<unknown>; fail(): Promise<unknown> }[] = []
+  const sync = vi.spyOn(adapter, 'syncNow').mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        sends.push({
+          done: (unsent) => (resolve({ ...adapter.syncStatus, unsent }), flushPromises()),
+          fail: () => (reject(new AdapterError('internal')), flushPromises()),
+        })
+      }),
+  )
+  const app = await start(adapter)
+  const read = vi.spyOn(adapter, 'getSyncStatus')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const answers: boolean[] = []
+  const x = async () => {
+    listen.mock.calls[0]![0]().then((answer) => answers.push(answer))
+    await flushPromises()
+  }
+  const dialogs = () => app.findAll('[role="dialog"]')
+  const title = () => dialogs().map((d) => d.get('h2').text())
+  const button = (label: string) => app.findAll('[role="dialog"] button').find((b) => b.text() === label)!
+  const click = async (label: string) => {
+    await button(label).trigger('click')
+    await flushPromises()
+  }
+  const wait = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms)
+    await flushPromises()
+  }
+  return { app, adapter, sync, read, sends, answers, x, dialogs, title, button, click, wait }
+}
+
+const BODY = 'Your changes are saved on this PC. They stay here until they are sent.'
+
+test('with nothing unsent the window closes at once, without a question or a send', async () => {
+  const page = await closing({ unsent: 0 })
+  await page.x()
+  expect(page.answers).toEqual([true])
+  expect(page.dialogs()).toHaveLength(0)
+  expect(page.sync).not.toHaveBeenCalled()
+})
+
+test.each<[SyncStatus['state'], number, string]>([
+  ['synced', 1, 'Sending 1 change…'],
+  ['syncing', 3, 'Sending 3 changes…'],
+  ['notSyncing', 1, 'Sending 1 change…'],
+])('%s with %i unsent sends first, and closes when all are sent', async (state, unsent, sending) => {
+  const page = await closing({ state, unsent })
+  await page.x()
+  expect(page.title()).toEqual([sending])
+  expect(page.sync).toHaveBeenCalledOnce()
+  expect(page.answers).toEqual([])
+  await page.sends[0]!.done(0)
+  expect(page.dialogs()).toHaveLength(0)
+  expect(page.answers).toEqual([true])
+})
+
+test.each<[string, number, string]>([
+  ['the cycle ends with rows left', 1, '1 change not sent. Close anyway?'],
+  ['the send fails', 3, '3 changes not sent. Close anyway?'],
+  ['5 seconds pass', 3, '3 changes not sent. Close anyway?'],
+])('when %s, the same dialog asks about %i', async (how, left, asks) => {
+  const page = await closing({ unsent: 2 })
+  await page.x()
+  const dialog = page.dialogs()[0]!.element
+  page.adapter.syncStatus = { ...page.adapter.syncStatus, unsent: left }
+  if (how === 'the cycle ends with rows left') await page.sends[0]!.done(left)
+  else if (how === 'the send fails') await page.sends[0]!.fail()
+  else {
+    await page.wait(4999)
+    expect(page.title()).toEqual(['Sending 2 changes…'])
+    await page.wait(1)
+  }
+  expect(page.title()).toEqual([asks])
+  expect(page.dialogs()[0]!.element).toBe(dialog)
+  expect(page.answers).toEqual([])
+})
+
+test.each([
+  ['sends everything', [true], 0],
+  ['fails', [], 1],
+])('offline asks at once and still tries: when it %s', async (how, answers, dialogs) => {
+  const page = await closing({ state: 'offline', unsent: 2 })
+  await page.x()
+  expect(page.title()).toEqual(['2 changes not sent. Close anyway?'])
+  expect(page.sync).toHaveBeenCalledOnce()
+  if (how === 'fails') await page.sends[0]!.fail()
+  else await page.sends[0]!.done(0)
+  expect(page.dialogs()).toHaveLength(dialogs)
+  expect(page.answers).toEqual(answers)
+})
+
+test.each(['recovery_session', 'password_changed'] as const)(
+  'a session with %s asks at once and sends nothing',
+  async (notice) => {
+    const page = await closing({ state: 'notSyncing', unsent: 2 }, { ...unlocked, notice })
+    await page.x()
+    expect(page.title()).toEqual(['2 changes not sent. Close anyway?'])
+    await page.wait(10_000)
+    expect(page.sync).not.toHaveBeenCalled()
+    expect(page.answers).toEqual([])
+  },
+)
+
+test('everything sent after the 5 seconds closes the window while the question is open', async () => {
+  const page = await closing({ unsent: 2 })
+  await page.x()
+  await page.wait(5000)
+  expect(page.title()).toEqual(['2 changes not sent. Close anyway?'])
+  await page.sends[0]!.done(0)
+  expect(page.dialogs()).toHaveLength(0)
+  expect(page.answers).toEqual([true])
+})
+
+test('once answered, a late result changes nothing, not even the next question', async () => {
+  const page = await closing({ unsent: 2 })
+  await page.x()
+  await page.click('Keep open')
+  await page.sends[0]!.done(0)
+  await page.wait(5000)
+  expect(page.answers).toEqual([false])
+  expect(page.dialogs()).toHaveLength(0)
+
+  await page.x()
+  await page.click('Keep open')
+  await page.x()
+  await page.sends[1]!.done(0)
+  expect(page.title()).toEqual(['Sending 2 changes…'])
+  expect(page.answers).toEqual([false, false])
+})
+
+test.each(['unsent', 'offline'])('the %s question offers Keep open first and focused', async (how) => {
+  const page = await closing({ state: how === 'offline' ? 'offline' : 'synced', unsent: 1 })
+  await page.x()
+  const dialog = page.dialogs()[0]!
+  expect(dialog.get('p').text()).toBe(BODY)
+  const buttons = dialog.findAll('button')
+  expect(buttons.map((b) => [b.text(), b.classes()])).toEqual([
+    ['Keep open', ['secondary']],
+    ['Close anyway', ['primary']],
+  ])
+  expect(document.activeElement).toBe(buttons[0]!.element)
+})
+
+test.each(['Keep open', 'Escape'])('%s keeps the window, gives focus back, and the next X asks again', async (how) => {
+  const page = await closing({ unsent: 1 })
+  const from = page.app.findAll('button').find((b) => b.text() === 'New patient')!.element
+  from.focus()
+  await page.x()
+  if (how === 'Escape') {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+  } else await page.click(how)
+  expect(page.answers).toEqual([false])
+  expect(page.dialogs()).toHaveLength(0)
+  expect(document.activeElement).toBe(from)
+  await page.x()
+  expect(page.dialogs()).toHaveLength(1)
+})
+
+test('Close anyway closes', async () => {
+  const page = await closing({ unsent: 1 })
+  await page.x()
+  await page.click('Close anyway')
+  expect(page.answers).toEqual([true])
+})
+
+test('a second X while the question is open gets the same answer, and there is one dialog', async () => {
+  const page = await closing({ unsent: 1 })
+  await page.x()
+  await page.x()
+  expect(page.dialogs()).toHaveLength(1)
+  expect(page.sync).toHaveBeenCalledOnce()
+  await page.click('Close anyway')
+  expect(page.answers).toEqual([true, true])
+})
+
+test('when the status cannot be read, the window closes', async () => {
+  const page = await closing({ unsent: 1 })
+  page.read.mockRejectedValue(new AdapterError('internal'))
+  await page.x()
+  expect(page.answers).toEqual([true])
+  expect(page.dialogs()).toHaveLength(0)
+})
+
+test.each<SessionState>([
+  { kind: 'locked', clinicId: 'vasna' },
+  { kind: 'setup_required' },
+  { kind: 'startup_error', path: 'C:/ClinicData/clinic.db', code: 'E1' },
+])('a $kind app with rows unsent closes without reading the status or asking', async (state) => {
+  const page = await closing({ unsent: 3 }, state)
+  await page.x()
+  expect(page.answers).toEqual([true])
+  expect(page.read).not.toHaveBeenCalled()
+  expect(page.dialogs()).toHaveLength(0)
+})
+
+test.each(['saves', 'fails'])('the open note is saved before anything is counted: when the save %s', async (how) => {
+  const patients = [
+    {
+      id: 'a',
+      clinicId: 'vasna' as const,
+      patientCode: 'VAS-0012',
+      fullName: 'Asha Patel',
+      gender: 'female',
+      age: null,
+      ageRecordedOn: null,
+      phone: null,
+      address: null,
+      openedDate: null,
+      duplicateCode: false,
+    },
+  ]
+  const router = createAppRouter()
+  const adapter = answering(unlocked, new MemoryAdapter({ patients }))
+  adapter.syncStatus = { ...adapter.syncStatus, unsent: 1 }
+  const listen = vi.spyOn(adapter, 'onCloseRequested')
+  const save = vi.spyOn(adapter, 'saveVisit')
+  if (how === 'fails') save.mockRejectedValue(new AdapterError('internal'))
+  const sync = vi.spyOn(adapter, 'syncNow')
+  const app = await start(adapter, router)
+  await router.push({ name: 'patient', params: { id: 'a' } })
+  await flushPromises()
+  const button = (label: string) => app.findAll('button').find((b) => b.text() === label)!
+  await button('New visit').trigger('click')
+  await flushPromises()
+  const box = app.get('[role="textbox"]').element as HTMLElement
+  box.innerHTML = 'mild cough'
+  box.dispatchEvent(new Event('input'))
+  const read = vi.spyOn(adapter, 'getSyncStatus')
+
+  const answers: boolean[] = []
+  listen.mock.calls[0]![0]().then((answer) => answers.push(answer))
+  await flushPromises()
+  if (how === 'fails') {
+    await button('Stay on this page').trigger('click')
+    await flushPromises()
+    expect(answers).toEqual([false])
+    expect(sync).not.toHaveBeenCalled()
+    expect(app.find('[role="dialog"]').exists()).toBe(false)
+  } else {
+    expect(save.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0]!)
+    expect(sync).toHaveBeenCalledOnce()
+  }
 })

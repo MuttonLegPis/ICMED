@@ -103,14 +103,21 @@ async function open() {
   throw new Error('no page in the app window', { cause: lastError })
 }
 
-// Asks the window to close, as the X button does, and waits for the process to end by itself.
-async function close(app) {
-  const exited = once(app, 'exit', { signal: AbortSignal.timeout(10_000) })
+// Asks the window to close, as the X button does, and waits for the question about unsent changes.
+async function askToClose(app, ws) {
   execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' })
+  await waitFor(ws, 'not sent. Close anyway?')
+}
+
+// Answers the question with "Close anyway", and waits for the process to end by itself.
+async function closeAnyway(app, ws) {
+  const exited = once(app, 'exit', { signal: AbortSignal.timeout(10_000) })
+  // The window can be gone before the answer to the press arrives.
+  await press(ws, 'Close anyway').catch(() => {})
   try {
     await exited
   } catch {
-    throw new Error('the app was still running 10 s after being asked to close')
+    throw new Error('the app was still running 10 s after "Close anyway"')
   }
 }
 
@@ -505,18 +512,23 @@ try {
   const overdue = lost.filter(({ at }) => stoppedAt - at > 2000)
   if (overdue.length) throw new Error(`lost words typed over 2 s before the stop: ${overdue.map((w) => w.word)}`)
 
-  step('close the window in the middle of a note')
+  step('close the window in the middle of a note, keep it open once, then close anyway')
   await press(ws, 'Edit')
   await waitFor(ws, 'Done')
   await typeInBox(ws, 'Complain', 'closingword')
-  await close(app)
+  await askToClose(app, ws)
+  await press(ws, 'Keep open')
+  await expectFound(ws, 'after Keep open', `[!!document.querySelector('[role=dialog]'), ${boxOf('Complain')}.textContent.includes('closingword')]`, [false, true])
+  await askToClose(app, ws)
+  await closeAnyway(app, ws)
   await reopen()
   await openFile('1', 'closingword')
 
   step('close the window on Home, where nothing is being written')
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients')
-  await close(app)
+  await askToClose(app, ws)
+  await closeAnyway(app, ws)
   await reopen()
 
   step('check clinic.db: WAL mode, the edited name, two patients with one case file each, four visits and what is unsent')

@@ -931,7 +931,8 @@ fn the_stamp_keeps_its_form_across_a_second_and_a_year() {
         set_stamp(&core, "visits", &id, stored);
         set_stamp(&core, "patients", &patient, stored);
         save(&core, &patient, &id, "edited");
-        rename(&core, &patient, "Edited");
+        // A new name each time: saving the same one writes nothing.
+        rename(&core, &patient, next);
         assert_eq!(stamp(&core, "visits", &id), next);
         assert_eq!(stamp(&core, "patients", &patient), next);
     }

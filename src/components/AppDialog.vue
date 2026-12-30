@@ -1,3 +1,8 @@
+<script lang="ts">
+// The open dialogs, the oldest first. Only the last one handles keys.
+const stack: object[] = []
+</script>
+
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, useId } from 'vue'
 
@@ -18,6 +23,7 @@ const focusable = () => [
 
 // On the document, so it still runs after focus drops to the body (a disabled control).
 function onKeydown(event: KeyboardEvent) {
+  if (stack.at(-1) !== onKeydown) return
   if (event.key === 'Escape') {
     event.preventDefault()
     emit('close')
@@ -32,12 +38,16 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  stack.push(onKeydown)
   document.addEventListener('keydown', onKeydown)
   if (!dialog.value!.contains(document.activeElement)) (focusable()[0] ?? dialog.value!).focus()
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeydown)
-  opener?.focus()
+  const top = stack.at(-1) === onKeydown
+  stack.splice(stack.indexOf(onKeydown), 1)
+  // A dialog closed from under another one must not take the focus out of it.
+  if (top) opener?.focus()
 })
 </script>
 

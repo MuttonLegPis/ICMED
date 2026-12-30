@@ -86,6 +86,33 @@ describe('AppDialog', () => {
     dialog.unmount()
     expect(document.activeElement).toBe(opener)
   })
+
+  test('only the upper of two dialogs gets Escape and Tab, and the lower one again once it is alone', () => {
+    const lower = open(() => [h('button', 'Lower')]).dialog
+    const lowerButton = lower.get('button').element
+    const upper = open(() => [h('button', 'Upper')]).dialog
+    const upperButton = upper.get('button').element
+    upperButton.focus()
+    press('Tab')
+    expect(document.activeElement).toBe(upperButton)
+    press('Escape')
+    expect(upper.emitted('close')).toHaveLength(1)
+    expect(lower.emitted('close')).toBeUndefined()
+    upper.unmount()
+    lowerButton.focus()
+    press('Escape')
+    expect(lower.emitted('close')).toHaveLength(1)
+  })
+
+  test('when the lower dialog goes first, focus stays in the upper one', () => {
+    const { dialog: lower } = open(() => [h('button', 'Lower')])
+    const upper = open(() => [h('button', 'Upper')]).dialog
+    upper.get('button').element.focus()
+    lower.unmount()
+    expect(document.activeElement).toBe(upper.get('button').element)
+    press('Escape')
+    expect(upper.emitted('close')).toHaveLength(1)
+  })
 })
 
 test('NoticeBanner is a status with no dismiss control', () => {
