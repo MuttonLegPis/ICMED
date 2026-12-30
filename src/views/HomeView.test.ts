@@ -1,9 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { RouterView } from 'vue-router'
+import { RouterView, type Router } from 'vue-router'
 import { AdapterError, adapterKey, type CaseFileQuery, type CaseFileRow, type Patient } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
-import { takeReturnPoint } from '../home-state'
+import { homeState, resetHomeState } from '../home-state'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
@@ -42,7 +42,7 @@ async function scrollToEnd() {
 const scrolledTo = (y: number) => Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
 
 beforeEach(() => {
-  takeReturnPoint()
+  resetHomeState()
   setStatus(null)
   scrolledTo(0)
   setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
@@ -478,39 +478,206 @@ const startsAtTopOnTheTab = (view: View, scroll: { mock: { calls: unknown[][] } 
   expect(document.activeElement).toBe(tab(view).element)
 }
 
-test('Back returns to the same rows, scroll position and patient', async () => {
-  const { view, router, list } = await open(withPatients(...many(120)))
-  const scroll = vi.spyOn(window, 'scrollTo')
-  await scrollToEnd()
-  const before = rows(view).map((row) => row.text())
-  expect(before).toHaveLength(100)
-  scrolledTo(1200)
-  await openRow(view, 69)
-  expect(router.currentRoute.value.name).toBe('patient')
-  // A case file does not open part way down.
-  expect(scroll.mock.calls.at(-1)).toEqual([0, 0])
+const opened = (view: View) => view.findAll('tbody tr.opened').map((row) => row.get('button').text())
+const back = (view: View) => click(view, 'Back to patients')
+/** Where every row says it is on the screen. jsdom itself has no layout. */
+const rowsStandAt = (top: number) =>
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top, bottom: top + 40 } as DOMRect)
 
+/** All units, by name from Z, 100 rows loaded, scrolled to 1200 and row 70 opened. */
+async function deepInTheList() {
+  const page = await open(withPatients(...many(120)))
+  await choose(page.view, 'all')
+  await press(page.view, 'Name')
+  await press(page.view, 'Name')
+  await scrollToEnd()
+  const before = rows(page.view).map((row) => row.text())
+  const name = nameIn(page.view, 69).text()
+  const id = `p${name.split(' ')[1]}`
+  scrolledTo(1200)
+  await openRow(page.view, 69)
   scrolledTo(0)
-  list.mockClear()
-  await click(view, 'Back to patients')
-  expect(asked(list)).toEqual([query({ limit: 100 })])
+  page.list.mockClear()
+  return { ...page, before, name, id }
+}
+const reversed = (changes: Partial<CaseFileQuery>) => query({ unit: null, sort: 'name', ...changes })
+
+test('Back returns to the same filter, sort, rows, scroll place and row', async () => {
+  const { view, router, list, before, name } = await deepInTheList()
+  expect(router.currentRoute.value.name).toBe('patient')
+  const scroll = vi.spyOn(window, 'scrollTo')
+  const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+  await back(view)
+  expect(radio(view, 'all').element.checked).toBe(true)
+  expect(asked(list)).toEqual([reversed({ limit: 100 })])
+  expect(sorted(view)).toEqual([['Name▼', 'descending']])
   expect(rows(view).map((row) => row.text())).toEqual(before)
   expect(scroll.mock.calls.at(-1)).toEqual([0, 1200])
-  expect(nameIn(view, 69).text()).toBe('Patient 70')
+  expect(opened(view)).toEqual([name])
   expect(document.activeElement).toBe(nameIn(view, 69).element)
+  expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
 
   await scrollToEnd()
   expect(rows(view)).toHaveLength(120)
-  expect(asked(list)).toEqual([query({ limit: 100 }), query({ offset: 100 })])
+  expect(asked(list)).toEqual([reversed({ limit: 100 }), reversed({ offset: 100 })])
 })
 
 test('the rows reloaded on return are fresh', async () => {
   const { view, adapter } = await open(withPatients(patient()))
   await openRow(view, 0)
   adapter.saved.patients[0].fullName = 'Asha Shah'
-  await click(view, 'Back to patients')
+  await back(view)
   expect(nameIn(view, 0).text()).toBe('Asha Shah')
   expect(document.activeElement).toBe(nameIn(view, 0).element)
+})
+
+test('the highlight stays until another row is opened, also over New patient', async () => {
+  const { view } = await open(withPatients(...many(3)))
+  expect(opened(view)).toEqual([])
+  await openRow(view, 1)
+  await back(view)
+  await click(view, 'New patient')
+  await back(view)
+  expect(opened(view)).toEqual(['Patient 2'])
+  expect(document.activeElement).toBe(nameIn(view, 1).element)
+  await openRow(view, 2)
+  await back(view)
+  expect(opened(view)).toEqual(['Patient 3'])
+})
+
+test.each([
+  ['Search', async (_: View, router: Router) => void (await router.push({ name: 'patient', params: { id: 'p3' } }))],
+  [
+    'a match on the patient form',
+    async (view: View) => {
+      await click(view, 'New patient')
+      await view.get('input[autocomplete="off"]').setValue('Patient 3')
+      await vi.waitFor(() => expect(view.findAll('button').some((b) => b.text().includes('VAS-0003'))).toBe(true))
+      await view.findAll('button').find((b) => b.text().includes('VAS-0003'))!.trigger('click')
+      // The form holds typed text, but opening a match asks nothing.
+    },
+  ],
+  [
+    'an edit',
+    async (view: View, router: Router) => {
+      await router.push({ name: 'patient', params: { id: 'p3' } })
+      await flushPromises()
+      await click(view, 'Edit patient')
+      await view.get('input[autocomplete="off"]').setValue('Patient 3 edited')
+      await view.get('form').trigger('submit')
+    },
+  ],
+] as const)('Back from a file opened by %s restores the same place', async (_, leave) => {
+  const { view, router, list } = await open(withPatients(...many(120)))
+  await scrollToEnd()
+  await openRow(view, 69)
+  await back(view)
+  scrolledTo(900)
+  list.mockClear()
+  await leave(view, router)
+  await flushPromises()
+  expect(router.currentRoute.value.name).toBe('patient')
+  const scroll = vi.spyOn(window, 'scrollTo')
+  await back(view)
+  expect(asked(list)).toEqual([query({ limit: 100 })])
+  expect(scroll.mock.calls.at(-1)).toEqual([0, 900])
+  expect(opened(view)).toEqual(['Patient 70'])
+  expect(document.activeElement).toBe(nameIn(view, 69).element)
+})
+
+test('a row that has moved out of view is scrolled into view', async () => {
+  rowsStandAt(100)
+  const intoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+  const { view } = await open(withPatients(...many(3)))
+  await openRow(view, 1)
+  await back(view)
+  // "nearest" moves nothing when the row is still on the screen.
+  expect(intoView.mock.calls).toEqual([[{ block: 'nearest' }]])
+  expect(intoView.mock.contexts).toEqual([rows(view)[1].element])
+})
+
+test('a place that the doctor scrolled to, away from the opened row, is kept', async () => {
+  const at = rowsStandAt(100)
+  const intoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+  const { view } = await open(withPatients(...many(3)))
+  await openRow(view, 1)
+  await back(view)
+  intoView.mockClear()
+  at.mockReturnValue({ top: -900, bottom: -860 } as DOMRect)
+  await click(view, 'New patient')
+  await back(view)
+  expect(intoView).not.toHaveBeenCalled()
+  expect(opened(view)).toEqual(['Patient 2'])
+})
+
+test('when the opened row has left the list, the scroll place comes back and the tab has focus', async () => {
+  const { view, adapter } = await open(withPatients(...many(3)))
+  const scroll = vi.spyOn(window, 'scrollTo')
+  scrolledTo(300)
+  await openRow(view, 1)
+  adapter.saved.patients[1].clinicId = 'vadodara' // no longer in the Vasna list
+  await back(view)
+  expect(names(view)).toEqual(['Patient 1', 'Patient 3'])
+  expect(scroll.mock.calls.at(-1)).toEqual([0, 300])
+  expect(opened(view)).toEqual([])
+  expect(document.activeElement).toBe(tab(view).element)
+})
+
+test('after a registration Home is at the top of a fresh list, with filter and sort kept', async () => {
+  const { view, list, before } = await deepInTheList()
+  expect(before).toHaveLength(100)
+  await back(view)
+  scrolledTo(1200)
+  await click(view, 'New patient')
+  await view.get('input[autocomplete="off"]').setValue('New Person')
+  await view.get('input[type="radio"][value="female"]').setValue()
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  const scroll = vi.spyOn(window, 'scrollTo')
+  list.mockClear()
+  await back(view)
+  expect(asked(list)).toEqual([reversed({})])
+  expect(rows(view)).toHaveLength(50)
+  expect(scroll.mock.calls).toEqual([[0, 0], [0, 0]])
+  expect(opened(view)).toEqual([])
+  expect(document.activeElement).toBe(tab(view).element)
+})
+
+test('after a cancelled form the place stays', async () => {
+  const { view, list, name } = await deepInTheList()
+  await back(view)
+  scrolledTo(700)
+  await click(view, 'New patient')
+  list.mockClear()
+  const scroll = vi.spyOn(window, 'scrollTo')
+  await back(view)
+  expect(asked(list)).toEqual([reversed({ limit: 100 })])
+  expect(scroll.mock.calls.at(-1)).toEqual([0, 700])
+  expect(opened(view)).toEqual([name])
+})
+
+test('only ids and view settings are kept', async () => {
+  const { view, id } = await deepInTheList()
+  expect(view.get('h1').text()).toBe(`Patient ${id.slice(1)}`)
+  expect(homeState).toEqual({
+    unit: 'all',
+    sort: 'name',
+    descending: true,
+    scrollY: 1200,
+    count: 100,
+    openedId: id,
+    openedInView: false,
+  })
+})
+
+test('leaving before the reload answers keeps the place', async () => {
+  const { view, list, router } = await deepInTheList()
+  list.mockReturnValueOnce(new Promise(() => {}))
+  await router.push('/home')
+  await flushPromises()
+  await click(view, 'New patient')
+  await back(view)
+  expect(asked(list).at(-1)).toEqual(reversed({ limit: 100 }))
 })
 
 test('a failed reload on return says so and leaves focus on the tab', async () => {

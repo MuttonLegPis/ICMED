@@ -17,3 +17,10 @@ export function takeReturnPoint(): ReturnPoint | undefined {
   point = undefined
   return taken
 }
+
+// Stub for the tests of 05-04; Home does not use it yet.
+export const homeState = {}
+export function homeAtTop() {}
+export function resetHomeState() {
+  takeReturnPoint()
+}
