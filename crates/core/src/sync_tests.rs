@@ -18,7 +18,7 @@ use crate::{
     SyncStatus, TokenOutcome, VisitInput, VisitRecord,
     auth::service::tests::{Folder, PASSWORD, code},
     db::count_pending,
-    db::{meta_get, meta_key},
+    db::{meta_get, meta_key, meta_set},
     model::{Change, PullPage, PushResult, RowRef},
     sync::clock_off,
     time::ist_today,
@@ -1289,4 +1289,35 @@ fn sync_status_tells_of_a_wrong_clock_and_sync_goes_on() {
     says(chrono::TimeDelta::zero());
     cycle(&vasna);
     assert!(!status(&vasna).clock_wrong);
+}
+
+#[test]
+fn sync_status_tells_of_a_failed_backup_and_the_date_of_the_last_good_one() {
+    let (_cloud, folder, core) = about_to("pull");
+    let backups = folder.db().with_file_name("backups");
+    let said = || {
+        let status = status(&core);
+        (status.backup_failed, status.last_backup)
+    };
+    core.backup();
+    // While the last attempt succeeded, the folder is not read.
+    assert_eq!(said(), (false, None));
+
+    std::fs::remove_dir_all(&backups).unwrap();
+    std::fs::write(&backups, "in the way").unwrap();
+    core.backup();
+    assert_eq!(said(), (true, None));
+
+    std::fs::remove_file(&backups).unwrap();
+    std::fs::create_dir(&backups).unwrap();
+    for name in ["clinic-2026-12-30.db", "clinic-2026-12-27.db", "notes.txt"] {
+        std::fs::write(backups.join(name), "").unwrap();
+    }
+    // Only a file named as a backup counts.
+    std::fs::create_dir(backups.join("clinic-2027-01-01.db")).unwrap();
+    meta_set(&core.db(), meta_key::BACKUP_FAILED, "1").unwrap();
+    assert_eq!(said(), (true, Some("2026-12-30".into())));
+
+    core.backup();
+    assert_eq!(said(), (false, None));
 }

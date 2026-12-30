@@ -399,3 +399,133 @@ fn restored_deleted_and_restored_again_before_a_sync_ends_in_trash() {
     in_trash_at_both_until_restored((&one, &two), &patient, &visit, "first");
     remove([one, two]);
 }
+
+/// A backup under an earlier day's name, as one written before today has.
+const OLDER: &str = "clinic-2026-01-01.db";
+
+fn older_backup((folder, core): &Pc) {
+    core.backup();
+    let backups = folder.join("backups");
+    let today = backups.join(format!("clinic-{}.db", ist_today()));
+    fs::rename(today, backups.join(OLDER)).unwrap();
+}
+
+/// docs/restore-backup.md, steps 2 to 5, in its order.
+fn restore((folder, core): Pc) -> Pc {
+    // 2. Close icmed. Closing writes today's backup from what clinic.db holds.
+    core.backup();
+    drop(core);
+    // 3. Move the database and its two helper files, those that are there.
+    let aside = folder.join("before-restore");
+    fs::create_dir(&aside).unwrap();
+    for name in ["clinic.db", "clinic.db-wal", "clinic.db-shm"] {
+        if folder.join(name).exists() {
+            fs::rename(folder.join(name), aside.join(name)).unwrap();
+        }
+    }
+    // 4. Copy, not move, the chosen backup and name the copy clinic.db.
+    fs::copy(folder.join("backups").join(OLDER), folder.join("clinic.db")).unwrap();
+    // 5. Open icmed, which backs up at once when due, log in and let it sync.
+    let server = HttpServerApi::new(&var("ICMED_TEST_URL")).unwrap();
+    let core = ClinicCore::new(folder.join("clinic.db"), Arc::new(server)).unwrap();
+    core.backup_if_due();
+    core.login_with_password(&var("ICMED_TEST_PASSWORD"))
+        .unwrap();
+    sync(&core);
+    (folder, core)
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn restore_of_a_backup_brings_back_everything_that_was_sent() {
+    let (one, two, patient, visit) = two_pcs_with_a_visit();
+    let dropped = uuid::Uuid::new_v4().to_string();
+    save(&one.1, &patient, &dropped, "deleted since");
+    let gone = register(&one.1, "Invented Gone");
+    save(
+        &one.1,
+        &gone,
+        &uuid::Uuid::new_v4().to_string(),
+        "case file deleted since",
+    );
+    sync(&one.1);
+    sync(&two.1);
+
+    // Unsent when the backup is written, sent afterwards, then changed at the other PC.
+    let unsent = uuid::Uuid::new_v4().to_string();
+    save(&one.1, &patient, &unsent, "unsent at the backup");
+    older_backup(&one);
+    sync(&one.1);
+    sync(&two.1);
+    save(&two.1, &patient, &unsent, "changed since");
+
+    save(
+        &one.1,
+        &patient,
+        &uuid::Uuid::new_v4().to_string(),
+        "since at one",
+    );
+    sync(&one.1);
+    save(
+        &two.1,
+        &patient,
+        &uuid::Uuid::new_v4().to_string(),
+        "since at two",
+    );
+    two.1.delete_visit(&dropped).unwrap();
+    two.1.delete_case_file(&gone).unwrap();
+    sync(&two.1);
+    sync(&one.1);
+    save(
+        &one.1,
+        &patient,
+        &uuid::Uuid::new_v4().to_string(),
+        "never sent",
+    );
+
+    let one = restore(one);
+    let mut found = notes(&one.1, &patient);
+    found.sort();
+    assert_eq!(
+        found,
+        ["changed since", "first", "since at one", "since at two"]
+    );
+    assert_eq!(trashed(&one.1, &dropped).unwrap().1, "deleted since");
+    let error = one.1.get_patient(&gone).err().map(|error| error.code());
+    assert_eq!(error, Some("in_trash"));
+    assert!(one.1.list_trash().unwrap().iter().any(|row| row.id == gone));
+    let status = one.1.sync_status().unwrap();
+    assert_eq!((status.unsent, status.backup_failed), (0, false));
+    sync(&two.1);
+    for id in [&patient, &gone] {
+        assert_same(&one, &two, id);
+    }
+
+    // What was never sent is only in the database that was moved away.
+    assert_eq!(trashed(&one.1, &visit), None);
+    let moved = open_db(&one.0.join("before-restore").join("clinic.db")).unwrap();
+    let sql = "SELECT count(*) FROM visits WHERE complain = 'never sent'";
+    let kept: i64 = moved.query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(kept, 1);
+    drop(moved);
+    remove([one, two]);
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn restore_of_an_unsent_edit_does_not_revive_a_visit_deleted_since() {
+    let (one, two, patient, visit) = two_pcs_with_a_visit();
+    save(&one.1, &patient, &visit, "typed, never sent");
+    older_backup(&one);
+    two.1.delete_visit(&visit).unwrap();
+    sync(&two.1);
+
+    let one = restore(one);
+    sync(&two.1);
+    for (_, core) in [&one, &two] {
+        assert!(notes(core, &patient).is_empty());
+        assert_eq!(trashed(core, &visit).unwrap().1, "typed, never sent");
+    }
+    assert_same(&one, &two, &patient);
+    remove([one, two]);
+}

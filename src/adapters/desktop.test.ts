@@ -83,6 +83,8 @@ test('the sync calls take no arguments and give the answer unchanged', async () 
     secondsSinceSync: null,
     refused: ['A'],
     clockWrong: true,
+    backupFailed: true,
+    lastBackup: '2026-12-27',
     revision: 3,
   }
   mockIPC((cmd, args) => {

@@ -314,6 +314,29 @@ describe('the banners with the reason', () => {
     const header = await show(adapterWith({ state: 'notSyncing', clockWrong: true }))
     expect(banners(header)).toEqual([CHANGED, CLOCK])
   })
+
+  const help = 'Free some disk space, then close and reopen icmed. If this stays, contact the developer.'
+
+  test.each<[string | null, string]>([
+    ['2026-12-27', `Backup failed. Last good backup: Sunday, 27 December 2026. ${help}`],
+    [null, `Backup failed. There is no backup on this PC yet. ${help}`],
+  ])('a failed backup with the last good one %s, also while offline', async (lastBackup, text) => {
+    const header = await show(adapterWith({ state: 'offline', backupFailed: true, lastBackup }))
+    expect(banners(header)).toEqual([text])
+    expect(header.find('.notice button').exists()).toBe(false)
+    expect(header.find('header .notice').exists()).toBe(false)
+  })
+
+  test('the backup banner is below the password and clock banners, and goes after a success', async () => {
+    unlocked('password_changed')
+    const adapter = adapterWith({ state: 'notSyncing', clockWrong: true, backupFailed: true })
+    const header = await show(adapter)
+    const backup = `Backup failed. There is no backup on this PC yet. ${help}`
+    expect(banners(header)).toEqual([CHANGED, CLOCK, backup])
+    adapter.syncStatus = { ...adapter.syncStatus, backupFailed: false }
+    await wait(1000)
+    expect(banners(header)).toEqual([CHANGED, CLOCK])
+  })
 })
 
 describe('the password without closing the app', () => {

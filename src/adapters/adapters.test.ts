@@ -59,7 +59,7 @@ describe('MemoryAdapter', () => {
 
   test('says it is synced, or what a test set, and not syncing while the session has a notice', async () => {
     const { adapter, recoveryCode } = await setUp()
-    const synced = { state: 'synced', waiting: 0, unsent: 0, refused: [], clockWrong: false, revision: 0 }
+    const synced = { state: 'synced', waiting: 0, unsent: 0, refused: [], clockWrong: false, backupFailed: false, lastBackup: null, revision: 0 }
     expect(await adapter.getSyncStatus()).toMatchObject(synced)
     expect(await adapter.syncNow()).toMatchObject(synced)
     adapter.syncStatus = { ...adapter.syncStatus, state: 'syncing', waiting: 2, unsent: 2 }
