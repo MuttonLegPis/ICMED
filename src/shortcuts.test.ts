@@ -178,6 +178,41 @@ describe('Ctrl+K', () => {
     expect(box.innerHTML).toBe('mild cough')
   })
 
+  /** Presses New visit, opens the pop-up before the case file has been read again, then lets the read answer. */
+  async function newVisitUnderSearch(page: Page) {
+    await page.go('patient', 'a')
+    let answer!: () => void
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    const listVisits = page.adapter.listVisits.bind(page.adapter)
+    vi.spyOn(page.adapter, 'listVisits').mockImplementationOnce(async (id) => {
+      await held
+      return listVisits(id)
+    })
+    await page.press('KeyN')
+    await page.press('KeyK')
+    answer()
+    await flushPromises()
+  }
+
+  test('a note card that arrives late is out of reach behind the pop-up', async () => {
+    const page = await start()
+    await newVisitUnderSearch(page)
+    // jsdom does not enforce inert; the webview does, against focus() and a selection set by script.
+    expect(page.boxes()[0].closest('[inert]')).not.toBeNull()
+    expect(page.input('[role="dialog"] input').closest('[inert]')).toBeNull()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    await flushPromises()
+    expect(page.boxes()[0].closest('[inert]')).toBeNull()
+  })
+
+  test('the question about a second visit that arrives late closes the pop-up and takes the keys', async () => {
+    const page = await start({ visits: [note('a', 'cough', new Date().toISOString())] })
+    await newVisitUnderSearch(page)
+    expect(page.dialogs()).toEqual(['There is already a visit today'])
+    expect(page.focused()).toBe(page.button("Edit today's visit").element)
+    expect(page.app.find('[inert]').exists()).toBe(false)
+  })
+
   test.each(['the field', 'Close'])('with the pop-up open, from %s it selects the search text', async (from) => {
     const page = await start()
     await page.press('KeyK')

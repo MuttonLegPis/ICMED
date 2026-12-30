@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { newestVisitFirst, useAdapter, type Patient, type Visit } from '../adapters/DataAdapter'
 import { istToday } from '../ist-date'
 import { useSession } from '../session'
+import { searchOpen } from '../shortcuts'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 import EmptyState from './EmptyState.vue'
@@ -145,8 +146,11 @@ const newVisit = () =>
     if (!(await close()) || !(await props.refresh())) return
     const today = istToday()
     const same = visits.value!.find((v) => v.clinicId === unit.value && istToday(new Date(v.visitDate)) === today)
-    if (same) asking.value = same.id
-    else await add()
+    if (!same) return add()
+    // The question would lie under the search pop-up, so the pop-up gives way to it.
+    searchOpen.value = false
+    await nextTick()
+    asking.value = same.id
   })
 
 defineExpose({ differs, show, newVisit })
