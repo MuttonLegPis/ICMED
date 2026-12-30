@@ -38,13 +38,24 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+// A late focus() from the screen behind would send the typing there. Not `inert`: that loses the caret in a note.
+let inside: HTMLElement | undefined
+function onFocusin(event: FocusEvent) {
+  if (stack.at(-1) !== onKeydown) return
+  if (dialog.value!.contains(event.target as Node)) inside = event.target as HTMLElement
+  else (inside?.isConnected ? inside : (focusable()[0] ?? dialog.value!)).focus()
+}
+
 onMounted(() => {
   stack.push(onKeydown)
   document.addEventListener('keydown', onKeydown)
-  if (!dialog.value!.contains(document.activeElement)) (focusable()[0] ?? dialog.value!).focus()
+  document.addEventListener('focusin', onFocusin)
+  if (dialog.value!.contains(document.activeElement)) inside = document.activeElement as HTMLElement
+  else (focusable()[0] ?? dialog.value!).focus()
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('focusin', onFocusin)
   const top = stack.at(-1) === onKeydown
   stack.splice(stack.indexOf(onKeydown), 1)
   // A dialog closed from under another one must not take the focus out of it.

@@ -60,3 +60,7 @@ passed. `scripts/app-smoke.mjs` was not run.
 _Fixed: 2026-12-30_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 1_
+
+## Follow-up: WR-01 reworked
+
+The real-window smoke test (step 9) failed with `56cd5cb`: `inert` loses the caret in a note, so typing after Escape went to the start of the box. The wrapper is removed. `AppDialog.vue` now takes focus back when something outside the top dialog takes it. 694 page tests and the smoke test pass.

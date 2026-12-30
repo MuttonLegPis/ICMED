@@ -160,14 +160,11 @@ onUnmounted(() => unlisten?.())
 </script>
 
 <template>
-  <!-- Inert under the search pop-up, so no late focus() can take the keyboard back to the screen. -->
-  <div :inert="(searchOpen && !!unit) || undefined">
-    <!-- Only when the route has caught up, so no screen shows for the wrong session. -->
-    <RouterView v-if="screen && shown" v-slot="{ Component, route: current }">
-      <!-- Keyed, or the router would show one patient's screen for the next. -->
-      <component :is="Component" :key="current.path" />
-    </RouterView>
-  </div>
+  <!-- Only when the route has caught up, so no screen shows for the wrong session. -->
+  <RouterView v-if="screen && shown" v-slot="{ Component, route: current }">
+    <!-- Keyed, or the router would show one patient's screen for the next. -->
+    <component :is="Component" :key="current.path" />
+  </RouterView>
   <SearchDialog v-if="searchOpen && unit" ref="search" :clinic-id="unit" @open="openPatient" @close="searchOpen = false" />
   <!-- After the screen and the search, so that it lies above any dialog there. -->
   <AppDialog v-if="answer" :title="title" @close="answer(false)">

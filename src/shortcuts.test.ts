@@ -194,15 +194,11 @@ describe('Ctrl+K', () => {
     await flushPromises()
   }
 
-  test('a note card that arrives late is out of reach behind the pop-up', async () => {
+  test('a note card that arrives late does not take the keyboard from the pop-up', async () => {
     const page = await start()
     await newVisitUnderSearch(page)
-    // jsdom does not enforce inert; the webview does, against focus() and a selection set by script.
-    expect(page.boxes()[0].closest('[inert]')).not.toBeNull()
-    expect(page.input('[role="dialog"] input').closest('[inert]')).toBeNull()
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
-    await flushPromises()
-    expect(page.boxes()[0].closest('[inert]')).toBeNull()
+    expect(page.boxes()).not.toHaveLength(0)
+    expect(page.focused()).toBe(page.input('[role="dialog"] input'))
   })
 
   test('the question about a second visit that arrives late closes the pop-up and takes the keys', async () => {
@@ -210,7 +206,6 @@ describe('Ctrl+K', () => {
     await newVisitUnderSearch(page)
     expect(page.dialogs()).toEqual(['There is already a visit today'])
     expect(page.focused()).toBe(page.button("Edit today's visit").element)
-    expect(page.app.find('[inert]').exists()).toBe(false)
   })
 
   test.each(['the field', 'Close'])('with the pop-up open, from %s it selects the search text', async (from) => {
