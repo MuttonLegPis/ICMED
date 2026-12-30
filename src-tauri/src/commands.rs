@@ -4,7 +4,7 @@ use std::{sync::Arc, thread, time::Duration};
 
 use icmed_core::{
     ClinicCore, CodeLookup, CoreError, PatientInput, PatientMatches, PatientRecord, SessionState,
-    SetupStarted, TokenOutcome, VisitInput, VisitRecord,
+    SetupStarted, SyncStatus, TokenOutcome, VisitInput, VisitRecord,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -199,6 +199,24 @@ pub async fn save_visit(
     state: State<'_, AppState>,
 ) -> Result<VisitRecord, CommandError> {
     blocking(core(&state)?, move |core| core.save_visit(&input)).await
+}
+
+#[tauri::command]
+pub async fn get_sync_status(state: State<'_, AppState>) -> Result<SyncStatus, CommandError> {
+    blocking(core(&state)?, ClinicCore::sync_status).await
+}
+
+/// Cycles take turns, so the answer comes after the cycle this call asked for.
+#[tauri::command]
+pub async fn sync_now(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SyncStatus, CommandError> {
+    blocking(core(&state)?, move |core| {
+        cycle(&app, core);
+        core.sync_status()
+    })
+    .await
 }
 
 #[tauri::command]

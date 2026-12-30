@@ -19,7 +19,7 @@ use crate::{
         generate_recovery_code, hash_secret, normalize_recovery_code, verify_secret,
     },
     db::{count_pending, meta_delete, meta_get, meta_key, meta_set, open_db},
-    sync::apply_page,
+    sync::{SyncMemory, apply_page},
     time::now_utc,
 };
 
@@ -54,11 +54,12 @@ pub enum TokenOutcome {
 pub struct ClinicCore {
     db_path: PathBuf,
     pub(crate) server: Arc<dyn ServerApi>,
-    // Lock order: cycle, then session, then db. Only cycle is held during a network call, and
-    // neither session nor db during an Argon2 hash.
+    // Lock order: cycle, then session, then db, then sync. Only cycle is held during a network
+    // call, and neither session nor db during an Argon2 hash.
     cycle: Mutex<()>,
     db: Mutex<Connection>,
     session: Mutex<Session>,
+    sync: Mutex<SyncMemory>,
 }
 
 /// Lives in memory only, so it ends when the app closes (D-10).
@@ -177,6 +178,7 @@ impl ClinicCore {
             server,
             cycle: Mutex::default(),
             session: Mutex::default(),
+            sync: Mutex::default(),
         })
     }
 
@@ -203,6 +205,17 @@ impl ClinicCore {
             open.token
                 .take_if(|token| token.value.expose() == refused.expose());
         }
+    }
+
+    pub(crate) fn sync_memory(&self) -> MutexGuard<'_, SyncMemory> {
+        self.sync.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the open session can sync. Fails on a locked app.
+    pub(crate) fn has_password(&self) -> Result<bool, CoreError> {
+        let session = self.session();
+        let open = session.open.as_ref().ok_or(CoreError::Internal)?;
+        Ok(open.password.is_some())
     }
 
     fn session(&self) -> MutexGuard<'_, Session> {

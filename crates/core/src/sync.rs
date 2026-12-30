@@ -1,9 +1,12 @@
+use std::time::Instant;
+
 use rusqlite::{Connection, ToSql, params, params_from_iter, types::ValueRef};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::{
     ClinicCore, CoreError, Secret, ServerError, TokenOutcome,
-    db::{meta_get, meta_key, meta_set},
+    db::{count_pending, meta_get, meta_key, meta_set},
     model::{Change, PullPage, PushResult},
 };
 
@@ -11,22 +14,113 @@ use crate::{
 const BATCH_ROWS: usize = 10;
 const BATCH_BYTES: usize = 512 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncState {
+    Synced,
+    Syncing,
+    Offline,
+    NotSyncing,
+}
+
+/// How sync stands. No Debug: it will hold patient names.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStatus {
+    pub state: SyncState,
+    /// Unsent rows without the refused ones.
+    pub waiting: u64,
+    /// Every row the server has not accepted.
+    pub unsent: u64,
+    /// Since the last good cycle, by the monotonic clock: the PC's clock may be wrong.
+    pub seconds_since_sync: Option<u64>,
+    /// Names of patients with a record the server refused.
+    pub refused: Vec<String>,
+    pub clock_wrong: bool,
+    /// Rises when rows from the server were stored.
+    pub revision: u64,
+}
+
+/// What is remembered between cycles, in memory only.
+#[derive(Default)]
+pub(crate) struct SyncMemory {
+    /// How the last cycle that tried ended: never `Syncing`.
+    last: Option<SyncState>,
+    synced_at: Option<Instant>,
+    revision: u64,
+}
+
 impl ClinicCore {
+    /// Fails on a locked app: the status will hold patient names.
+    pub fn sync_status(&self) -> Result<SyncStatus, CoreError> {
+        let can_sync = self.has_password()?;
+        let unsent = count_pending(&self.db())?;
+        // Every unsent row, until there are refused rows to take off.
+        let waiting = unsent;
+        let memory = self.sync_memory();
+        let state = match memory.last {
+            _ if !can_sync => SyncState::NotSyncing,
+            // Never Synced while a row is still on its way: the doctor stops looking.
+            Some(SyncState::Synced) if waiting == 0 => SyncState::Synced,
+            Some(SyncState::Synced) | None => SyncState::Syncing,
+            Some(bad) => bad,
+        };
+        Ok(SyncStatus {
+            state,
+            waiting,
+            unsent,
+            seconds_since_sync: memory.synced_at.map(|at| at.elapsed().as_secs()),
+            refused: Vec::new(),
+            clock_wrong: false,
+            revision: memory.revision,
+        })
+    }
+
     /// One cycle: sends the rows that are pending now, then pulls what is new. A cycle that
     /// is already running is waited for. Gives what the token step gave.
     pub fn sync_once(&self) -> TokenOutcome {
         let _cycle = self.lock_cycle();
         let outcome = self.obtain_token();
-        if outcome == TokenOutcome::Ready
-            && let Some(token) = self.token()
-        {
-            // Whatever is not marked or stored is sent or asked for again by the next cycle,
-            // which logs in again for a refused token: that is how a reset password is found.
-            if let Ok(Err(ServerError::Unauthorized)) = self.exchange(&token) {
-                self.forget_token(&token);
+        let fault = match outcome {
+            TokenOutcome::Ready => {
+                let Some(token) = self.token() else {
+                    return outcome;
+                };
+                // Whatever is not marked or stored is sent or asked for again by the next cycle,
+                // which logs in again for a refused token: that is how a reset password is found.
+                match self.exchange(&token) {
+                    Ok(Ok(())) => None,
+                    Ok(Err(error)) => {
+                        if error == ServerError::Unauthorized {
+                            self.forget_token(&token);
+                        }
+                        Some(error)
+                    }
+                    // This PC's own database.
+                    Err(_) => Some(ServerError::Failed),
+                }
             }
-        }
+            TokenOutcome::RetryLater(error) => Some(error),
+            // No password or no open session: nothing was tried.
+            TokenOutcome::PasswordRejected | TokenOutcome::NotApplicable => return outcome,
+        };
+        self.record(fault);
         outcome
+    }
+
+    /// Remembers how a cycle ended. Only the cycle lock is held while the internet is asked.
+    fn record(&self, fault: Option<ServerError>) {
+        let last = match fault {
+            None => SyncState::Synced,
+            // D-10: a silent server means Offline only if the rest of the internet is silent too.
+            Some(ServerError::Unreachable) if !self.server.internet_works() => SyncState::Offline,
+            Some(_) => SyncState::NotSyncing,
+        };
+        let mut memory = self.sync_memory();
+        if last == SyncState::Synced {
+            memory.synced_at = Some(Instant::now());
+        }
+        memory.last = Some(last);
     }
 
     /// The outer error is this PC's, the inner one the server's.
@@ -36,14 +130,24 @@ impl ClinicCore {
         while !rows.is_empty() {
             let (batch, rest) = rows.split_at(batch_len(rows));
             match self.server.push(token.expose(), batch) {
-                Ok(result) => settle(&mut self.db(), batch, &result)?,
+                Ok(result) => {
+                    settle(&mut self.db(), batch, &result)?;
+                    if !result.rejected.is_empty() {
+                        self.sync_memory().revision += 1;
+                    }
+                }
                 Err(error) => return Ok(Err(error)),
             }
             rows = rest;
         }
         let cursor = meta_get(&self.db(), meta_key::PULL_CURSOR)?;
         let since = cursor.and_then(|c| c.parse().ok()).unwrap_or(0);
-        self.download(token.expose(), since, |_| {})
+        // Our own pushed rows come back too: a view compares before it says anything changed.
+        self.download(token.expose(), since, |rows| {
+            if rows > 0 {
+                self.sync_memory().revision += 1;
+            }
+        })
     }
 }
 

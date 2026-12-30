@@ -55,6 +55,20 @@ describe('MemoryAdapter', () => {
     await rejectsWith(adapter.resetPc('preview-only', 'reset'), 'wrong_confirmation')
   })
 
+  test('says it is synced, or what a test set, and not syncing while the session has a notice', async () => {
+    const { adapter, recoveryCode } = await setUp()
+    const synced = { state: 'synced', waiting: 0, unsent: 0, refused: [], clockWrong: false, revision: 0 }
+    expect(await adapter.getSyncStatus()).toMatchObject(synced)
+    expect(await adapter.syncNow()).toMatchObject(synced)
+    adapter.syncStatus = { ...adapter.syncStatus, state: 'syncing', waiting: 2, unsent: 2 }
+    expect(await adapter.syncNow()).toEqual(adapter.syncStatus)
+    await adapter.loginWithRecoveryCode(recoveryCode)
+    expect(await adapter.getSyncStatus()).toEqual({ ...adapter.syncStatus, state: 'notSyncing' })
+    expect(await adapter.syncNow()).toMatchObject({ state: 'notSyncing', waiting: 2 })
+    await adapter.loginWithPassword('preview-only')
+    expect(await adapter.getSyncStatus()).toEqual(adapter.syncStatus)
+  })
+
   test('a recovery code login is unlocked with a notice', async () => {
     const { adapter, recoveryCode } = await setUp()
     const typed = ` ${recoveryCode.toLowerCase().replaceAll('-', ' ')} `

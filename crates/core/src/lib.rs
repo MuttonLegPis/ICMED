@@ -16,6 +16,7 @@ pub use patients::{CodeLookup, PatientInput, PatientMatches, PatientRecord};
 pub use rusqlite::Connection;
 pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};
 pub use session::{Notice, SessionState};
+pub use sync::{SyncState, SyncStatus};
 pub use visits::{VisitInput, VisitRecord};
 
 #[cfg(test)]
