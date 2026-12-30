@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::{
     ClinicCore, CoreError,
-    time::{ist_today, now_utc},
+    time::{ist_today, newer_stamp, now_utc},
 };
 
 /// What the form sends. No Debug, because it holds patient details.
@@ -292,11 +292,15 @@ impl ClinicCore {
         self.new_row_meta()?;
         let patient = clean(input, input.age.filter(|_| !keep_age))?;
         let changed = self.db().execute(
-            "UPDATE patients SET full_name = ?2, phone = ?3, gender = ?4, address = ?5, \
-             age = CASE WHEN ?6 THEN age ELSE ?7 END, \
-             age_recorded_on = CASE WHEN ?6 THEN age_recorded_on ELSE ?8 END, \
-             updated_at = ?9, sync_status = 'pending' \
-             WHERE id = ?1 AND deleted_at IS NULL",
+            concat!(
+                "UPDATE patients SET full_name = ?2, phone = ?3, gender = ?4, address = ?5, \
+                 age = CASE WHEN ?6 THEN age ELSE ?7 END, \
+                 age_recorded_on = CASE WHEN ?6 THEN age_recorded_on ELSE ?8 END, \
+                 updated_at = ",
+                newer_stamp!("?9", "updated_at"),
+                ", sync_status = 'pending' \
+                 WHERE id = ?1 AND deleted_at IS NULL"
+            ),
             params![
                 id,
                 patient.name,
