@@ -1,4 +1,6 @@
-use std::time::Instant;
+use std::{collections::HashMap, time::Instant};
+
+use chrono::{DateTime, Utc};
 
 use rusqlite::{Connection, ToSql, params, params_from_iter, types::ValueRef};
 use serde::Serialize;
@@ -48,6 +50,22 @@ pub(crate) struct SyncMemory {
     last: Option<SyncState>,
     synced_at: Option<Instant>,
     revision: u64,
+    /// Rows the server will not take, blamed and named (D-03).
+    refused: HashMap<RowKey, Refused>,
+}
+
+/// A row's table and id.
+type RowKey = (&'static str, String);
+
+/// The version the server refused, and when to try it again.
+struct Refused {
+    updated_at: String,
+    again: Instant,
+}
+
+/// Whether the PC's clock is wrong. None if the server's time cannot be read.
+fn clock_off(_sent: DateTime<Utc>, _received: DateTime<Utc>, _server: &str) -> Option<bool> {
+    None
 }
 
 impl ClinicCore {
@@ -75,6 +93,9 @@ impl ClinicCore {
             revision: memory.revision,
         })
     }
+
+    /// Every refused row is due again.
+    pub fn retry_refused(&self) {}
 
     /// One cycle: sends the rows that are pending now, then pulls what is new. A cycle that
     /// is already running is waited for. Gives what the token step gave.

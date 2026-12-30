@@ -263,7 +263,9 @@ impl ClinicCore {
                 ServerError::InvalidCredentials => CoreError::InvalidCredentials,
                 ServerError::LockedOut => CoreError::LockedOut,
                 ServerError::Unreachable => CoreError::ServerUnreachable,
-                ServerError::Unauthorized | ServerError::Failed => CoreError::ServerFailed,
+                ServerError::Unauthorized | ServerError::Failed | ServerError::Refused => {
+                    CoreError::ServerFailed
+                }
             })?;
         let token = Token::new(&login);
         on_progress(0);
