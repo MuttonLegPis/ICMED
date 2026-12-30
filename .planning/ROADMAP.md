@@ -164,7 +164,7 @@ Plans:
   4. A note edited while its sync is in progress still reaches the other unit with its final text
   5. The header shows Synced, Syncing N changes or Offline correctly, and Sync Now starts a sync immediately
 
-**Plans**: 7/8 plans executed
+**Plans**: 8/8 plans executed
 
 Plans:
 **Wave 1**
@@ -185,7 +185,7 @@ Plans:
 - [x] 04-07-PLAN.md — An unchanged patient save that changes nothing, and closing with unsent changes
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 04-08-PLAN.md — Both clinics in two real windows, and the two-PC checklist
+- [x] 04-08-PLAN.md — Both clinics in two real windows, and the two-PC checklist
 
 **UI hint**: yes
 
@@ -255,6 +255,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Foundation and Unit Login | 11/11 | Complete    | 2026-12-28 |
 | 2. Patients and Case Files | 6/6 | Complete    | 2026-12-29 |
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
-| 4. Cross-Unit Sync | 7/8 | In Progress | - |
+| 4. Cross-Unit Sync | 8/8 | In Progress | - |
 | 5. Finding and Navigating | 0/TBD | Not started | - |
 | 6. Recovery, Printing and Clinic-Day Check | 0/TBD | Not started | - |
