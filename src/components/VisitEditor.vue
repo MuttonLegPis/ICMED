@@ -79,13 +79,7 @@ let queue: Promise<boolean> = Promise.resolve(true)
 // Changes typed, and how many of them a successful write has covered.
 let typed = 0
 let kept = 0
-let givenUp = false // the doctor chose to leave without saving
-
 async function write() {
-  if (givenUp) {
-    kept = typed // or flush() would loop for ever
-    return true
-  }
   const at = typed
   try {
     const next = cleaned(draft)
@@ -172,7 +166,8 @@ async function mayLeave(leave: string) {
 }
 
 async function answer(leave: boolean) {
-  givenUp = leave
+  // Leaving does not stop later writes: if the window stays open (the app may still ask about unsent changes),
+  // the card must keep saving, or Done would remove it with its text unstored.
   asking.value!.answer(leave)
   asking.value = pending = undefined
   if (leave) return

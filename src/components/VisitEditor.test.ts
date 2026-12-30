@@ -626,6 +626,27 @@ test('a close request with a failing save asks once, and a second request gets t
   expect(answers.at(-1)).toBe(true)
 })
 
+test('after closing without saving, a window that stays open still saves the note on Done', async () => {
+  const { view, adapter, button, complain } = await writing()
+  failing(adapter)
+  complain.focus()
+  type(complain, 'text')
+  await wait(1100)
+  const answers: boolean[] = []
+  mayClose().then((value) => answers.push(value))
+  await wait()
+  const [, close] = question(view, 'Close without saving')
+  await close.trigger('click')
+  await wait()
+  expect(answers).toEqual([true])
+
+  vi.mocked(adapter.saveVisit).mockRestore()
+  const save = vi.spyOn(adapter, 'saveVisit')
+  await button('Done').trigger('click')
+  await wait()
+  expect(save.mock.calls.map(([input]) => input.complain)).toEqual(['text'])
+})
+
 test('a close request resolves true once no card is being written', async () => {
   const { adapter, button, router, complain } = await writing()
   type(complain, 'text')
