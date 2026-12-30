@@ -6,6 +6,7 @@ import { MemoryAdapter } from '../adapters/memory'
 import { homeState, resetHomeState } from '../home-state'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
+import { runShortcut } from '../shortcuts'
 import { useSyncStatus } from '../sync-status'
 
 const { setSession } = useSession()
@@ -516,4 +517,97 @@ test('a case file that cannot be read offers no Open Trash', async () => {
   const adapter = new MemoryAdapter({ errors: { getPatient: new AdapterError('internal') } })
   const { view } = await open(adapter)
   expect(view.text()).not.toContain('Open Trash')
+})
+
+const MOVED = 'Moved to Trash at the other unit'
+
+/** The other unit deletes the open case file, and sync brings it. */
+async function deletedElsewhere(adapter: MemoryAdapter) {
+  await adapter.deleteCaseFile('a')
+  await arrive(adapter)
+}
+
+test('a case file deleted at the other unit says so in the bar and changes nothing else', async () => {
+  const adapter = twoVisits()
+  const { view, router } = await open(adapter)
+  adapter.saved.patients[0].phone = '9000000000'
+  await arrive(adapter)
+  const who = view.get('.who').html()
+  const text = view.get('main').text()
+  const focused = document.activeElement
+  await deletedElsewhere(adapter)
+  expect(notice(view).text()).toBe(MOVED)
+  expect(edit(view)).toBeUndefined()
+  expect(button(view, 'Refresh')).toBeUndefined()
+  expect(view.get('.who').html()).toBe(who)
+  expect(view.get('main').text()).toBe(text)
+  expect(document.activeElement).toBe(focused)
+  await click(view, 'Open Trash')
+  expect(router.currentRoute.value.name).toBe('trash')
+})
+
+test('nothing can be started on a case file in Trash', async () => {
+  const adapter = twoVisits()
+  const { view, router } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await deletedElsewhere(adapter)
+  const off = view.findAll('button').filter((b) => b.attributes('disabled') !== undefined)
+  expect(off.map((b) => b.text())).toEqual(['New visit', 'Edit', 'Delete', 'Edit', 'Delete', 'Delete case file'])
+  const read = vi.spyOn(adapter, 'getPatient')
+  runShortcut('new')
+  await flushPromises()
+  expect(read).not.toHaveBeenCalled()
+  expect(view.find('[role="textbox"]').exists()).toBe(false)
+  await back(view).trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.name).toBe('home')
+})
+
+test.each(['Refresh', 'Edit', 'New visit'])('%s at the moment the delete has arrived gives the same notice', async (way) => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  if (way === 'Refresh') {
+    adapter.saved.visits[0].complain = 'Newer'
+    await arrive(adapter)
+  }
+  await adapter.deleteCaseFile('a')
+  if (way === 'Edit') await editVisit(view, 3)
+  else await click(view, way)
+  expect(notice(view).text()).toBe(MOVED)
+  expect(view.text()).not.toContain('Could not refresh')
+  expect(view.find('[role="textbox"]').exists()).toBe(false)
+  expect(dialog(view).exists()).toBe(false)
+  // The button that was pressed is gone, so focus moves to the name.
+  if (way === 'Refresh') expect(document.activeElement).toBe(view.get('h1').element)
+})
+
+test('a failed read keeps the Trash notice, and a restore takes it away', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  await deletedElsewhere(adapter)
+  const read = vi.spyOn(adapter, 'getPatient').mockRejectedValue(new AdapterError('internal'))
+  await arrive(adapter)
+  expect(notice(view).text()).toBe(MOVED)
+  read.mockRestore()
+  await adapter.restore(adapter.saved.trash['patient:a'].groupId)
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(false)
+  expect(edit(view)).toBeDefined()
+  expect(view.text()).not.toContain('Open Trash')
+  expect(view.findAll('button[disabled]')).toHaveLength(0)
+  await editVisit(view, 3)
+  expect(view.find('[role="textbox"]').exists()).toBe(true)
+})
+
+test('patient details saved after the delete are stored, and the page says where they are', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  await edit(view)!.trigger('click')
+  await flushPromises()
+  await adapter.deleteCaseFile('a')
+  await view.get('input').setValue('Asha Shah')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(adapter.saved.patients[0].fullName).toBe('Asha Shah')
+  expect(view.get('h1').text()).toBe('This case file is in Trash.')
 })

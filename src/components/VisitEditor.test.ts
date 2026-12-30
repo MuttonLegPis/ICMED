@@ -9,11 +9,16 @@ import { createAppRouter } from '../router'
 import { istToday } from '../ist-date'
 import { useSession } from '../session'
 import { runShortcut } from '../shortcuts'
+import { useSyncStatus } from '../sync-status'
 
 const { setSession } = useSession()
+const { setStatus } = useSyncStatus()
 const mounted: { unmount(): void }[] = []
 
-beforeEach(() => setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null }))
+beforeEach(() => {
+  setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
+  setStatus(null)
+})
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
   vi.useRealTimers()
@@ -1052,4 +1057,82 @@ test('Ctrl+S during a running save says Saved only when the newest text is store
   await wait(100)
   expect(calls.map((c) => c.input.complain)).toEqual(['a', 'ab'])
   expect([statusOf(view), spokenOf(view)]).toEqual(['Saved', 'Saved'])
+})
+
+const LINE = 'Moved to Trash at the other unit. What you type is still saved, and restoring brings it back.'
+const lineOf = (view: VueWrapper) => view.findAll('.tools [role="status"]').map((s) => s.text())
+
+/** Records from the other unit were stored: the header reads a higher revision. */
+async function arrive(adapter: MemoryAdapter) {
+  adapter.syncStatus = { ...adapter.syncStatus, revision: adapter.syncStatus.revision + 1 }
+  setStatus(adapter.syncStatus)
+  await wait()
+}
+
+const complains = (adapter: MemoryAdapter) => adapter.saved.visits.map((v) => v.complain)
+
+test.each(['Edit', 'New visit'])(
+  'the card opened by %s says the case file is in Trash, and goes on saving',
+  async (start) => {
+    const { view, adapter, complain } = start === 'Edit' ? await editing() : await writing()
+    complain.focus()
+    type(complain, 'abc')
+    getSelection()!.collapse(complain.firstChild, 1)
+    await adapter.deleteCaseFile('a')
+    await arrive(adapter)
+    expect(lineOf(view)).toEqual([LINE])
+    expect(complain.textContent).toBe('abc')
+    expect(document.activeElement).toBe(complain)
+    expect(getSelection()!.anchorOffset).toBe(1)
+    await wait(1000)
+    expect([statusOf(view), complains(adapter)]).toEqual(['Saved', ['abc']])
+    type(complain, 'abcd')
+    runShortcut('save')
+    await wait()
+    expect(complains(adapter)).toEqual(['abcd'])
+
+    await adapter.restore(adapter.saved.trash['patient:a'].groupId)
+    await arrive(adapter)
+    expect(lineOf(view)).toEqual([])
+    expect(complain.textContent).toBe('abc'.concat('d'))
+  },
+)
+
+test('Done closes the card of a case file in Trash, and the typed text stays on the page', async () => {
+  const { view, adapter, button, complain } = await writing()
+  await adapter.deleteCaseFile('a')
+  await arrive(adapter)
+  type(complain, 'last words')
+  await button('Done').trigger('click')
+  await wait()
+  expect(view.findAll('[role="textbox"]')).toHaveLength(0)
+  expect(view.get('article').text()).toContain('last words')
+  expect(complains(adapter)).toEqual(['last words'])
+})
+
+test.each([
+  ['Back to patients', 'home'],
+  ['Open Trash', 'trash'],
+])('%s leaves a case file in Trash after saving, and asks when the save fails', async (way, to) => {
+  const failed = await writing()
+  await failed.adapter.deleteCaseFile('a')
+  await arrive(failed.adapter)
+  failing(failed.adapter)
+  type(failed.complain, 'keep me')
+  await failed.button(way).trigger('click')
+  await wait()
+  expect(dialogOf(failed.view).text()).toContain('This visit is not saved')
+  expect(failed.router.currentRoute.value.name).toBe('patient')
+
+  mounted.splice(0).forEach((w) => w.unmount())
+  vi.useRealTimers()
+  setStatus(null)
+  const { adapter, button, complain, router } = await writing()
+  await adapter.deleteCaseFile('a')
+  await arrive(adapter)
+  type(complain, 'keep me')
+  await button(way).trigger('click')
+  await wait()
+  expect(router.currentRoute.value.name).toBe(to)
+  expect(complains(adapter)).toEqual(['keep me'])
 })
