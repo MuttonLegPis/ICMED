@@ -70,16 +70,16 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 
 ### Navigation
 
-- [ ] **REQ-home-todays-visits**: The home screen shows Today's Visits
+- [x] **REQ-home-todays-visits**: The home screen shows Today's Visits
   - It shows the logged-in unit by default, with a filter for the other unit or both
   - The filter uses each visit's own unit (R5)
   - Search and New Patient are at the top
-- [ ] **REQ-case-file-browser**: The doctor can browse all case files in a sortable, filterable table
+- [x] **REQ-case-file-browser**: The doctor can browse all case files in a sortable, filterable table
   - Columns are patient name, patient code, last visit date and unit; mobile number is searchable but not a column
   - One-click tabs show Today's Visits and All Case Files, with a unit filter (Vasna / Vadodara / All)
   - In All Case Files, the unit column and filter use the registering unit (R5)
-- [ ] **REQ-instant-search**: The doctor can quickly find a patient by phone number, name or patient code
-- [ ] **REQ-keyboard-shortcuts**: `Ctrl+K` opens search, `Ctrl+N` starts a new case or visit, and `Ctrl+S` saves
+- [x] **REQ-instant-search**: The doctor can quickly find a patient by phone number, name or patient code
+- [x] **REQ-keyboard-shortcuts**: `Ctrl+K` opens search, `Ctrl+N` starts a new case or visit, and `Ctrl+S` saves
 
 ### Recovery and Output
 
@@ -153,10 +153,10 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-offline-operation | Phase 4 | Pending |
 | REQ-cross-unit-sync | Phase 4 | Pending |
 | REQ-sync-status | Phase 4 | Pending |
-| REQ-home-todays-visits | Phase 5 | Pending |
-| REQ-case-file-browser | Phase 5 | Pending |
-| REQ-instant-search | Phase 5 | Pending |
-| REQ-keyboard-shortcuts | Phase 5 | Pending |
+| REQ-home-todays-visits | Phase 5 | Complete |
+| REQ-case-file-browser | Phase 5 | Complete |
+| REQ-instant-search | Phase 5 | Complete |
+| REQ-keyboard-shortcuts | Phase 5 | Complete |
 | REQ-trash-restore | Phase 6 | Pending |
 | REQ-local-backups | Phase 6 | Pending |
 | REQ-a4-print | Phase 6 | Pending |
