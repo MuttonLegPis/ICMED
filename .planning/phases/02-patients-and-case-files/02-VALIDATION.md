@@ -1,9 +1,9 @@
 ---
 phase: "2"
 slug: "patients-and-case-files"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-28"
 ---
 
@@ -38,8 +38,8 @@ Source: `02-RESEARCH.md` § Validation Architecture.
 
 ## Wave 0 Requirements
 
-- [ ] Rust tests in `crates/core/src/patients.rs`
-- [ ] `src/patient.test.ts`, `src/views/HomeView.test.ts`, `PatientFormView.test.ts`, `CaseFileView.test.ts`
+- [x] Rust patient tests (`cargo test -p icmed-core patients`: 42 passed)
+- [x] `src/patient.test.ts`, `src/views/HomeView.test.ts`, `PatientFormView.test.ts`, `CaseFileView.test.ts` (exist; `npm test`: 499 passed)
 
 ## Manual-Only Verifications
 
@@ -49,9 +49,17 @@ Source: `02-RESEARCH.md` § Validation Architecture.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] No 3 consecutive tasks without automated verify
-- [ ] No watch-mode flags
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] No 3 consecutive tasks without automated verify
+- [x] No watch-mode flags
+- [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
+
+## Validation Audit 2026-12-30
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
