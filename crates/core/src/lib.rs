@@ -5,6 +5,7 @@ pub mod model;
 pub mod patients;
 pub mod server;
 pub mod session;
+pub mod settings;
 pub mod sync;
 pub mod time;
 pub mod trash;

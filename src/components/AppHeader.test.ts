@@ -103,7 +103,7 @@ describe('the state in words and shape', () => {
     expect(header.get('.unit').text()).toBe('Vasna Unit')
     expect(header.get('.sync').text()).toBe('')
     expect(live(header).text()).toBe('')
-    expect(header.findAll('button').map((b) => b.text())).toEqual(['Search', 'Trash'])
+    expect(header.findAll('button').map((b) => b.text())).toEqual(['Search', 'Trash', 'Settings'])
   })
 })
 
@@ -485,14 +485,16 @@ describe('the password without closing the app', () => {
   })
 })
 
-test('the Trash button stands after Search, and is disabled while a patient form saves', async () => {
+test('Trash and Settings stand after Search, and are disabled while a patient form saves', async () => {
   const header = await show(adapterWith())
-  expect(header.findAll('.buttons button').map((b) => b.text())).toEqual(['Search', 'Trash'])
-  const trash = header.get('.trash')
-  expect(trash.classes()).toContain('secondary')
-  expect(trash.attributes('disabled')).toBeUndefined()
+  expect(header.findAll('.buttons button').map((b) => b.text())).toEqual(['Search', 'Trash', 'Settings'])
+  const others = [header.get('.trash'), header.get('.settings')]
+  for (const other of others) {
+    expect(other.classes()).toContain('secondary')
+    expect(other.attributes('disabled')).toBeUndefined()
+  }
   saving.value = true
   await flushPromises()
-  expect(trash.attributes('disabled')).toBe('')
+  for (const other of others) expect(other.attributes('disabled')).toBe('')
   saving.value = false
 })

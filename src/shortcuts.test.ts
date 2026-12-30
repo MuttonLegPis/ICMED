@@ -108,6 +108,7 @@ describe('the browser action never runs, and nothing happens off the unlocked sc
     ['patient-new', undefined],
     ['patient', 'a'],
     ['patient-edit', 'a'],
+    ['settings', undefined],
   ])('%s: prevented, also for a held key', async (name, id) => {
     const page = await start()
     await page.go(name, id)
@@ -143,6 +144,7 @@ describe('Ctrl+K', () => {
     ['patient-new', undefined],
     ['patient', 'a'],
     ['patient-edit', 'a'],
+    ['settings', undefined],
   ])('opens the pop-up on %s, with the field focused', async (name, id) => {
     const page = await start()
     await page.go(name, id)
@@ -582,5 +584,29 @@ describe('Ctrl+S', () => {
     await page.click('Done')
     await nothing(page, ['KeyS'])
     expect(save).toHaveBeenCalledOnce()
+  })
+})
+
+describe('on Settings', () => {
+  async function onSettings() {
+    const page = await start()
+    await page.go('settings')
+    return page
+  }
+
+  test('Ctrl+N and Ctrl+P do nothing', async () => {
+    const page = await onSettings()
+    await nothing(page, ['KeyN'])
+    // Ctrl+P is not in the listener yet: only that it does nothing in the app is checked.
+    await page.press('KeyP')
+    expect([page.route(), page.dialogs()]).toEqual(['settings', []])
+  })
+
+  test('Ctrl+S saves the settings', async () => {
+    const page = await onSettings()
+    const save = vi.spyOn(page.adapter, 'saveClinicHeader')
+    await page.press('KeyS')
+    expect(save).toHaveBeenCalledOnce()
+    expect(page.route()).toBe('settings')
   })
 })

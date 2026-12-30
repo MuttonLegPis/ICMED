@@ -273,6 +273,17 @@ describe('MemoryAdapter Trash', () => {
   })
 })
 
+describe('MemoryAdapter clinic header', () => {
+  test('is blank at first, is stored trimmed, and is there after a restart', async () => {
+    const { adapter } = await setUp()
+    expect(await adapter.getClinicHeader()).toEqual({ name: '', address: '', phone: '' })
+    const stored = { name: 'Asha Clinic', address: 'Station Road\nVadodara', phone: '98765' }
+    const typed = { name: ' Asha Clinic ', address: 'Station Road\nVadodara\n', phone: '98765 ' }
+    expect(await adapter.saveClinicHeader(typed)).toEqual(stored)
+    expect(await new MemoryAdapter(adapter.saved).getClinicHeader()).toEqual(stored)
+  })
+})
+
 describe('createAdapter', () => {
   test('uses the desktop adapter under Tauri, and getSession calls get_session', async () => {
     const commands: string[] = []

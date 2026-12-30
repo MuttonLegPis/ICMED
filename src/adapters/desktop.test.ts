@@ -45,6 +45,9 @@ test('each method calls its command with camelCase arguments', async () => {
   await adapter.deleteCaseFile('p1')
   await adapter.restore('g1')
   await adapter.listTrash()
+  await adapter.getClinicHeader()
+  const header = { name: 'A', address: 'B', phone: '1' }
+  await adapter.saveClinicHeader(header)
   expect(calls).toEqual([
     ['get_session', {}],
     ['finish_setup', {}],
@@ -66,6 +69,8 @@ test('each method calls its command with camelCase arguments', async () => {
     ['delete_case_file', { patientId: 'p1' }],
     ['restore', { groupId: 'g1' }],
     ['list_trash', {}],
+    ['get_clinic_header', {}],
+    ['save_clinic_header', { header }],
   ])
 })
 
