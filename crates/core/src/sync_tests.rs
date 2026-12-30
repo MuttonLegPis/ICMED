@@ -756,3 +756,197 @@ fn sync_status_of_a_locked_app_is_an_error() {
     let core = ClinicCore::new(folder.db(), cloud.clone()).unwrap();
     assert_eq!(code(core.sync_status()), "internal");
 }
+
+/// Every column of one stored row, `sync_status` among them.
+fn row(core: &ClinicCore, table: &str, id: &str) -> Vec<(String, rusqlite::types::Value)> {
+    let db = core.db();
+    let mut query = db
+        .prepare(&format!("SELECT * FROM {table} WHERE id = ?1"))
+        .unwrap();
+    let names: Vec<String> = query.column_names().map(String::from).collect();
+    query
+        .query_row([id], |r| {
+            names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| Ok((name.clone(), r.get(i)?)))
+                .collect()
+        })
+        .unwrap()
+}
+
+/// The row is the same on both PCs, and neither has anything left to send of it.
+fn assert_same(a: &ClinicCore, b: &ClinicCore, table: &str, id: &str) {
+    let here = row(a, table, id);
+    assert_eq!(here, row(b, table, id), "{table}");
+    let synced = ("sync_status".into(), "synced".to_owned().into());
+    assert!(here.contains(&synced), "{here:?}");
+}
+
+fn stamp(core: &ClinicCore, table: &str, id: &str) -> String {
+    let sql = format!("SELECT updated_at FROM {table} WHERE id = ?1");
+    core.db().query_row(&sql, [id], |r| r.get(0)).unwrap()
+}
+
+fn set_stamp(core: &ClinicCore, table: &str, id: &str, at: &str) {
+    let sql = format!("UPDATE {table} SET updated_at = ?2 WHERE id = ?1");
+    core.db().execute(&sql, [id, at]).unwrap();
+}
+
+fn an_hour_ahead() -> String {
+    (chrono::Utc::now() + chrono::TimeDelta::hours(1))
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+fn rename(core: &ClinicCore, patient_id: &str, name: &str) {
+    let details = PatientInput {
+        full_name: name.into(),
+        gender: "female".into(),
+        age: None,
+        phone: String::new(),
+        address: String::new(),
+    };
+    core.update_patient(patient_id, &details, true).unwrap();
+}
+
+/// Two PCs that both hold one patient with one visit.
+#[allow(clippy::type_complexity)]
+fn shared_visit() -> ((Folder, ClinicCore), (Folder, ClinicCore), String, String) {
+    let (_cloud, vasna, vadodara) = two_pcs();
+    let (patient, id) = written(&vasna.1, "start");
+    cycle(&vasna.1);
+    cycle(&vadodara.1);
+    (vasna, vadodara, patient, id)
+}
+
+#[test]
+fn the_newer_edit_wins_when_the_older_one_uploads_later() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    save(&vasna, &patient, &id, "older edit");
+    save(&vadodara, &patient, &id, "newer edit");
+    cycle(&vadodara);
+    let before = status(&vasna).revision;
+    // Losing is not an error (D-06).
+    cycle(&vasna);
+    assert!(status(&vasna).revision > before);
+    assert_eq!(state(&vasna), SyncState::Synced);
+    assert_eq!(visit(&vasna, &patient).complain, "newer edit");
+    assert_same(&vasna, &vadodara, "visits", &id);
+}
+
+#[test]
+fn the_newer_edit_wins_when_it_uploads_last() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    save(&vadodara, &patient, &id, "older edit");
+    save(&vasna, &patient, &id, "newer edit");
+    cycle(&vadodara);
+    cycle(&vasna);
+    cycle(&vadodara);
+    assert_eq!(visit(&vadodara, &patient).complain, "newer edit");
+    assert_same(&vasna, &vadodara, "visits", &id);
+}
+
+#[test]
+fn edits_with_the_same_time_end_as_the_one_that_reached_the_server_first() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    save(&vasna, &patient, &id, "second to arrive");
+    save(&vadodara, &patient, &id, "first to arrive");
+    let at = an_hour_ahead();
+    set_stamp(&vasna, "visits", &id, &at);
+    set_stamp(&vadodara, "visits", &id, &at);
+    cycle(&vadodara);
+    cycle(&vasna);
+    cycle(&vadodara);
+    assert_eq!(visit(&vasna, &patient).complain, "first to arrive");
+    assert_same(&vasna, &vadodara, "visits", &id);
+}
+
+#[test]
+fn a_save_here_beats_a_pulled_row_stamped_an_hour_ahead() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    // As a PC whose clock is an hour fast writes them.
+    save(&vasna, &patient, &id, "from the fast clock");
+    rename(&vasna, &patient, "Fast Clock");
+    let ahead = an_hour_ahead();
+    set_stamp(&vasna, "visits", &id, &ahead);
+    set_stamp(&vasna, "patients", &patient, &ahead);
+    cycle(&vasna);
+    cycle(&vadodara);
+    assert_eq!(stamp(&vadodara, "visits", &id), ahead);
+
+    save(&vadodara, &patient, &id, "saved here");
+    rename(&vadodara, &patient, "Saved Here");
+    assert!(stamp(&vadodara, "visits", &id) > ahead);
+    assert!(stamp(&vadodara, "patients", &patient) > ahead);
+    cycle(&vadodara);
+    cycle(&vasna);
+    assert_eq!(visit(&vasna, &patient).complain, "saved here");
+    assert_eq!(vasna.get_patient(&patient).unwrap().full_name, "Saved Here");
+    assert_same(&vasna, &vadodara, "visits", &id);
+    assert_same(&vasna, &vadodara, "patients", &patient);
+}
+
+#[test]
+fn a_stored_time_that_cannot_be_read_counts_as_none() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let (patient, id) = written(&core, "note");
+    set_stamp(&core, "visits", &id, "t");
+    set_stamp(&core, "patients", &patient, "t");
+    let before = crate::time::now_utc();
+    save(&core, &patient, &id, "edited");
+    rename(&core, &patient, "Edited");
+    let after = crate::time::now_utc();
+    for at in [
+        stamp(&core, "visits", &id),
+        stamp(&core, "patients", &patient),
+    ] {
+        assert!(before <= at && at <= after, "{before} {at} {after}");
+    }
+}
+
+#[test]
+fn the_stamp_keeps_its_form_across_a_second_and_a_year() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let (patient, id) = written(&core, "note");
+    for (stored, next) in [
+        ("2099-03-05T10:00:00.000Z", "2099-03-05T10:00:00.001Z"),
+        ("2099-03-05T10:00:00.999Z", "2099-03-05T10:00:01.000Z"),
+        ("2099-12-31T23:59:59.999Z", "2100-01-01T00:00:00.000Z"),
+    ] {
+        set_stamp(&core, "visits", &id, stored);
+        set_stamp(&core, "patients", &patient, stored);
+        save(&core, &patient, &id, "edited");
+        rename(&core, &patient, "Edited");
+        assert_eq!(stamp(&core, "visits", &id), next);
+        assert_eq!(stamp(&core, "patients", &patient), next);
+    }
+}
+
+#[test]
+fn a_day_written_offline_goes_up_in_the_first_cycle() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    cloud.silent.store(true, SeqCst);
+    let patients: Vec<String> = (0..3)
+        .map(|i| register(&vasna, &format!("Patient {i}")))
+        .collect();
+    let visits: Vec<(usize, String)> = [0, 1, 2, 0].map(|who| (who, new_id())).into();
+    for (who, id) in &visits {
+        save(&vasna, &patients[*who], id, "offline note");
+    }
+    cycle(&vasna);
+    assert_eq!(state(&vasna), SyncState::Offline);
+    assert_eq!(pending(&vasna), 10);
+
+    cloud.silent.store(false, SeqCst);
+    cycle(&vasna);
+    assert_eq!(pending(&vasna), 0);
+    cycle(&vadodara);
+    for id in &patients {
+        assert_same(&vasna, &vadodara, "patients", id);
+    }
+    for (_, id) in &visits {
+        assert_same(&vasna, &vadodara, "visits", id);
+    }
+}
