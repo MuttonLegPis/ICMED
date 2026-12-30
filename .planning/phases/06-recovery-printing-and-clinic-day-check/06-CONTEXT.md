@@ -36,6 +36,12 @@ Trash and restore for visits and case files, automatic local backups, A4 print/P
 - **D-14:** Printing with an empty header asks once: open Settings, or print with the unit name only.
 - **D-15:** The header fields are clinic name, address (may be several lines) and phone. No doctor line, no logo.
 
+### Rulings after research (2026-12-31)
+- **D-16:** A delete beats an edit made at the other PC without knowing about it. The record stays in Trash, the newer text is kept inside it, and only Restore brings it back.
+- **D-17:** The print dialog is the one `window.print()` opens in WebView2, with "Save as PDF" (clarifies D-10).
+- **D-18:** For Ctrl+P, "the open visit" is the visit in the writing card; otherwise the full case file (clarifies D-09).
+- **D-19:** The empty-header question (D-14) is asked once per app run.
+
 ### Claude's Discretion
 - How the clinic-day check is run and recorded (checklist steps, pass criteria), meeting Success Criterion 5.
 - Backup file names, how the 30 days are counted, and pruning. Pruning should not remove the last good backup.
