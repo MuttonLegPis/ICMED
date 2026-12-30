@@ -40,7 +40,8 @@ useShortcut('new', () => list.value?.newVisit())
 function read() {
   reads++
   const id = String(route.params.id)
-  return Promise.all([adapter.getPatient(id), adapter.listVisits(id)])
+  const heard = list.value?.reading() // asked before the read, told with its answer
+  return Promise.all([adapter.getPatient(id), adapter.listVisits(id), heard])
 }
 
 // In Trash is not a failed read: the page has its own notice for it.
@@ -56,10 +57,11 @@ async function compare() {
   const answer = read()
   const mine = reads
   try {
-    const [fresh, visits] = await answer
+    const [fresh, visits, heard] = await answer
     // A later read knows better.
     if (!shown || mine !== reads) return
     trashed.value = false
+    heard?.(visits)
     const changed = JSON.stringify(fresh) !== JSON.stringify(patient.value) || list.value!.differs(visits)
     notice.value = changed ? 'changed' : undefined
   } catch (error) {
@@ -72,9 +74,10 @@ watch(() => status.value?.revision ?? 0, compare)
 /** Shows what is stored now. False when it could not be read, or the page was left. */
 async function refresh() {
   try {
-    const [fresh, visits] = await read()
+    const [fresh, visits, heard] = await read()
     if (!shown) return false
     patient.value = fresh
+    heard?.(visits)
     list.value!.show(visits)
     notice.value = undefined
     trashed.value = false
@@ -180,6 +183,7 @@ onUnmounted(() => {
           :trashed="trashed"
           :refresh="refresh"
           @unread="notice = 'failed'"
+          @gone="compare"
         />
         <AppButton class="delete" variant="secondary" :disabled="trashed" @click="askDelete">Delete case file</AppButton>
         <DeleteDialog

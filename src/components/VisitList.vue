@@ -14,7 +14,8 @@ import VisitEditor from './VisitEditor.vue'
 // refresh: brings the whole case file up to date; false when it could not be read.
 // trashed: the other unit deleted the case file, so nothing can be started on it.
 const props = defineProps<{ patient: Patient; trashed: boolean; refresh: () => Promise<boolean> }>()
-const emit = defineEmits<{ unread: [] }>()
+// gone: the closed card's visit is not stored any more, so the page has to compare.
+const emit = defineEmits<{ unread: []; gone: [] }>()
 
 const adapter = useAdapter()
 const { session } = useSession()
@@ -26,6 +27,7 @@ const expanded = ref(new Set<string>())
 const writing = ref<string>() // the visit in the writing card
 const added = ref<string>() // the one made by New visit
 let unstored: string | undefined // the new one, until its first save
+const gone = ref<string>() // the written visit that the last re-read did not have
 let editor: InstanceType<typeof VisitEditor> | undefined // the writing card, while one is open
 const newButton = ref<InstanceType<typeof AppButton>>()
 
@@ -92,8 +94,18 @@ async function reread(id: string) {
   try {
     const fresh = (await adapter.listVisits(props.patient.id)).find((v) => v.id === id)
     if (fresh) visits.value = visits.value!.map((v) => (v.id === id ? fresh : v)).sort(newestVisitFirst)
+    else emit('gone')
   } catch {
     emit('unread')
+  }
+}
+
+/** Call before a re-read, and its result with the answer: was the written visit in it? */
+function reading() {
+  // One not stored before the read began is missing for that reason only.
+  const id = writing.value === unstored ? undefined : writing.value
+  return (fresh: Visit[]) => {
+    if (id && id === writing.value) gone.value = fresh.some((v) => v.id === id) ? undefined : id
   }
 }
 
@@ -114,6 +126,7 @@ function show(fresh: Visit[]) {
 /** Puts that visit in the writing card. No other card may be open. */
 async function write(id: string) {
   writing.value = id
+  gone.value = undefined
   // Also lets a dialog that is closing give focus back first.
   await nextTick()
   editor?.focus()
@@ -127,10 +140,13 @@ async function add() {
   await write(id)
 }
 
-// A card is never opened on old text.
+// A card is never opened on old text, nor on a visit that went to Trash meanwhile.
 const edit = (id: string) =>
   once(async () => {
-    if ((await close()) && (await props.refresh())) await write(id)
+    if (!(await close()) || !(await props.refresh())) return
+    if (visits.value!.some((v) => v.id === id)) return write(id)
+    await nextTick()
+    newButton.value?.$el.focus()
   })
 
 // Today's visit at this unit, while the question about it is open.
@@ -158,7 +174,7 @@ const newVisit = () =>
 /** Saves what the writing card holds and leaves it open. False when it could not. */
 const save = async () => !writing.value || (await editor!.finish())
 
-defineExpose({ differs, show, newVisit, save })
+defineExpose({ reading, differs, show, newVisit, save })
 
 function editToday() {
   const id = asking.value!
@@ -256,7 +272,7 @@ const done = () =>
           :visit="visit"
           :others="visits.filter((v) => v.id !== visit.id)"
           :is-new="visit.id === added"
-          :trashed="trashed"
+          :trashed="trashed || visit.id === gone"
           @saved="saved"
           @done="done"
         />
