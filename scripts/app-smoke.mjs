@@ -3,7 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -265,8 +265,9 @@ try {
   worker = await startLocalWorker({ persistTo: state, port: WORKER_PORT })
   seedLocalLogin(password, state)
 
-  step('delete the development data folder')
-  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  // Move the development folder aside instead of deleting it, so the user's data survives.
+  step('move the development data folder aside')
+  if (existsSync(dataDir)) renameSync(dataDir, `${dataDir}.smoke-backup-${Date.now()}`)
 
   step('set up this PC in the window')
   ;({ app, ws } = await open())
