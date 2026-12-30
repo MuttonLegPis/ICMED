@@ -34,6 +34,16 @@ const codeNumber = (p: Patient) => Number(p.patientCode?.slice(4) ?? 0)
 const newestFirst = (a: Patient, b: Patient) => codeNumber(b) - codeNumber(a) || a.id.localeCompare(b.id)
 
 export class MemoryAdapter implements DataAdapter {
+  /** What the two sync calls answer. A test may set it. */
+  syncStatus: SyncStatus = {
+    state: 'synced',
+    waiting: 0,
+    unsent: 0,
+    secondsSinceSync: 0,
+    refused: [],
+    clockWrong: false,
+    revision: 0,
+  }
   private data: MemoryData
   private errors: NonNullable<MemoryOptions['errors']>
   private session: SessionState
@@ -237,14 +247,20 @@ export class MemoryAdapter implements DataAdapter {
     return visit
   }
 
-  syncStatus!: SyncStatus
-
-  async getSyncStatus(): Promise<SyncStatus> {
-    return null!
+  async getSyncStatus() {
+    this.check('getSyncStatus')
+    return this.answeredStatus()
   }
 
-  async syncNow(): Promise<SyncStatus> {
-    return null!
+  async syncNow() {
+    this.check('syncNow')
+    return this.answeredStatus()
+  }
+
+  // A session with a notice has no password, so it cannot sync.
+  private answeredStatus(): SyncStatus {
+    const noticed = this.session.kind === 'unlocked' && this.session.notice !== null
+    return { ...this.syncStatus, ...(noticed && { state: 'notSyncing' }) }
   }
 
   private check(method: keyof DataAdapter) {

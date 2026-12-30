@@ -73,6 +73,6 @@ export class DesktopSqliteAdapter implements DataAdapter {
     call<void>('update_patient', { id, input, keepAge })
   listVisits = (patientId: string) => call<Visit[]>('list_visits', { patientId })
   saveVisit = (input: VisitInput) => call<Visit>('save_visit', { input })
-  getSyncStatus = async (): Promise<SyncStatus> => null!
-  syncNow = async (): Promise<SyncStatus> => null!
+  getSyncStatus = () => call<SyncStatus>('get_sync_status')
+  syncNow = () => call<SyncStatus>('sync_now')
 }
