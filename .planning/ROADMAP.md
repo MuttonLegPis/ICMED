@@ -255,11 +255,11 @@ Plans:
   4. Each unit can set its clinic name, address and phone, and its prints use that header even for visits made at the other unit
   5. Both units complete a full working day on the app, including a period offline, and every visit is saved and present on both PCs
 
-**Plans**: 12 plans
+**Plans**: 1/12 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 06-01-PLAN.md — Delete a visit and bring it back from Trash, end to end
+- [x] 06-01-PLAN.md — Delete a visit and bring it back from Trash, end to end
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 06-10-PLAN.md — Delete and restore a whole case file
@@ -308,7 +308,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
 | 4. Cross-Unit Sync | 8/8 | In Progress | - |
 | 5. Finding and Navigating | 7/7 | Complete    | 2026-12-30 |
-| 6. Recovery, Printing and Clinic-Day Check | 0/12 | Not started | - |
+| 6. Recovery, Printing and Clinic-Day Check | 1/12 | In Progress | - |
 
 ## Backlog
 

@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 06
 current_phase_name: Recovery, Printing and Clinic-Day Check
-status: planned
-stopped_at: Phase 6 UI-SPEC approved
-last_updated: "2026-12-30T19:16:53.749Z"
-last_activity: 2026-12-30
-last_activity_desc: Phase 05 complete, transitioned to Phase 4
-state_head: 0a17aa56cba5eaa448b6ebcc3d042e72963b313c
+status: executing
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-12-30T19:30:52.123Z"
+last_activity: 2026-12-31
+last_activity_desc: Phase 06 execution started
+state_head: 7421ef74fdf6d1a9a9fad937c3b8efd3f2e40027
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 49
-  completed_plans: 37
+  completed_plans: 38
 milestone_name: milestone
 ---
 
@@ -24,14 +24,14 @@ milestone_name: milestone
 See: .planning/PROJECT.md (updated 2026-12-30)
 
 **Core value:** The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
-**Current focus:** Phase 4 — Cross-Unit Sync
+**Current focus:** Phase 06 — Recovery, Printing and Clinic-Day Check
 
 ## Current Position
 
-Phase: 06 (Recovery, Printing and Clinic-Day Check) — READY TO EXECUTE
-Plan: 8
-Status: Ready to execute
-Last activity: 2026-12-30 — Phase 05 complete, transitioned to Phase 4
+Phase: 06 (Recovery, Printing and Clinic-Day Check) — EXECUTING
+Plan: 2 of 12
+Status: In progress
+Last activity: 2026-12-31 — Phase 06 execution started
 
 Progress: [████████░░] 83%
 
@@ -91,6 +91,7 @@ Progress: [████████░░] 83%
 | Phase 05 P05 | 10 min | 3 tasks | 17 files |
 | Phase 05 P06 | 9 min | 2 tasks | 13 files |
 | Phase 05 P07 | 5 min | 1 tasks | 2 files |
+| Phase 06 PP01 | 11 min | 1 tasks | 23 files |
 
 ## Accumulated Context
 
@@ -166,6 +167,8 @@ Recent decisions affecting current work:
 - [Phase 05]: 05-06: Ctrl+S on a bad date clears the visit status, so Saved does not stand beside an unstored date
 - [Phase 05]: The key steps run after all others in app-smoke.mjs, so the visits they write change no earlier count
 - [Phase 05]: The speed check on the clinic PCs is a read-only checklist line for the installed app; section 13 stays on the development build
+- [Phase 06]: 06-01: a delete or restore stamps updated_at 1 ms after the stored value, so it still says how new the text is
+- [Phase 06]: 06-01: Search and Trash sit in one .buttons group in the header; Settings goes into the same group
 
 ### Pending Todos
 
@@ -200,6 +203,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T18:38:02.874Z
-Stopped at: Phase 6 UI-SPEC approved
-Resume file: D:/Codespace/ICMED/.planning/phases/06-recovery-printing-and-clinic-day-check/06-UI-SPEC.md
+Last session: 2026-12-30T19:30:51.436Z
+Stopped at: Completed 06-01-PLAN.md
+Resume file: None
