@@ -21,7 +21,12 @@ pub fn run() {
     // Development runs get their own data folder, WebView2 folder and single-instance lock,
     // so they can never touch the installed app's records.
     if cfg!(debug_assertions) || tauri::is_dev() {
-        context.config_mut().identifier = "com.icmed.clinic.dev".into();
+        // ICMED_DEV_COPY=2 starts a second copy with its own records, as on another PC.
+        let dev = match std::env::var("ICMED_DEV_COPY").as_deref() {
+            Ok("2") => "com.icmed.clinic.dev2",
+            _ => "com.icmed.clinic.dev",
+        };
+        context.config_mut().identifier = dev.into();
     }
     tauri::Builder::default()
         // First, so a second start does nothing else.

@@ -67,10 +67,10 @@ ON CONFLICT(username) DO UPDATE SET
 `
 }
 
-// Gives the local database in persistTo a vasna login, for the scripts that test against it.
-export function seedLocalLogin(password, persistTo) {
+// Gives the local database in persistTo a unit's login, for the scripts that test against it.
+export function seedLocalLogin(password, persistTo, unit = 'vasna') {
   const file = join(persistTo, 'account.sql')
-  writeFileSync(file, buildAccountSql({ unit: 'vasna', password, saltHex: randomBytes(16).toString('hex'), id: randomUUID(), now: new Date().toISOString() }))
+  writeFileSync(file, buildAccountSql({ unit, password,saltHex: randomBytes(16).toString('hex'), id: randomUUID(), now: new Date().toISOString() }))
   const result = runWrangler(['d1', 'execute', 'DB', '--local', '--persist-to', persistTo, '--file', file, '--yes'], { stdio: 'ignore' })
   if (result.status !== 0) throw new Error('seed account: wrangler d1 execute failed')
 }

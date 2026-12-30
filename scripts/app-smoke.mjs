@@ -1,4 +1,5 @@
-// Sets up and logs in through the real app window, against a Worker on this PC.
+// Sets up and logs in through the real app window, against a Worker on this PC, then runs a second
+// copy as the other unit and checks that both end with the same records.
 // Run `npm run app:build` first, then `node scripts/app-smoke.mjs`. App windows open on the desktop.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -14,12 +15,15 @@ import { seedLocalLogin } from './account.mjs'
 import { startLocalWorker } from './wrangler.mjs'
 
 const DEV_ID = 'com.icmed.clinic.dev'
+// The second copy, started with ICMED_DEV_COPY=2.
+const DEV2_ID = `${DEV_ID}2`
 // The address built into debug builds.
 const WORKER_PORT = 8787
 const CODE = /\b[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}\b/g
 const exe = resolve(import.meta.dirname, '../target/debug/icmed.exe')
 const localAppData = process.env.LOCALAPPDATA ?? ''
-const dataDir = join(localAppData, DEV_ID)
+const dataDirs = [DEV_ID, DEV2_ID].map((id) => join(localAppData, id))
+const TABLES = ['patients', 'case_files', 'visits']
 const password = randomBytes(18).toString('base64url')
 const NOTE = 'Invented complaint: mild cough for two days'
 // Long enough to wrap, so that the bullet indent moves the line breaks.
@@ -69,9 +73,13 @@ async function connect(port) {
 
 const running = (app) => app.exitCode === null && app.signalCode === null
 
-function launch(port) {
+function launch(port, copy = 1) {
   return spawn(exe, [], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    env: {
+      ...process.env,
+      ICMED_DEV_COPY: copy === 2 ? '2' : '',
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    },
     stdio: 'ignore',
   })
 }
@@ -84,9 +92,9 @@ async function stop(app) {
 }
 
 // Starts the app and connects to its page.
-async function open() {
+async function open(copy = 1) {
   const port = await freePort()
-  const app = launch(port)
+  const app = launch(port, copy)
   await once(app, 'spawn')
   const deadline = Date.now() + 30_000
   let lastError
@@ -121,8 +129,21 @@ async function closeAnyway(app, ws) {
   }
 }
 
-async function waitFor(ws, ...texts) {
-  const deadline = Date.now() + 30_000
+// Asks again until `check` gives something, so that no step waits for a fixed time.
+async function until(what, check, ms = 30_000) {
+  const deadline = Date.now() + ms
+  do {
+    const found = await check()
+    if (found) return found
+    await sleep(250)
+  } while (Date.now() < deadline)
+  throw new Error(`no ${what} after ${ms / 1000} s`)
+}
+
+const waitFor = (ws, ...texts) => waitWithin(30_000, ws, ...texts)
+
+async function waitWithin(ms, ws, ...texts) {
+  const deadline = Date.now() + ms
   let text = ''
   while (Date.now() < deadline) {
     text = (await run(ws, 'document.body?.innerText')) ?? ''
@@ -131,7 +152,7 @@ async function waitFor(ws, ...texts) {
   }
   // The page may be showing the recovery code.
   const shown = JSON.stringify(text.replace(CODE, '<code>').replaceAll(password, '<password>'))
-  throw new Error(`no "${texts.join('" and "')}" after 30 s; page text: ${shown}`)
+  throw new Error(`no "${texts.join('" and "')}" after ${ms / 1000} s; page text: ${shown}`)
 }
 
 // Typed the way a keyboard would, so Vue sees it. `element` is a JavaScript expression.
@@ -203,6 +224,11 @@ const IN_VIEW = `(() => {
 const textsOf = (scope, tags) =>
   `${JSON.stringify(tags)}.map((tag) => [...${scope}.querySelectorAll(tag)].map((e) => e.textContent.trim()))`
 
+// The formatting in the newest visit. The footnote added later may sit inside the first bullet.
+const FORMATTED = `${textsOf('document.querySelector("article")', ['.rich-text b', '.rich-text i', '.rich-text u', '.rich-text li'])}
+  .map((found) => found.map((text) => text.replace('${FOOTNOTE}', '')))`
+const FORMATTING = [['strong', 'bold'], ['slant'], ['under'], ['first point', 'second point', 'itemZ', LONG_MARKED]]
+
 const press = (ws, label) =>
   run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click()`)
 
@@ -212,14 +238,14 @@ async function pressEnter(ws) {
   await send(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key })
 }
 
-// This deletes a database: only ever the development folder, never a relative path.
-if (!isAbsolute(localAppData) || basename(dataDir) !== DEV_ID) {
-  throw new Error(`refusing to delete ${dataDir}`)
+// This moves databases aside: only ever the development folders, never a relative path.
+if (!isAbsolute(localAppData) || dataDirs.some((dir) => ![DEV_ID, DEV2_ID].includes(basename(dir)))) {
+  throw new Error(`refusing to move ${dataDirs.join(' and ')}`)
 }
 if (!existsSync(exe)) throw new Error(`${exe} is missing; run npm run app:build`)
 
 const state = mkdtempSync(join(tmpdir(), 'icmed-app-smoke-'))
-let worker, app, ws
+let worker, app, ws, other, token
 
 async function logIn() {
   await type(ws, 'input[type=password]', password)
@@ -227,10 +253,55 @@ async function logIn() {
   await waitFor(ws, 'Vasna Unit', 'VAS-0001')
 }
 
-async function openFile(number, ...texts) {
-  await typeInField(ws, 'Find by patient code', number)
-  await press(ws, 'Open file')
-  return waitFor(ws, 'Back to patients', ...texts)
+async function openIn(socket, number, ...texts) {
+  await typeInField(socket, 'Find by patient code', number)
+  await press(socket, 'Open file')
+  return waitFor(socket, 'Back to patients', ...texts)
+}
+
+const openFile = (number, ...texts) => openIn(ws, number, ...texts)
+
+async function setUp(socket, unit, name) {
+  await waitFor(socket, 'Set up this PC', 'Unit ID')
+  await type(socket, 'input:not([type=password])', unit)
+  await type(socket, 'input[type=password]', password)
+  await press(socket, 'Set up this PC')
+  const text = await waitFor(socket, 'Save your recovery code')
+  if (!text.match(CODE)) throw new Error('no recovery code in four groups of four')
+  await run(socket, `document.querySelector('input[type=checkbox]').click()`)
+  await press(socket, 'Finish setup')
+  await waitFor(socket, `${name} Unit`, 'No patients yet')
+}
+
+// Asks the window to close, as the X button does, and expects the process to end with nothing pressed.
+async function closesByItself() {
+  const exited = once(app, 'exit', { signal: AbortSignal.timeout(10_000) })
+  execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' })
+  try {
+    await exited
+  } catch {
+    throw new Error('the app was still running 10 s after it was asked to close')
+  }
+}
+
+// The card, collapsed or not, of the first visit of VAS-0001, found by its text.
+const CARD = `[...document.querySelectorAll('article')].find((a) => a.textContent.includes('${NOTE}'))`
+
+async function editVisit(socket) {
+  await run(socket, `${CARD}.querySelector('h3 button[aria-expanded=false]')?.click()`)
+  await run(socket, `[...${CARD}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Edit').click()`)
+  await waitFor(socket, 'Done')
+}
+
+async function finishVisit(socket) {
+  await press(socket, 'Done')
+  await until('closed card', () => run(socket, `!document.querySelector('[role=textbox]')`))
+}
+
+// Presses "Sync Now" and waits for the header to say that the cycle ended with everything sent.
+async function syncNow(socket) {
+  await press(socket, 'Sync Now')
+  await waitFor(socket, 'Synced ·')
 }
 
 // Starts the app again after it ended, and logs in offline.
@@ -241,53 +312,66 @@ async function reopen() {
   await logIn()
 }
 
-// Waits, with nothing pressed, until the Worker holds every row of clinic.db with the same text.
-async function waitUntilSent() {
+function rowsOf(id) {
+  const db = new DatabaseSync(join(localAppData, id, 'clinic.db'), { readOnly: true })
+  try {
+    return Object.fromEntries(TABLES.map((table) => [table, db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()]))
+  } finally {
+    db.close()
+  }
+}
+
+// The stored complaint of that same visit.
+const noteOf = (id) => rowsOf(id).visits.find((v) => v.complain?.includes(NOTE))?.complain ?? ''
+
+// What the Worker holds, as a first pull gets it. A restarted Worker refuses the old token.
+async function pulled() {
   const get = async (path, options) =>
     (await fetch(`${worker.url}${path}`, { ...options, signal: AbortSignal.timeout(5000) })).json()
-  const { token } = await get('/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'vasna', password }),
-  })
-  const deadline = Date.now() + 75_000
+  token ??= (
+    await get('/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'vasna', password }),
+    })
+  ).token
+  return (await get('/sync/pull?since=0', { headers: { Authorization: `Bearer ${token}` } })).changes
+}
+
+// Waits, with nothing pressed, until the Worker holds exactly the rows of clinic.db, all marked as sent.
+async function waitUntilSent() {
   let local, changes
-  while (Date.now() < deadline) {
-    const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
-    local = ['patients', 'case_files', 'visits'].map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()])
-    db.close()
-    ;({ changes } = await get('/sync/pull?since=0', { headers: { Authorization: `Bearer ${token}` } }))
-    const sent = local.every(([table, rows]) =>
-      rows.length === 2 &&
-      rows.every(({ sync_status, ...row }) =>
-        sync_status === 'synced' &&
-        changes.some((c) => c.table === table && Object.entries(row).every(([name, value]) => c.row[name] === value))))
-    if (sent) return
-    await sleep(1000)
+  const same = async () => {
+    local = rowsOf(DEV_ID)
+    changes = await pulled()
+    const rows = TABLES.flatMap((table) => local[table].map((row) => [table, row]))
+    return (
+      changes.length === rows.length &&
+      rows.every(
+        ([table, { sync_status, ...row }]) =>
+          sync_status === 'synced' &&
+          changes.some((c) => c.table === table && Object.entries(row).every(([name, value]) => c.row[name] === value)),
+      )
+    )
   }
-  throw new Error(`not on the Worker after 75 s: ${JSON.stringify({ local, changes })}`)
+  await until('same records on the Worker', same, 75_000).catch((cause) => {
+    throw new Error(`not on the Worker: ${JSON.stringify({ local, changes })}`, { cause })
+  })
 }
 
 try {
   step(`start a local Worker on port ${WORKER_PORT}`)
   worker = await startLocalWorker({ persistTo: state, port: WORKER_PORT })
   seedLocalLogin(password, state)
+  seedLocalLogin(password, state, 'vadodara')
 
-  // Move the development folder aside instead of deleting it, so the user's data survives.
-  step('move the development data folder aside')
-  if (existsSync(dataDir)) renameSync(dataDir, `${dataDir}.smoke-backup-${Date.now()}`)
+  // Move the development folders aside instead of deleting them, so the user's data survives.
+  step('move the development data folders aside')
+  for (const dir of dataDirs) if (existsSync(dir)) renameSync(dir, `${dir}.smoke-backup-${Date.now()}`)
 
   step('set up this PC in the window')
   ;({ app, ws } = await open())
-  await waitFor(ws, 'Set up this PC', 'Unit ID')
-  await type(ws, 'input:not([type=password])', 'vasna')
-  await type(ws, 'input[type=password]', password)
-  await press(ws, 'Set up this PC')
-  const text = await waitFor(ws, 'Save your recovery code')
-  if (!text.match(CODE)) throw new Error('no recovery code in four groups of four')
-  await run(ws, `document.querySelector('input[type=checkbox]').click()`)
-  await press(ws, 'Finish setup')
-  await waitFor(ws, 'Vasna Unit', 'No patients yet')
+  await setUp(ws, 'vasna', 'Vasna')
 
   step('register a patient and open the case file')
   await press(ws, 'New patient')
@@ -419,12 +503,7 @@ try {
 
   step('see the formatting again after the restart')
   await openFile('2', 'Patient Test', 'slant')
-  await expectFound(ws, 'formatting after a restart', textsOf('document.querySelector("article")', ['.rich-text b', '.rich-text i', '.rich-text u', '.rich-text li']), [
-    ['strong', 'bold'],
-    ['slant'],
-    ['under'],
-    ['first point', 'second point', 'itemZ', LONG_MARKED],
-  ])
+  await expectFound(ws, 'formatting after a restart', FORMATTED, FORMATTING)
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients', 'Test Patient')
 
@@ -531,31 +610,49 @@ try {
   await closeAnyway(app, ws)
   await reopen()
 
-  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, four visits and what is unsent')
-  const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
+  step('0. Vasna open, Worker stopped, changes unsent: the login screen closes without a question, and the header says why nothing is sent')
+  ws.close()
+  await stop(app)
+  ;({ app, ws } = await open())
+  await waitFor(ws, 'Log in to Vasna')
+  await closesByItself()
+  await reopen()
+  const why = await until(
+    '"Not syncing" or "Offline" in the header',
+    () => run(ws, `['Not syncing — saved on this PC', 'Offline — Saving locally'].find((t) => document.querySelector('header')?.innerText.includes(t))`),
+    75_000,
+  )
+  console.log(`  the header reads "${why}"`)
+
+  step('1. Vasna open: the Worker returns, nothing is pressed, and every record reaches it')
+  worker = await startLocalWorker({ persistTo: state, port: WORKER_PORT })
+  token = undefined
+  await waitWithin(75_000, ws, 'Synced ·')
+  await waitUntilSent()
+  // clinic.db: WAL mode, the edited name, two patients with one case file each and four visits.
+  const db = new DatabaseSync(join(localAppData, DEV_ID, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
-  const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
-  const caseFiles = db.prepare('SELECT id, patient_id, sync_status FROM case_files').all()
+  const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id FROM patients ORDER BY patient_code').all()
+  const caseFiles = db.prepare('SELECT id, patient_id FROM case_files').all()
   const visits = db
-    .prepare('SELECT case_file_id, clinic_id, sync_status, visit_date, complain, treatment, footnote FROM visits ORDER BY visit_date')
+    .prepare('SELECT case_file_id, clinic_id, visit_date, complain, treatment, footnote FROM visits ORDER BY visit_date')
     .all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
-  const rows = patients.map((p) => `${p.full_name} ${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
-  if (rows !== 'Edited Patient VAS-0001 vasna pending,Patient Test VAS-0002 vasna synced') {
+  const rows = patients.map((p) => `${p.full_name} ${p.patient_code} ${p.clinic_id}`).join()
+  if (rows !== 'Edited Patient VAS-0001 vasna,Patient Test VAS-0002 vasna') {
     throw new Error(`unexpected patients: ${JSON.stringify(patients)}`)
   }
   const ids = (list) => list.sort().join()
-  if (ids(caseFiles.map((c) => c.patient_id)) !== ids(patients.map((p) => p.id)) || caseFiles.some((c) => c.sync_status !== 'synced')) {
+  if (ids(caseFiles.map((c) => c.patient_id)) !== ids(patients.map((p) => p.id))) {
     throw new Error(`unexpected case files: ${JSON.stringify(caseFiles)}`)
   }
   const [file, formattedFile] = patients.map((p) => caseFiles.find((c) => c.patient_id === p.id))
-  const summary = visits.map((v) => `${v.case_file_id} ${v.clinic_id} ${v.sync_status}`).sort().join()
-  // What was written after the Worker stopped is unsent. The first visit of the first file was not touched again.
-  const wanted = [`${file.id} vasna synced`, ...[file, formattedFile, formattedFile].map((f) => `${f.id} vasna pending`)].sort().join()
+  const summary = visits.map((v) => `${v.case_file_id} ${v.clinic_id}`).sort().join()
+  const wanted = [file, file, formattedFile, formattedFile].map((f) => `${f.id} vasna`).sort().join()
   const note = visits.find((v) => v.case_file_id === file.id)
   // The first visit of the file still holds only what it had before the second was written.
-  if (summary !== wanted || note.sync_status !== 'synced' || note.complain !== NOTE || note.treatment || note.footnote) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
+  if (summary !== wanted || note.complain !== NOTE || note.treatment || note.footnote) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
   // Ordered by date, so the visit dated back comes first.
   const [dated, formatted] = visits.filter((v) => v.case_file_id === formattedFile.id)
   const indiaDay = new Date(Date.parse(dated.visit_date) + 5.5 * 3_600_000).toISOString().slice(0, 10)
@@ -565,10 +662,71 @@ try {
   const tags = [formatted.complain, formatted.treatment, formatted.footnote].join('').match(/<[^>]*>/g) ?? []
   const refused = tags.filter((tag) => !ALLOWED.test(tag))
   if (!tags.length || refused.length) throw new Error(`stored formatting: found ${JSON.stringify(refused)} in ${JSON.stringify(formatted)}`)
+
+  step('2. Vasna and Vadodara open: set up the second copy as vadodara, and see the formatted note there')
+  other = await open(2)
+  await setUp(other.ws, 'vadodara', 'Vadodara')
+  await openIn(other.ws, 'VAS-2', 'Patient Test', 'slant')
+  await expectFound(other.ws, 'formatting at the other unit', FORMATTED, FORMATTING)
+
+  step('3. both open: an edit at Vadodara shows at Vasna only after Refresh')
+  await openFile('1', NOTE)
+  await press(other.ws, 'Back to patients')
+  await waitFor(other.ws, 'Recent patients')
+  await openIn(other.ws, 'VAS-1', NOTE)
+  await editVisit(other.ws)
+  await typeInBox(other.ws, 'Complain', ' vadodaraword')
+  await finishVisit(other.ws)
+  await syncNow(other.ws)
+  await syncNow(ws)
+  await waitFor(ws, 'Changes from the other unit')
+  await expectFound(ws, 'before Refresh', `document.body.innerText.includes('vadodaraword')`, false)
+  await press(ws, 'Refresh')
+  await waitFor(ws, 'vadodaraword')
+
+  step('4. both open: a newer edit from Vadodara leaves the open box at Vasna alone, and the next words at Vasna win')
+  await editVisit(ws)
+  const opened = await run(ws, `${boxOf('Complain')}.innerHTML`)
+  await editVisit(other.ws)
+  await typeInBox(other.ws, 'Complain', ' secondword')
+  await finishVisit(other.ws)
+  await syncNow(other.ws)
+  await syncNow(ws)
+  await until('word from Vadodara in clinic.db at Vasna', () => noteOf(DEV_ID).includes('secondword'))
+  await expectFound(ws, 'the open box after the sync', `${boxOf('Complain')}.innerHTML`, opened)
+  await typeInBox(ws, 'Complain', ' vasnaword')
+  await waitFor(ws, 'Saved')
+  await syncNow(ws)
+  await syncNow(other.ws)
+  await until('text typed at Vasna in both databases', () => {
+    const [mine, theirs] = [noteOf(DEV_ID), noteOf(DEV2_ID)]
+    return mine === theirs && mine.includes('vasnaword') && !mine.includes('secondword')
+  })
+
+  step('5. both open: press Done at Vasna and close it at once; it sends the last word and ends by itself')
+  await typeInBox(ws, 'Complain', ' lastword')
+  await press(ws, 'Done')
+  await closesByItself()
+  if (!(await pulled()).some((c) => c.row.complain?.includes('lastword'))) throw new Error('the Worker does not have the last word')
+
+  step('6. Vasna started again beside Vadodara: both databases hold the same rows, all sent')
+  await reopen()
+  await waitWithin(75_000, ws, 'Synced ·')
+  await syncNow(other.ws)
+  await until('equal databases', () => {
+    const mine = rowsOf(DEV_ID)
+    return (
+      JSON.stringify(mine) === JSON.stringify(rowsOf(DEV2_ID)) &&
+      TABLES.every((table) => mine[table].every((row) => row.sync_status === 'synced')) &&
+      noteOf(DEV_ID).includes('lastword')
+    )
+  })
 } finally {
-  step('stop the app and the Worker')
+  step('stop both apps and the Worker')
   ws?.close()
   await stop(app)
+  other?.ws.close()
+  await stop(other?.app)
   await worker?.stop()
   // Windows can hold the database files for a moment after the processes end.
   await rm(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => console.error(`left behind: ${state}`))
