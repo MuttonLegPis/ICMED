@@ -1,5 +1,68 @@
 //! The clinic name, address and phone that this PC prints. Never synced (R6).
 
+use rusqlite::{Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::{auth::service::ClinicCore, error::CoreError};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClinicHeader {
+    pub name: String, // "" means none, as in the other two
+    pub address: String,
+    pub phone: String,
+}
+
+const UPSERT: &str = "INSERT INTO clinic_settings (key, value) VALUES (?1, ?2)      ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+
+fn read(c: &Connection, key: &str) -> Result<String, CoreError> {
+    let sql = "SELECT value FROM clinic_settings WHERE key = ?1";
+    let value: Option<String> = c.query_row(sql, [key], |row| row.get(0)).optional()?;
+    Ok(value.unwrap_or_default())
+}
+
+impl ClinicCore {
+    pub fn clinic_header(&self) -> Result<ClinicHeader, CoreError> {
+        // Only for the session check: a locked app answers nothing.
+        self.new_row_meta()?;
+        let db = self.db();
+        Ok(ClinicHeader {
+            name: read(&db, "clinic_name")?,
+            address: read(&db, "address")?,
+            phone: read(&db, "phone")?,
+        })
+    }
+
+    /// Gives back what was stored.
+    pub fn save_clinic_header(&self, header: &ClinicHeader) -> Result<ClinicHeader, CoreError> {
+        self.new_row_meta()?;
+        let stored = ClinicHeader {
+            name: header.name.trim().into(),
+            address: header.address.trim().into(),
+            phone: header.phone.trim().into(),
+        };
+        let fields = [
+            ("clinic_name", &stored.name, 200),
+            ("address", &stored.address, 1000),
+            ("phone", &stored.phone, 64),
+        ];
+        // UTF-16 units, as maxlength counts in the page.
+        if fields
+            .iter()
+            .any(|(_, value, limit)| value.encode_utf16().count() > *limit)
+        {
+            return Err(CoreError::Internal);
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        for (key, value, _) in fields {
+            tx.execute(UPSERT, [key, value])?;
+        }
+        tx.commit()?;
+        Ok(stored)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -35,7 +98,11 @@ mod tests {
             "\n 12 Station Road\r\nવડોદરા \n",
             " +91 98765 ",
         );
-        let stored = header("<b>Asha</b> Clinic", "12 Station Road\r\nવડોદરા", "+91 98765");
+        let stored = header(
+            "<b>Asha</b> Clinic",
+            "12 Station Road\r\nવડોદરા",
+            "+91 98765",
+        );
         assert_eq!(core.save_clinic_header(&typed).unwrap(), stored);
         assert_eq!(core.clinic_header().unwrap(), stored);
         drop(core);

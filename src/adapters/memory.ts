@@ -6,6 +6,7 @@ import {
   newestVisitFirst,
   type CaseFileQuery,
   type CaseFileRow,
+  type ClinicHeader,
   type DataAdapter,
   type Patient,
   type PatientInput,
@@ -27,6 +28,7 @@ export interface MemoryData {
   visits: (Visit & { patientId: string })[]
   /** Which records are in Trash: visits by their id, patients by patientKey. */
   trash: Record<string, { groupId: string; deletedAt: string }>
+  header: ClinicHeader
 }
 
 export type MemoryOptions = Partial<MemoryData> & {
@@ -86,6 +88,7 @@ export class MemoryAdapter implements DataAdapter {
       patients: [],
       visits: [],
       trash: {},
+      header: { name: '', address: '', phone: '' },
       ...saved,
     }
     this.errors = errors
@@ -380,6 +383,18 @@ export class MemoryAdapter implements DataAdapter {
         )
       })
       .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.id.localeCompare(b.id))
+  }
+
+  async getClinicHeader() {
+    this.check('getClinicHeader')
+    return { ...this.data.header }
+  }
+
+  // The limits are only in Rust.
+  async saveClinicHeader({ name, address, phone }: ClinicHeader) {
+    this.check('saveClinicHeader')
+    this.data.header = { name: name.trim(), address: address.trim(), phone: phone.trim() }
+    return { ...this.data.header }
   }
 
   async getSyncStatus() {

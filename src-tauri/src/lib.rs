@@ -72,6 +72,8 @@ pub fn run() {
             commands::delete_case_file,
             commands::restore,
             commands::list_trash,
+            commands::get_clinic_header,
+            commands::save_clinic_header,
             commands::get_sync_status,
             commands::sync_now,
             commands::close_app

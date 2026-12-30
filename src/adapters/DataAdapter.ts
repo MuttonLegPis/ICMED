@@ -113,6 +113,13 @@ export interface TrashRow {
   note: TrashNote | null // of the visit, or of the newest visit of the group; null means no visits
 }
 
+/** What this PC prints at the top of the page; '' means none. */
+export interface ClinicHeader {
+  name: string
+  address: string
+  phone: string
+}
+
 export interface SyncStatus {
   state: 'synced' | 'syncing' | 'offline' | 'notSyncing'
   waiting: number // unsent records without the refused ones
@@ -168,6 +175,10 @@ export interface DataAdapter {
   restore(groupId: string): Promise<void>
   /** Both units' Trash, newest deletion first, then by id. */
   listTrash(): Promise<TrashRow[]>
+  /** This PC's own print header. It is never synced. */
+  getClinicHeader(): Promise<ClinicHeader>
+  /** Resolves to what was stored: the values without outer spaces. */
+  saveClinicHeader(header: ClinicHeader): Promise<ClinicHeader>
   /** How sync stands. Rejects while the app is locked. */
   getSyncStatus(): Promise<SyncStatus>
   /** Runs a cycle now. Resolves with the status once that cycle has ended. */

@@ -142,6 +142,15 @@ const refused = computed(() => {
       >
         Trash
       </AppButton>
+      <AppButton
+        class="settings"
+        variant="secondary"
+        :disabled="saving"
+        :aria-current="route.name === 'settings' ? 'page' : undefined"
+        @click="router.push({ name: 'settings' })"
+      >
+        Settings
+      </AppButton>
     </div>
     <div class="sync">
       <span class="live" role="status">
@@ -191,7 +200,7 @@ header {
   gap: var(--space-sm);
 }
 
-.trash[aria-current] {
+.buttons [aria-current] {
   background: var(--color-secondary);
   border: var(--accent-line-width) solid var(--color-accent);
 }

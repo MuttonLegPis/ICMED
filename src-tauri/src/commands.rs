@@ -3,9 +3,9 @@
 use std::{sync::Arc, thread, time::Duration};
 
 use icmed_core::{
-    CaseFileQuery, CaseFileRow, ClinicCore, CoreError, PatientInput, PatientMatches, PatientRecord,
-    SearchResults, SessionState, SetupStarted, SyncStatus, TodayRow, TokenOutcome, TrashRow,
-    VisitInput, VisitRecord,
+    CaseFileQuery, CaseFileRow, ClinicCore, ClinicHeader, CoreError, PatientInput, PatientMatches,
+    PatientRecord, SearchResults, SessionState, SetupStarted, SyncStatus, TodayRow, TokenOutcome,
+    TrashRow, VisitInput, VisitRecord,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -223,6 +223,19 @@ pub async fn delete_case_file(
         core.delete_case_file(&patient_id)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn get_clinic_header(state: State<'_, AppState>) -> Result<ClinicHeader, CommandError> {
+    blocking(core(&state)?, ClinicCore::clinic_header).await
+}
+
+#[tauri::command]
+pub async fn save_clinic_header(
+    header: ClinicHeader,
+    state: State<'_, AppState>,
+) -> Result<ClinicHeader, CommandError> {
+    blocking(core(&state)?, move |core| core.save_clinic_header(&header)).await
 }
 
 #[tauri::command]

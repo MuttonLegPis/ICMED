@@ -21,6 +21,7 @@ pub use patients::{
 pub use rusqlite::Connection;
 pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};
 pub use session::{Notice, SessionState};
+pub use settings::ClinicHeader;
 pub use sync::{SyncState, SyncStatus};
 pub use trash::{TrashNote, TrashRow};
 pub use visits::{TodayRow, VisitInput, VisitRecord};

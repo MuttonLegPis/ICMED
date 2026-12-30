@@ -3,8 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
-import AppDialog from '../components/AppDialog.vue'
 import AppHeader from '../components/AppHeader.vue'
+import DiscardDialog from '../components/DiscardDialog.vue'
 import MatchPanel from '../components/MatchPanel.vue'
 import PatientCode from '../components/PatientCode.vue'
 import SegmentedControl from '../components/SegmentedControl.vue'
@@ -256,13 +256,7 @@ function submitOnEnter(event: KeyboardEvent) {
         />
       </div>
     </main>
-    <AppDialog v-if="answer" title="Discard what you typed?" @close="leave(false)">
-      <!-- "Keep editing" is first, so the dialog focuses it. -->
-      <div class="actions">
-        <AppButton variant="secondary" @click="leave(false)">Keep editing</AppButton>
-        <AppButton @click="leave(true)">Discard</AppButton>
-      </div>
-    </AppDialog>
+    <DiscardDialog v-if="answer" @answer="leave" />
   </template>
 </template>
 
@@ -323,11 +317,5 @@ form {
 
 .gender-error {
   margin-top: var(--space-sm);
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-sm);
 }
 </style>

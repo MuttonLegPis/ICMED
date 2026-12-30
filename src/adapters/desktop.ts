@@ -8,6 +8,7 @@ import {
   AdapterError,
   type CaseFileQuery,
   type CaseFileRow,
+  type ClinicHeader,
   type DataAdapter,
   type Patient,
   type PatientInput,
@@ -82,6 +83,8 @@ export class DesktopSqliteAdapter implements DataAdapter {
   deleteCaseFile = (patientId: string) => call<void>('delete_case_file', { patientId })
   restore = (groupId: string) => call<void>('restore', { groupId })
   listTrash = () => call<TrashRow[]>('list_trash')
+  getClinicHeader = () => call<ClinicHeader>('get_clinic_header')
+  saveClinicHeader = (header: ClinicHeader) => call<ClinicHeader>('save_clinic_header', { header })
   getSyncStatus = () => call<SyncStatus>('get_sync_status')
   syncNow = () => call<SyncStatus>('sync_now')
 }

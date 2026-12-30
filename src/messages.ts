@@ -9,6 +9,8 @@ export const INVALID_AGE = 'Enter age in whole years, from 0 to 120, or leave it
 export const PATIENT_NOT_SAVED = 'The patient was not saved. Try again.'
 export const VISIT_NOT_SAVED = 'The visit was not saved. Your text is still on screen. Try again.'
 export const TEXT_NOT_ADDED = 'That text is too long for this box, so it was not added.'
+export const SETTINGS_NOT_LOADED = 'Could not load settings.'
+export const SETTINGS_NOT_SAVED = 'The settings were not saved. Try again.'
 export const BAD_VISIT_DATE = 'Choose a date that is not after today.'
 export const boxTooLong = (box: string) => `${box} is too long to save. Shorten it to save this visit.`
 

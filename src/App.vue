@@ -17,8 +17,8 @@ const SCREENS: Record<SessionState['kind'], string> = {
   unlocked: 'home',
   startup_error: 'startup-error',
 }
-// An unlocked session may also be on a patient screen or in Trash.
-const UNLOCKED_ROUTES = ['home', 'patient-new', 'patient', 'patient-edit', 'trash']
+// An unlocked session may also be on a patient screen, in Trash or in Settings.
+const UNLOCKED_ROUTES = ['home', 'patient-new', 'patient', 'patient-edit', 'trash', 'settings']
 
 const adapter = useAdapter()
 const { session, setSession } = useSession()
