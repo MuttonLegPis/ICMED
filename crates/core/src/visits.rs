@@ -534,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn a_visit_needs_its_own_patient_with_a_case_file_and_is_not_trashed() {
+    fn a_visit_needs_its_own_patient_with_a_case_file() {
         let (_folder, core) = pc("vasna");
         let (first, second, bare) = (patient(&core), patient(&core), patient(&core));
         core.db()
@@ -542,22 +542,51 @@ mod tests {
             .unwrap();
         let theirs = input(&first);
         save(&core, &theirs);
-        let trashed = input(&first);
-        save(&core, &trashed);
-        core.db()
-            .execute(
-                "UPDATE visits SET deleted_at = 't' WHERE id = ?1",
-                [&trashed.id],
-            )
-            .unwrap();
         refused(&core, &input("no such patient"), "unknown patient");
         refused(&core, &input(&bare), "no case file");
-        refused(&core, &trashed, "trashed");
         let moved = VisitInput {
             patient_id: second,
             ..theirs
         };
         refused(&core, &moved, "another patient's visit");
+    }
+
+    #[test]
+    fn a_save_goes_into_a_trashed_visit_and_a_trashed_case_file() {
+        let (_folder, core) = pc("vasna");
+        let patient = patient(&core);
+        let sent = input(&patient);
+        save(&core, &sent);
+        core.delete_visit(&sent.id).unwrap();
+        sql(&core, "UPDATE visits SET sync_status = 'synced'");
+        const DELETION: &str = "SELECT deleted_at || trash_group_id FROM visits";
+        let deletion = text(&core, DELETION);
+        let typed = VisitInput {
+            complain: "typed on".into(),
+            ..sent
+        };
+        assert_eq!(save(&core, &typed).complain, "typed on");
+        assert_eq!(text(&core, DELETION), deletion);
+        assert_eq!(
+            text(&core, "SELECT complain || ' ' || sync_status FROM visits"),
+            "typed on pending"
+        );
+        assert!(core.list_visits(&patient).unwrap().is_empty());
+
+        // A visit not stored yet, in a case file that went to Trash meanwhile.
+        core.delete_case_file(&patient).unwrap();
+        let first = input(&patient);
+        save(&core, &first);
+        assert_eq!(
+            text(
+                &core,
+                &format!(
+                    "SELECT sync_status || (deleted_at IS NULL) FROM visits WHERE id = '{}'",
+                    first.id
+                )
+            ),
+            "pending1"
+        );
     }
 
     #[test]

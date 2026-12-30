@@ -1,7 +1,13 @@
 //! The Rust client against the real Worker. `node scripts/core-integration.mjs` starts one,
 //! pushes rows to it and runs this.
 
-use std::{env, fs, path::PathBuf, sync::Arc, thread, time::Duration};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    thread,
+    time::Duration,
+};
 
 use icmed_core::{
     ClinicCore, HttpServerApi, PatientInput, SyncState, TokenOutcome, VisitInput, db, open_db,
@@ -156,4 +162,240 @@ fn two_pcs_sync_through_the_worker() {
     drop((one, two));
     fs::remove_dir_all(one_folder).unwrap();
     fs::remove_dir_all(two_folder).unwrap();
+}
+
+type Pc = (PathBuf, ClinicCore);
+
+fn remove(pcs: [Pc; 2]) {
+    for (folder, core) in pcs {
+        drop(core);
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
+/// Every column of every row of one patient, as this PC holds them.
+fn rows(folder: &Path, patient_id: &str) -> Vec<String> {
+    let conn = open_db(&folder.join("clinic.db")).unwrap();
+    let mut all = Vec::new();
+    for sql in [
+        "SELECT * FROM patients WHERE id = ?1",
+        "SELECT * FROM case_files WHERE patient_id = ?1",
+        "SELECT v.* FROM visits v JOIN case_files c ON c.id = v.case_file_id \
+         WHERE c.patient_id = ?1 ORDER BY v.id",
+    ] {
+        let mut query = conn.prepare(sql).unwrap();
+        let columns = query.column_count();
+        let mut rows = query.query([patient_id]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            let values: Vec<Sql> = (0..columns).map(|i| row.get(i).unwrap()).collect();
+            all.push(format!("{values:?}"));
+        }
+    }
+    all
+}
+
+/// Both PCs hold the same rows of the patient, and neither has anything left to send.
+fn assert_same(one: &Pc, two: &Pc, patient_id: &str) {
+    for (_, core) in [one, two] {
+        assert_eq!(core.sync_status().unwrap().unsent, 0);
+    }
+    assert_eq!(rows(&one.0, patient_id), rows(&two.0, patient_id));
+}
+
+/// The group and the text of a visit in Trash.
+fn trashed(core: &ClinicCore, id: &str) -> Option<(String, String)> {
+    let mut rows = core.list_trash().unwrap().into_iter();
+    let row = rows.find(|row| row.id == id)?;
+    Some((row.group_id, row.note.unwrap().complain))
+}
+
+/// The text of the patient's visits, newest first.
+fn notes(core: &ClinicCore, patient_id: &str) -> Vec<String> {
+    let visits = core.list_visits(patient_id).unwrap();
+    visits.into_iter().map(|visit| visit.complain).collect()
+}
+
+/// Two PCs that both hold one patient with one visit, its text "first".
+fn two_pcs_with_a_visit() -> (Pc, Pc, String, String) {
+    let (one, two) = (pc(), pc());
+    let patient = register(&one.1, "Invented Trash");
+    let visit = uuid::Uuid::new_v4().to_string();
+    save(&one.1, &patient, &visit, "first");
+    sync(&one.1);
+    sync(&two.1);
+    (one, two, patient, visit)
+}
+
+/// The visit is in Trash at both with this text, and one Restore at `at` brings it back at both.
+fn in_trash_at_both_until_restored(
+    (at, other): (&Pc, &Pc),
+    patient: &str,
+    visit: &str,
+    text: &str,
+) {
+    let mut group = String::new();
+    for (_, core) in [at, other] {
+        assert!(notes(core, patient).is_empty());
+        let (found, note) = trashed(core, visit).unwrap();
+        assert_eq!(note, text);
+        group = found;
+    }
+    assert_same(at, other, patient);
+
+    at.1.restore(&group).unwrap();
+    sync(&at.1);
+    sync(&other.1);
+    for (_, core) in [at, other] {
+        assert_eq!(notes(core, patient), [text]);
+        assert_eq!(trashed(core, visit), None);
+    }
+    assert_same(at, other, patient);
+}
+
+/// One PC deletes a visit, the other types into it without knowing. Restore is at the other.
+fn a_delete_and_an_unaware_edit(edit_first: bool, delete_sent_first: bool) {
+    let (one, two, patient, visit) = two_pcs_with_a_visit();
+    if edit_first {
+        save(&two.1, &patient, &visit, "typed");
+        one.1.delete_visit(&visit).unwrap();
+    } else {
+        one.1.delete_visit(&visit).unwrap();
+        save(&two.1, &patient, &visit, "typed");
+    }
+    let (first, second) = if delete_sent_first {
+        (&one.1, &two.1)
+    } else {
+        (&two.1, &one.1)
+    };
+    sync(first);
+    sync(second);
+    sync(first);
+    in_trash_at_both_until_restored((&two, &one), &patient, &visit, "typed");
+    remove([one, two]);
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn a_delete_beats_a_later_unaware_edit_sent_after_it() {
+    a_delete_and_an_unaware_edit(false, true);
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn a_delete_beats_a_later_unaware_edit_sent_before_it() {
+    a_delete_and_an_unaware_edit(false, false);
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn a_delete_keeps_text_typed_before_it_and_sent_after_it() {
+    a_delete_and_an_unaware_edit(true, true);
+}
+
+/// The delete of the other PC reaches an open card, which types on. The other PC restores.
+fn typing_on_while_the_other_pc_restores(typing_sent_first: bool) {
+    let (one, two, patient, visit) = two_pcs_with_a_visit();
+    two.1.delete_visit(&visit).unwrap();
+    sync(&two.1);
+    sync(&one.1);
+    save(&one.1, &patient, &visit, "typed on");
+    let (group, _) = trashed(&two.1, &visit).unwrap();
+    two.1.restore(&group).unwrap();
+    let (first, second) = if typing_sent_first {
+        (&one.1, &two.1)
+    } else {
+        (&two.1, &one.1)
+    };
+    sync(first);
+    sync(second);
+    sync(first);
+    for core in [&one.1, &two.1] {
+        assert_eq!(notes(core, &patient), ["typed on"]);
+        assert_eq!(trashed(core, &visit), None);
+    }
+    assert_same(&one, &two, &patient);
+    remove([one, two]);
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn a_restore_holds_when_text_typed_into_the_trashed_visit_is_sent_first() {
+    typing_on_while_the_other_pc_restores(true);
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn a_restore_holds_when_text_typed_into_the_trashed_visit_is_sent_second() {
+    typing_on_while_the_other_pc_restores(false);
+}
+
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn a_deleted_case_file_comes_back_with_the_visit_added_meanwhile() {
+    let (one, two, patient, visit) = two_pcs_with_a_visit();
+    let earlier = uuid::Uuid::new_v4().to_string();
+    save(&one.1, &patient, &earlier, "trashed before");
+    sync(&one.1);
+    sync(&two.1);
+    one.1.delete_visit(&earlier).unwrap();
+    sync(&one.1);
+    sync(&two.1);
+
+    one.1.delete_case_file(&patient).unwrap();
+    // The other PC does not know yet.
+    save(&two.1, &patient, &visit, "typed later");
+    let added = uuid::Uuid::new_v4().to_string();
+    save(&two.1, &patient, &added, "added");
+    let details = PatientInput {
+        full_name: "Invented Trash".into(),
+        gender: "female".into(),
+        age: None,
+        phone: String::new(),
+        address: "Typed Street".into(),
+    };
+    two.1.update_patient(&patient, &details, true).unwrap();
+    sync(&one.1);
+    sync(&two.1);
+    sync(&one.1);
+    for core in [&one.1, &two.1] {
+        let gone = core.get_patient(&patient).err().map(|error| error.code());
+        assert_eq!(gone, Some("in_trash"));
+        let today = core.list_todays_visits(None).unwrap();
+        assert!(today.iter().all(|row| row.patient.id != patient));
+    }
+    assert_same(&one, &two, &patient);
+
+    let entry = two.1.list_trash().unwrap();
+    let entry = entry.iter().find(|row| row.id == patient).unwrap();
+    two.1.restore(&entry.group_id).unwrap();
+    sync(&two.1);
+    sync(&one.1);
+    for core in [&one.1, &two.1] {
+        assert_eq!(notes(core, &patient), ["added", "typed later"]);
+        let record = core.get_patient(&patient).unwrap();
+        assert_eq!(record.address.as_deref(), Some("Typed Street"));
+        assert_eq!(trashed(core, &earlier).unwrap().1, "trashed before");
+    }
+    assert_same(&one, &two, &patient);
+    remove([one, two]);
+}
+
+/// The accepted limit D-21.
+#[test]
+#[ignore = "needs a Worker: node scripts/core-integration.mjs"]
+fn restored_deleted_and_restored_again_before_a_sync_ends_in_trash() {
+    let (one, two, patient, visit) = two_pcs_with_a_visit();
+    one.1.delete_visit(&visit).unwrap();
+    sync(&one.1);
+    sync(&two.1);
+    let (group, _) = trashed(&one.1, &visit).unwrap();
+
+    one.1.restore(&group).unwrap();
+    one.1.delete_visit(&visit).unwrap();
+    let (again, _) = trashed(&one.1, &visit).unwrap();
+    one.1.restore(&again).unwrap();
+    sync(&one.1);
+    sync(&two.1);
+    in_trash_at_both_until_restored((&one, &two), &patient, &visit, "first");
+    remove([one, two]);
 }

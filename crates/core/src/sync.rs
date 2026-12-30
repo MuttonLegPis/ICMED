@@ -666,6 +666,57 @@ mod tests {
     }
 
     #[test]
+    fn a_pulled_row_does_not_undo_an_unsent_delete_or_restore() {
+        // The row, trashed or live, with the group of its last delete.
+        let with = |mut row: Value, (trashed, group): (bool, Option<&str>)| {
+            if trashed {
+                row["deleted_at"] = json!("2026-12-28T10:00:00.000Z");
+            }
+            row["trash_group_id"] = json!(group);
+            row
+        };
+        let live = (false, None);
+        let (deleted, restored) = ((true, Some("g")), (false, Some("g")));
+        let other = (true, Some("h"));
+        // The local row and its status, the pulled row, and whether the pulled one is taken.
+        let cases = [
+            (deleted, "pending", live, false),
+            (restored, "pending", deleted, false),
+            (deleted, "synced", live, true),
+            (restored, "synced", deleted, true),
+            (deleted, "pending", other, true),
+            (restored, "pending", other, true),
+            (deleted, "pending", restored, true),
+            (live, "pending", live, true),
+        ];
+        with_db(|c| {
+            for (table, row) in [
+                ("patients", patient()),
+                ("case_files", case_file()),
+                ("visits", visit()),
+            ] {
+                let id = row["id"].as_str().unwrap().to_owned();
+                for (case, (local, status, pulled, taken)) in cases.into_iter().enumerate() {
+                    c.execute(&format!("DELETE FROM {table}"), []).unwrap();
+                    let local = with(row.clone(), local);
+                    apply_page(c, &page(1, &[(table, &local)])).unwrap();
+                    c.execute(&format!("UPDATE {table} SET sync_status = ?1"), [status])
+                        .unwrap();
+                    let mut pulled = with(row.clone(), pulled);
+                    pulled["updated_at"] = json!("2026-12-29T10:00:00.000Z");
+                    apply_page(c, &page(2, &[(table, &pulled)])).unwrap();
+                    let mut expected = synced(pulled);
+                    if !taken {
+                        expected = local;
+                        expected["sync_status"] = json!("pending");
+                    }
+                    assert_eq!(stored(c, table, &id), expected, "{table} case {case}");
+                }
+            }
+        });
+    }
+
+    #[test]
     fn stores_tombstones_and_their_trash_group() {
         with_db(|c| {
             apply_page(c, &page(1, &[("visits", &visit())])).unwrap();

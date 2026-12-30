@@ -1391,25 +1391,38 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_or_trashed_patient_cannot_be_edited() {
+    fn an_unknown_patient_cannot_be_edited() {
         let (_folder, core) = pc("vasna");
-        insert(&core, "trashed", Some("VAS-0001"), true);
+        insert(&core, "other", Some("VAS-0001"), false);
         let before = stored(&core);
-        // The second input holds the trashed row's own values.
-        let same = PatientInput {
-            gender: "male".into(),
-            ..input("Old Row")
-        };
-        for id in ["nobody", "trashed"] {
-            for edited in [&input("New Name"), &same] {
-                assert_eq!(
-                    code(core.update_patient(id, edited, false)),
-                    "internal",
-                    "{id}"
-                );
-            }
-        }
+        assert_eq!(
+            code(core.update_patient("nobody", &input("New Name"), false)),
+            "internal"
+        );
         assert_eq!(stored(&core), before);
+    }
+
+    #[test]
+    fn an_edit_goes_into_a_trashed_patient() {
+        let (_folder, core) = pc("vasna");
+        let id = register(&core, &input("Test Patient")).id;
+        core.delete_case_file(&id).unwrap();
+        sql(&core, "UPDATE patients SET sync_status = 'synced'");
+        const DELETION: &str = "SELECT deleted_at || trash_group_id FROM patients";
+        let deletion = text(&core, DELETION);
+        // The second time nothing differs, which is no error either.
+        for _ in 0..2 {
+            core.update_patient(&id, &input("New Name"), false).unwrap();
+        }
+        assert_eq!(
+            text(
+                &core,
+                "SELECT full_name || ' ' || sync_status FROM patients"
+            ),
+            "New Name pending"
+        );
+        assert_eq!(text(&core, DELETION), deletion);
+        assert_eq!(code(core.get_patient(&id)), "in_trash");
     }
 
     #[test]
