@@ -46,15 +46,17 @@ pub struct RowMeta {
 pub enum TokenOutcome {
     Ready,
     PasswordRejected,
-    RetryLater,
+    RetryLater(ServerError),
     NotApplicable,
 }
 
 /// Every method blocks. Call them off the UI thread and outside an async runtime.
 pub struct ClinicCore {
     db_path: PathBuf,
-    server: Arc<dyn ServerApi>,
-    // Lock order: session, then db. Neither is held during a network call or an Argon2 hash.
+    pub(crate) server: Arc<dyn ServerApi>,
+    // Lock order: cycle, then session, then db. Only cycle is held during a network call, and
+    // neither session nor db during an Argon2 hash.
+    cycle: Mutex<()>,
     db: Mutex<Connection>,
     session: Mutex<Session>,
 }
@@ -77,7 +79,6 @@ struct Open {
 }
 
 struct Token {
-    #[allow(dead_code)] // Phase 4 sends it.
     value: Secret,
     expires: Instant,
 }
@@ -174,6 +175,7 @@ impl ClinicCore {
             db: Mutex::new(open_db(&db_path)?),
             db_path,
             server,
+            cycle: Mutex::default(),
             session: Mutex::default(),
         })
     }
@@ -181,6 +183,26 @@ impl ClinicCore {
     pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
         // A panic rolls its transaction back, so the connection stays usable.
         self.db.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Held for a whole sync cycle, so only one runs at a time.
+    pub(crate) fn lock_cycle(&self) -> MutexGuard<'_, ()> {
+        self.cycle.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The server token of the open session, if it has one.
+    pub(crate) fn token(&self) -> Option<Secret> {
+        let session = self.session();
+        let token = session.open.as_ref()?.token.as_ref()?;
+        Some(token.value.clone())
+    }
+
+    /// Drops the token the server refused, but not a newer one fetched meanwhile.
+    pub(crate) fn forget_token(&self, refused: &Secret) {
+        if let Some(open) = &mut self.session().open {
+            open.token
+                .take_if(|token| token.value.expose() == refused.expose());
+        }
     }
 
     fn session(&self) -> MutexGuard<'_, Session> {
@@ -232,7 +254,12 @@ impl ClinicCore {
             })?;
         let token = Token::new(&login);
         on_progress(0);
-        self.download(login.token.expose(), on_progress)?;
+        let mut total = 0;
+        self.download(login.token.expose(), 0, |rows| {
+            total += rows;
+            on_progress(total);
+        })?
+        .map_err(|_| CoreError::DownloadFailed)?;
 
         let recovery_code = generate_recovery_code()?;
         let normalized = normalize_recovery_code(&recovery_code).ok_or(CoreError::Internal)?;
@@ -251,23 +278,27 @@ impl ClinicCore {
         })
     }
 
-    /// Every run starts at 0: applying a page twice changes nothing.
-    fn download(&self, token: &str, on_progress: &dyn Fn(u64)) -> Result<(), CoreError> {
-        let (mut since, mut total) = (0, 0);
+    /// Stores every page after `since` and reports the rows of each. The outer error is this
+    /// PC's, the inner one the server's. Applying a page twice changes nothing.
+    pub(crate) fn download(
+        &self,
+        token: &str,
+        mut since: i64,
+        mut on_page: impl FnMut(u64),
+    ) -> Result<Result<(), ServerError>, CoreError> {
         loop {
-            let page = self
-                .server
-                .pull(token, since)
-                .map_err(|_| CoreError::DownloadFailed)?;
+            let page = match self.server.pull(token, since) {
+                Ok(page) => page,
+                Err(error) => return Ok(Err(error)),
+            };
             apply_page(&mut self.db(), &page)?;
-            total += page.changes.len() as u64;
-            on_progress(total);
+            on_page(page.changes.len() as u64);
             if !page.has_more {
-                return Ok(());
+                return Ok(Ok(()));
             }
             // A cursor that does not move would loop for ever.
             if page.cursor <= since {
-                return Err(CoreError::DownloadFailed);
+                return Ok(Err(ServerError::Failed));
             }
             since = page.cursor;
         }
@@ -388,7 +419,7 @@ impl ClinicCore {
             (session.generation, password)
         };
         let Ok(account) = self.account() else {
-            return TokenOutcome::RetryLater;
+            return TokenOutcome::RetryLater(ServerError::Failed);
         };
         let answer = self.server.login(&account.username, password.expose());
 
@@ -413,7 +444,9 @@ impl ClinicCore {
                 open.token = None;
                 TokenOutcome::PasswordRejected
             }
-            _ => TokenOutcome::RetryLater,
+            // The other unit's account.
+            Ok(_) => TokenOutcome::RetryLater(ServerError::Failed),
+            Err(error) => TokenOutcome::RetryLater(error),
         }
     }
 

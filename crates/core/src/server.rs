@@ -1,4 +1,4 @@
-//! The Worker as the PC sees it: `POST /auth/login` and `GET /sync/pull`.
+//! The Worker as the PC sees it: `POST /auth/login`, `POST /sync/push` and `GET /sync/pull`.
 
 use std::{fmt, net::IpAddr, time::Duration};
 
@@ -10,10 +10,18 @@ use reqwest::{
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-use crate::{CoreError, model::PullPage};
+use crate::{
+    CoreError,
+    model::{Change, PullPage, PushResult},
+};
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(5);
-const PULL_TIMEOUT: Duration = Duration::from_secs(30);
+const SYNC_TIMEOUT: Duration = Duration::from_secs(30);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
+// What Windows itself asks to see whether it is online, so the PC contacts nobody new, and it
+// still answers when the sync server's host is down. Plain http on purpose: nothing is sent, the
+// answer only picks a word on screen, and a wrong PC clock cannot break it.
+const CHECK_URL: &str = "http://www.msftconnecttest.com/connecttest.txt";
 
 /// A password or token. Debug prints nothing of it.
 #[derive(Clone, Deserialize)]
@@ -69,11 +77,15 @@ pub enum ServerError {
 pub trait ServerApi: Send + Sync {
     fn login(&self, username: &str, password: &str) -> Result<LoginOk, ServerError>;
     fn pull(&self, token: &str, since: i64) -> Result<PullPage, ServerError>;
+    fn push(&self, token: &str, changes: &[Change]) -> Result<PushResult, ServerError>;
+    /// Whether anything but the sync server answers. Sends nothing but the request itself.
+    fn internet_works(&self) -> bool;
 }
 
 pub struct HttpServerApi {
     client: Client,
     base_url: String,
+    check_url: String,
 }
 
 impl HttpServerApi {
@@ -95,6 +107,7 @@ impl HttpServerApi {
         Ok(Self {
             client: builder.build().map_err(|_| CoreError::Internal)?,
             base_url: base_url.trim_end_matches('/').to_owned(),
+            check_url: CHECK_URL.into(),
         })
     }
 }
@@ -122,7 +135,7 @@ impl ServerApi for HttpServerApi {
             .client
             .get(format!("{}/sync/pull?since={since}", self.base_url))
             .bearer_auth(token)
-            .timeout(PULL_TIMEOUT);
+            .timeout(SYNC_TIMEOUT);
         let (status, body) = send(request)?;
         match status {
             200 => parse(&body),
@@ -130,16 +143,32 @@ impl ServerApi for HttpServerApi {
             _ => Err(ServerError::Failed),
         }
     }
+
+    fn push(&self, token: &str, changes: &[Change]) -> Result<PushResult, ServerError> {
+        let request = self
+            .client
+            .post(format!("{}/sync/push", self.base_url))
+            .bearer_auth(token)
+            .timeout(SYNC_TIMEOUT)
+            .json(&json!({"changes": changes}));
+        let (status, body) = send(request)?;
+        match status {
+            200 => parse(&body),
+            401 => Err(ServerError::Unauthorized),
+            _ => Err(ServerError::Failed),
+        }
+    }
+
+    fn internet_works(&self) -> bool {
+        let request = self.client.get(&self.check_url).timeout(CHECK_TIMEOUT);
+        // The text, so that a Wi-Fi sign-in page is not taken for the internet.
+        send(request).is_ok_and(|(status, body)| status == 200 && body == b"Microsoft Connect Test")
+    }
 }
 
+/// Only an HTTP answer can be a server fault: whatever stops one from arriving is `Unreachable`.
 fn send(request: RequestBuilder) -> Result<(u16, Vec<u8>), ServerError> {
-    let transport = |error: reqwest::Error| {
-        if error.is_timeout() || error.is_connect() {
-            ServerError::Unreachable
-        } else {
-            ServerError::Failed
-        }
-    };
+    let transport = |_| ServerError::Unreachable;
     let response = request.send().map_err(transport)?;
     let status = response.status().as_u16();
     Ok((status, response.bytes().map_err(transport)?.to_vec()))
@@ -213,6 +242,20 @@ mod tests {
         )))
     }
 
+    /// The internet check pointed at the stub.
+    fn check_at(response: Option<String>) -> (HttpServerApi, mpsc::Receiver<String>) {
+        let (mut api, received) = stub(response);
+        api.check_url = format!("{}/connecttest.txt", api.base_url);
+        (api, received)
+    }
+
+    fn reply(status: &str, body: &str) -> Option<String> {
+        Some(format!(
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ))
+    }
+
     fn login_error(status: &str, body: &str) -> Option<ServerError> {
         answer(status, body).0.login("vasna", "pw").err()
     }
@@ -247,6 +290,104 @@ mod tests {
             request.contains("authorization: bearer tok\r\n"),
             "{request}"
         );
+    }
+
+    fn visit_change() -> Change {
+        let row = json!({"table": "visits", "seq": 5, "row": {"id": "v", "clinic_id": "vasna",
+            "updated_at": "2026-12-27T10:00:00.000Z", "deleted_at": null, "trash_group_id": null,
+            "case_file_id": "c", "visit_date": "2026-12-27T10:00:00.000Z", "complain": "a",
+            "treatment": null, "footnote": null}});
+        serde_json::from_value(row).unwrap()
+    }
+
+    #[test]
+    fn a_push_sends_the_workers_columns_and_the_token() {
+        let common = "id clinic_id updated_at deleted_at trash_group_id";
+        // worker/src/schema.ts, which refuses any other or missing field.
+        let tables = [
+            (
+                "patients",
+                "patient_code full_name phone age age_recorded_on gender address",
+            ),
+            ("case_files", "patient_id opened_date"),
+            (
+                "visits",
+                "case_file_id visit_date complain treatment footnote",
+            ),
+        ];
+        let changes: Vec<Change> = tables
+            .iter()
+            .map(|(table, own)| {
+                let mut row = serde_json::Map::new();
+                for name in common.split(' ').chain(own.split(' ')) {
+                    row.insert(
+                        name.into(),
+                        if name == "age" {
+                            Value::Null
+                        } else {
+                            "x".into()
+                        },
+                    );
+                }
+                serde_json::from_value(json!({"table": table, "seq": 3, "row": row})).unwrap()
+            })
+            .collect();
+        let (api, received) = answer("200 OK", r#"{"accepted":[],"rejected":[]}"#);
+        api.push("tok", &changes).unwrap();
+        let request = received.recv().unwrap();
+        assert!(request.starts_with("POST /sync/push HTTP/1.1"), "{request}");
+        assert!(
+            request
+                .to_lowercase()
+                .contains("authorization: bearer tok\r\n"),
+            "{request}"
+        );
+        let body = request.split_once("\r\n\r\n").unwrap().1;
+        let body: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(body.as_object().unwrap().len(), 1, "{body}");
+        let sent = body["changes"].as_array().unwrap();
+        assert_eq!(sent.len(), 3);
+        for (change, (table, own)) in sent.iter().zip(tables) {
+            assert_eq!(change["table"], table);
+            assert_eq!(change.as_object().unwrap().len(), 2, "{change}");
+            let mut names: Vec<&str> = change["row"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            let mut wanted: Vec<&str> = common.split(' ').chain(own.split(' ')).collect();
+            names.sort_unstable();
+            wanted.sort_unstable();
+            assert_eq!(names, wanted, "{table}");
+        }
+    }
+
+    #[test]
+    fn a_push_answer_names_what_was_accepted_and_gives_back_what_was_not() {
+        let row = serde_json::to_value(visit_change()).unwrap()["row"].clone();
+        let body = json!({"accepted": [{"table": "patients", "id": "p"}],
+            "rejected": [{"table": "visits", "id": "v", "row": row}], "server_time": "t"});
+        let (api, _received) = answer("200 OK", &body.to_string());
+        let result = api.push("tok", &[visit_change()]).unwrap();
+        assert_eq!(result.accepted.len(), 1);
+        assert_eq!(result.accepted[0].table, "patients");
+        assert_eq!(result.accepted[0].id, "p");
+        assert!(matches!(
+            result.rejected.as_slice(),
+            [Change::Visits { row, .. }] if row.id == "v"
+        ));
+    }
+
+    #[test]
+    fn a_push_answered_with_401_or_500_keeps_its_meaning() {
+        for (status, expected) in [
+            ("401 Unauthorized", ServerError::Unauthorized),
+            ("500 Internal Server Error", ServerError::Failed),
+        ] {
+            let (api, _received) = answer(status, r#"{"error":"x"}"#);
+            assert_eq!(api.push("tok", &[]).err(), Some(expected), "{status}");
+        }
     }
 
     #[test]
@@ -315,6 +456,76 @@ mod tests {
                 started.elapsed()
             );
         }
+    }
+
+    #[test]
+    fn a_connection_that_breaks_is_unreachable() {
+        // Closed with no answer, and closed in the middle of one.
+        for answer in [
+            "",
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"changes\"",
+        ] {
+            let (api, _received) = stub(Some(answer.into()));
+            assert_eq!(
+                api.pull("tok", 0).err(),
+                Some(ServerError::Unreachable),
+                "{answer:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_exact_text_with_a_200_means_the_internet_works() {
+        let text = "Microsoft Connect Test";
+        let (api, received) = check_at(reply("200 OK", text));
+        assert!(api.internet_works());
+        let request = received.recv().unwrap().to_lowercase();
+        assert!(
+            request.starts_with("get /connecttest.txt http/1.1\r\n"),
+            "{request}"
+        );
+        for absent in ["authorization", "cookie", "?", "content-length"] {
+            assert!(!request.contains(absent), "{absent}: {request}");
+        }
+        assert!(request.ends_with("\r\n\r\n"), "{request}");
+
+        let redirect = "302 Found\r\nLocation: http://127.0.0.1:9/";
+        for (status, body) in [
+            ("200 OK", "<html>Please sign in to the Wi-Fi</html>"),
+            (redirect, text),
+            ("500 Internal Server Error", text),
+        ] {
+            let (api, _received) = check_at(reply(status, body));
+            assert!(!api.internet_works(), "{status} {body}");
+        }
+    }
+
+    #[test]
+    fn a_closed_port_and_a_silent_check_server_mean_no_internet() {
+        let closed = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let mut refused = HttpServerApi::new(&format!("http://{closed}")).unwrap();
+        refused.check_url = format!("http://{closed}/connecttest.txt");
+        for api in [refused, check_at(None).0] {
+            let started = Instant::now();
+            assert!(!api.internet_works());
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "{:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[test]
+    fn the_app_asks_the_address_windows_asks() {
+        let api = HttpServerApi::new("https://icmed-api.example.workers.dev").unwrap();
+        assert_eq!(
+            api.check_url,
+            "http://www.msftconnecttest.com/connecttest.txt"
+        );
     }
 
     #[test]

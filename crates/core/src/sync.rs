@@ -1,69 +1,181 @@
-use rusqlite::{Connection, ToSql, params_from_iter};
+use rusqlite::{Connection, ToSql, params, params_from_iter, types::ValueRef};
+use serde_json::{Map, Value, json};
 
 use crate::{
-    CoreError,
-    db::{meta_key, meta_set},
-    model::{Change, PullPage},
+    ClinicCore, CoreError, Secret, ServerError, TokenOutcome,
+    db::{meta_get, meta_key, meta_set},
+    model::{Change, PullPage, PushResult},
 };
+
+// The Worker takes 25 rows and 1 MB. Full pushes of 25 reached its CPU limit, so stay below.
+const BATCH_ROWS: usize = 10;
+const BATCH_BYTES: usize = 512 * 1024;
+
+impl ClinicCore {
+    /// One cycle: sends the rows that are pending now, then pulls what is new. A cycle that
+    /// is already running is waited for. Gives what the token step gave.
+    pub fn sync_once(&self) -> TokenOutcome {
+        let _cycle = self.lock_cycle();
+        let outcome = self.obtain_token();
+        if outcome == TokenOutcome::Ready
+            && let Some(token) = self.token()
+        {
+            // Whatever is not marked or stored is sent or asked for again by the next cycle,
+            // which logs in again for a refused token: that is how a reset password is found.
+            if let Ok(Err(ServerError::Unauthorized)) = self.exchange(&token) {
+                self.forget_token(&token);
+            }
+        }
+        outcome
+    }
+
+    /// The outer error is this PC's, the inner one the server's.
+    fn exchange(&self, token: &Secret) -> Result<Result<(), ServerError>, CoreError> {
+        let pending = read_pending(&self.db())?;
+        let mut rows = pending.as_slice();
+        while !rows.is_empty() {
+            let (batch, rest) = rows.split_at(batch_len(rows));
+            match self.server.push(token.expose(), batch) {
+                Ok(result) => settle(&mut self.db(), batch, &result)?,
+                Err(error) => return Ok(Err(error)),
+            }
+            rows = rest;
+        }
+        let cursor = meta_get(&self.db(), meta_key::PULL_CURSOR)?;
+        let since = cursor.and_then(|c| c.parse().ok()).unwrap_or(0);
+        self.download(token.expose(), since, |_| {})
+    }
+}
+
+/// Every unsent row, parents first, oldest edit first.
+fn read_pending(c: &Connection) -> Result<Vec<Change>, CoreError> {
+    let mut changes = Vec::new();
+    for table in ["patients", "case_files", "visits"] {
+        let mut query = c.prepare(&format!(
+            "SELECT * FROM {table} WHERE sync_status = 'pending' ORDER BY updated_at"
+        ))?;
+        let names: Vec<String> = query.column_names().map(String::from).collect();
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            let mut object = Map::new();
+            for (i, name) in names.iter().enumerate() {
+                let value = match row.get_ref(i)? {
+                    ValueRef::Null => Value::Null,
+                    ValueRef::Integer(number) => number.into(),
+                    ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
+                    ValueRef::Real(_) | ValueRef::Blob(_) => return Err(CoreError::Internal),
+                };
+                object.insert(name.clone(), value);
+            }
+            let change = json!({"table": table, "row": object});
+            changes.push(serde_json::from_value(change).map_err(|_| CoreError::Internal)?);
+        }
+    }
+    Ok(changes)
+}
+
+/// How many of these rows go in one push: always at least one.
+fn batch_len(rows: &[Change]) -> usize {
+    let mut bytes = 0;
+    let fits = rows.iter().take(BATCH_ROWS).take_while(|row| {
+        bytes += serde_json::to_vec(row).map_or(0, |json| json.len());
+        bytes <= BATCH_BYTES
+    });
+    fits.count().max(1)
+}
+
+/// Marks what the server accepted, unless it was edited again meanwhile, and takes the server's
+/// row for what it rejected. A row in neither list stays pending.
+fn settle(c: &mut Connection, batch: &[Change], result: &PushResult) -> Result<(), CoreError> {
+    let tx = c.transaction()?;
+    // The names that go into SQL are the batch's own, never the server's.
+    for change in batch {
+        let (table, id, updated_at) = match change {
+            Change::Patients { row, .. } => ("patients", &row.id, &row.updated_at),
+            Change::CaseFiles { row, .. } => ("case_files", &row.id, &row.updated_at),
+            Change::Visits { row, .. } => ("visits", &row.id, &row.updated_at),
+        };
+        if result
+            .accepted
+            .iter()
+            .any(|a| a.table == table && a.id == *id)
+        {
+            let sql = format!(
+                "UPDATE {table} SET sync_status = 'synced' WHERE id = ?1 AND updated_at = ?2"
+            );
+            tx.execute(&sql, params![id, updated_at])?;
+        }
+    }
+    for change in &result.rejected {
+        apply_row(&tx, change)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
 
 /// Saves a pulled page and its cursor together, or neither.
 pub fn apply_page(c: &mut Connection, page: &PullPage) -> Result<(), CoreError> {
     // Dropping the transaction on any error rolls the whole page back.
     let tx = c.transaction()?;
     for change in &page.changes {
-        match change {
-            Change::Patients { row: r, .. } => upsert(
-                &tx,
-                "patients",
-                &[
-                    ("id", &r.id),
-                    ("clinic_id", &r.clinic_id),
-                    ("updated_at", &r.updated_at),
-                    ("deleted_at", &r.deleted_at),
-                    ("trash_group_id", &r.trash_group_id),
-                    ("patient_code", &r.patient_code),
-                    ("full_name", &r.full_name),
-                    ("phone", &r.phone),
-                    ("age", &r.age),
-                    ("age_recorded_on", &r.age_recorded_on),
-                    ("gender", &r.gender),
-                    ("address", &r.address),
-                ],
-            ),
-            Change::CaseFiles { row: r, .. } => upsert(
-                &tx,
-                "case_files",
-                &[
-                    ("id", &r.id),
-                    ("clinic_id", &r.clinic_id),
-                    ("updated_at", &r.updated_at),
-                    ("deleted_at", &r.deleted_at),
-                    ("trash_group_id", &r.trash_group_id),
-                    ("patient_id", &r.patient_id),
-                    ("opened_date", &r.opened_date),
-                ],
-            ),
-            Change::Visits { row: r, .. } => upsert(
-                &tx,
-                "visits",
-                &[
-                    ("id", &r.id),
-                    ("clinic_id", &r.clinic_id),
-                    ("updated_at", &r.updated_at),
-                    ("deleted_at", &r.deleted_at),
-                    ("trash_group_id", &r.trash_group_id),
-                    ("case_file_id", &r.case_file_id),
-                    ("visit_date", &r.visit_date),
-                    ("complain", &r.complain),
-                    ("treatment", &r.treatment),
-                    ("footnote", &r.footnote),
-                ],
-            ),
-        }?;
+        apply_row(&tx, change)?;
     }
     meta_set(&tx, meta_key::PULL_CURSOR, &page.cursor.to_string())?;
     tx.commit()?;
     Ok(())
+}
+
+/// Stores one row from the server, unless the local one is newer.
+fn apply_row(c: &Connection, change: &Change) -> rusqlite::Result<()> {
+    match change {
+        Change::Patients { row: r, .. } => upsert(
+            c,
+            "patients",
+            &[
+                ("id", &r.id),
+                ("clinic_id", &r.clinic_id),
+                ("updated_at", &r.updated_at),
+                ("deleted_at", &r.deleted_at),
+                ("trash_group_id", &r.trash_group_id),
+                ("patient_code", &r.patient_code),
+                ("full_name", &r.full_name),
+                ("phone", &r.phone),
+                ("age", &r.age),
+                ("age_recorded_on", &r.age_recorded_on),
+                ("gender", &r.gender),
+                ("address", &r.address),
+            ],
+        ),
+        Change::CaseFiles { row: r, .. } => upsert(
+            c,
+            "case_files",
+            &[
+                ("id", &r.id),
+                ("clinic_id", &r.clinic_id),
+                ("updated_at", &r.updated_at),
+                ("deleted_at", &r.deleted_at),
+                ("trash_group_id", &r.trash_group_id),
+                ("patient_id", &r.patient_id),
+                ("opened_date", &r.opened_date),
+            ],
+        ),
+        Change::Visits { row: r, .. } => upsert(
+            c,
+            "visits",
+            &[
+                ("id", &r.id),
+                ("clinic_id", &r.clinic_id),
+                ("updated_at", &r.updated_at),
+                ("deleted_at", &r.deleted_at),
+                ("trash_group_id", &r.trash_group_id),
+                ("case_file_id", &r.case_file_id),
+                ("visit_date", &r.visit_date),
+                ("complain", &r.complain),
+                ("treatment", &r.treatment),
+                ("footnote", &r.footnote),
+            ],
+        ),
+    }
 }
 
 /// Inserts a server row, or replaces the local one unless that one is newer.
@@ -291,3 +403,7 @@ mod tests {
         assert!(serde_json::from_value::<PullPage>(body("users")).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "sync_tests.rs"]
+mod cycle_tests;

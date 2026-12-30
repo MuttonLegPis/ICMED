@@ -1,0 +1,517 @@
+//! Whole cycles: two PCs on one fake cloud that keeps what is pushed to it.
+
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering::SeqCst},
+        mpsc::{Receiver, Sender, channel},
+    },
+    thread,
+    time::Duration,
+};
+
+use serde_json::{Value, json};
+
+use crate::{
+    ClinicCore, LoginOk, PatientInput, Secret, ServerApi, ServerError, ServerUser, TokenOutcome,
+    VisitInput, VisitRecord,
+    auth::service::tests::{Folder, PASSWORD, code},
+    db::count_pending,
+    db::{meta_get, meta_key},
+    model::{Change, PullPage, PushResult, RowRef},
+    time::ist_today,
+};
+
+const PAGE: usize = 4;
+const PATIENCE: Duration = Duration::from_secs(10);
+const FORMATTED: &str = "<b>dry</b> <i>night</i> <u>cough</u><ul><li>rest</li></ul>";
+
+/// A Worker that keeps one version of every row, numbered in the order stored.
+#[derive(Default)]
+pub(crate) struct Cloud {
+    /// (table, id) to (seq, {"table", "row"}).
+    rows: Mutex<BTreeMap<(String, String), (i64, Value)>>,
+    seq: Mutex<i64>,
+    logins: Mutex<usize>,
+    /// The (table, id) of each row of each push.
+    pushes: Mutex<Vec<Vec<(String, String)>>>,
+    /// The cursor each pull asked from.
+    sinces: Mutex<Vec<i64>>,
+    /// The next push reports that it has arrived, and is stored once it is let go.
+    hold: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    /// The next push is stored, and its answer never arrives.
+    lose_answer: AtomicBool,
+    /// Nothing answers.
+    silent: AtomicBool,
+    /// The token is no longer good.
+    revoked: AtomicBool,
+    /// Every login is refused.
+    refuse_logins: AtomicBool,
+    /// Every pull says there is more, and its cursor stays.
+    stuck_cursor: AtomicBool,
+    internet: AtomicBool,
+}
+
+impl Cloud {
+    /// Gives what says that the push arrived, and what lets it go. Both sides give up after
+    /// `PATIENCE`, so a push that never comes fails the test instead of hanging it.
+    fn hold_next_push(&self) -> (Receiver<()>, Sender<()>) {
+        let (arrive, arrived) = channel();
+        let (release, released) = channel();
+        *self.hold.lock().unwrap() = Some((arrive, released));
+        (arrived, release)
+    }
+
+    /// How a sync call with a token fails, if it does.
+    fn check(&self) -> Result<(), ServerError> {
+        if self.silent.load(SeqCst) {
+            return Err(ServerError::Unreachable);
+        }
+        if self.revoked.load(SeqCst) {
+            return Err(ServerError::Unauthorized);
+        }
+        Ok(())
+    }
+
+    fn push_sizes(&self) -> Vec<usize> {
+        self.pushes.lock().unwrap().iter().map(Vec::len).collect()
+    }
+
+    /// The number of logins, pushes and pulls so far.
+    fn calls(&self) -> (usize, usize, usize) {
+        (
+            *self.logins.lock().unwrap(),
+            self.pushes.lock().unwrap().len(),
+            self.sinces.lock().unwrap().len(),
+        )
+    }
+}
+
+impl ServerApi for Cloud {
+    fn login(&self, username: &str, password: &str) -> Result<LoginOk, ServerError> {
+        *self.logins.lock().unwrap() += 1;
+        if self.silent.load(SeqCst) {
+            return Err(ServerError::Unreachable);
+        }
+        if password != PASSWORD || self.refuse_logins.load(SeqCst) {
+            return Err(ServerError::InvalidCredentials);
+        }
+        Ok(LoginOk {
+            token: Secret::new(format!("token-{username}")),
+            expires_at: "2026-12-30T18:00:00.000Z".into(),
+            server_time: "2026-12-30T06:00:00.000Z".into(),
+            user: ServerUser {
+                id: format!("user-{username}"),
+                username: username.into(),
+                clinic_id: username.into(),
+                updated_at: "2026-12-27T10:00:00.000Z".into(),
+            },
+        })
+    }
+
+    fn push(&self, _token: &str, changes: &[Change]) -> Result<PushResult, ServerError> {
+        let mut log = Vec::new();
+        for change in changes {
+            let value = serde_json::to_value(change).unwrap();
+            let text = |v: &Value| v.as_str().unwrap().to_owned();
+            log.push((text(&value["table"]), text(&value["row"]["id"])));
+        }
+        self.pushes.lock().unwrap().push(log);
+        self.check()?;
+        let hold = self.hold.lock().unwrap().take();
+        if let Some((arrive, released)) = hold {
+            arrive.send(()).unwrap();
+            released.recv_timeout(PATIENCE).unwrap();
+        }
+        let mut rows = self.rows.lock().unwrap();
+        let mut seq = self.seq.lock().unwrap();
+        let (mut accepted, mut rejected) = (Vec::new(), Vec::new());
+        for change in changes {
+            let value = serde_json::to_value(change).unwrap();
+            let table = value["table"].as_str().unwrap().to_owned();
+            let id = value["row"]["id"].as_str().unwrap().to_owned();
+            let key = (table.clone(), id.clone());
+            let newer = rows.get(&key).is_none_or(|(_, stored)| {
+                value["row"]["updated_at"].as_str() > stored["row"]["updated_at"].as_str()
+            });
+            if newer {
+                *seq += 1;
+                rows.insert(key, (*seq, value));
+                accepted.push(RowRef { table, id });
+            } else {
+                rejected.push(serde_json::from_value(rows[&key].1.clone()).unwrap());
+            }
+        }
+        if self.lose_answer.swap(false, SeqCst) {
+            return Err(ServerError::Unreachable);
+        }
+        Ok(PushResult { accepted, rejected })
+    }
+
+    fn pull(&self, _token: &str, since: i64) -> Result<PullPage, ServerError> {
+        self.sinces.lock().unwrap().push(since);
+        self.check()?;
+        if self.stuck_cursor.load(SeqCst) {
+            let page =
+                json!({"changes": [], "cursor": since, "has_more": true, "server_time": "t"});
+            return Ok(serde_json::from_value(page).unwrap());
+        }
+        let mut newer: Vec<(i64, Value)> = self.rows.lock().unwrap().values().cloned().collect();
+        newer.retain(|(seq, _)| *seq > since);
+        newer.sort_by_key(|(seq, _)| *seq);
+        let has_more = newer.len() > PAGE;
+        newer.truncate(PAGE);
+        let cursor = newer.last().map_or(since, |(seq, _)| *seq);
+        let changes: Vec<Value> = newer
+            .into_iter()
+            .map(|(seq, mut change)| {
+                change["seq"] = seq.into();
+                change
+            })
+            .collect();
+        let page =
+            json!({"changes": changes, "cursor": cursor, "has_more": has_more, "server_time": "t"});
+        Ok(serde_json::from_value(page).unwrap())
+    }
+
+    fn internet_works(&self) -> bool {
+        self.internet.load(SeqCst)
+    }
+}
+
+/// A PC that has finished setup for one unit.
+fn pc(cloud: &Arc<Cloud>, unit: &str) -> (Folder, ClinicCore) {
+    let folder = Folder::new();
+    let core = ClinicCore::new(folder.db(), cloud.clone()).unwrap();
+    core.begin_setup(unit, PASSWORD, &|_| {}).unwrap();
+    core.finish_setup().unwrap();
+    (folder, core)
+}
+
+fn two_pcs() -> (Arc<Cloud>, (Folder, ClinicCore), (Folder, ClinicCore)) {
+    let cloud = Arc::new(Cloud::default());
+    let vasna = pc(&cloud, "vasna");
+    let vadodara = pc(&cloud, "vadodara");
+    (cloud, vasna, vadodara)
+}
+
+fn cycle(core: &ClinicCore) {
+    assert_eq!(core.sync_once(), TokenOutcome::Ready);
+}
+
+fn register(core: &ClinicCore, name: &str) -> String {
+    core.register_patient(&PatientInput {
+        full_name: name.into(),
+        gender: "female".into(),
+        age: None,
+        phone: String::new(),
+        address: String::new(),
+    })
+    .unwrap()
+}
+
+/// Saves the visit with this id, so a second call edits it.
+fn save(core: &ClinicCore, patient_id: &str, id: &str, complain: &str) {
+    // Two edits of one row in the same millisecond would look like one.
+    thread::sleep(Duration::from_millis(2));
+    core.save_visit(&VisitInput {
+        id: id.into(),
+        patient_id: patient_id.into(),
+        date: ist_today(),
+        complain: complain.into(),
+        treatment: String::new(),
+        footnote: String::new(),
+    })
+    .unwrap();
+}
+
+/// A patient with one visit, saved on this PC.
+fn written(core: &ClinicCore, complain: &str) -> (String, String) {
+    let patient = register(core, "Test Patient");
+    let visit = uuid::Uuid::new_v4().to_string();
+    save(core, &patient, &visit, complain);
+    (patient, visit)
+}
+
+fn visit(core: &ClinicCore, patient_id: &str) -> VisitRecord {
+    let mut visits = core.list_visits(patient_id).unwrap();
+    assert_eq!(visits.len(), 1);
+    visits.remove(0)
+}
+
+fn pending(core: &ClinicCore) -> u64 {
+    count_pending(&core.db()).unwrap()
+}
+
+#[test]
+fn a_formatted_visit_reaches_the_other_pc() {
+    let (_cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let (patient, _) = written(&vasna, FORMATTED);
+    assert_eq!(pending(&vasna), 3);
+    cycle(&vasna);
+    cycle(&vadodara);
+    let there = visit(&vadodara, &patient);
+    assert_eq!(there.complain, FORMATTED);
+    assert_eq!(there.clinic_id, "vasna");
+    assert_eq!((pending(&vasna), pending(&vadodara)), (0, 0));
+}
+
+#[test]
+fn a_visit_edited_while_its_push_is_held_goes_out_again() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let (patient, id) = written(&vasna, "first text");
+    let (arrived, release) = cloud.hold_next_push();
+    thread::scope(|scope| {
+        let running = scope.spawn(|| vasna.sync_once());
+        arrived.recv_timeout(PATIENCE).expect("a push");
+        // Also shows that the database is free while a push is under way.
+        save(&vasna, &patient, &id, "final text");
+        release.send(()).unwrap();
+        assert_eq!(running.join().unwrap(), TokenOutcome::Ready);
+    });
+    assert_eq!(pending(&vasna), 1, "only the edited visit is unsent");
+    assert_eq!(visit(&vasna, &patient).complain, "final text");
+    cycle(&vasna);
+    assert_eq!(pending(&vasna), 0);
+    cycle(&vadodara);
+    assert_eq!(visit(&vadodara, &patient).complain, "final text");
+}
+
+#[test]
+fn a_push_that_loses_at_the_server_takes_the_servers_row() {
+    let (_cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let (patient, id) = written(&vasna, "start");
+    cycle(&vasna);
+    cycle(&vadodara);
+    save(&vasna, &patient, &id, "older edit");
+    save(&vadodara, &patient, &id, "newer edit");
+    cycle(&vadodara);
+    // Past everything, so only the rejection can bring the server's row.
+    vasna
+        .db()
+        .execute(
+            "UPDATE app_meta SET value = '1000' WHERE key = 'pull_cursor'",
+            [],
+        )
+        .unwrap();
+    cycle(&vasna);
+    assert_eq!(visit(&vasna, &patient).complain, "newer edit");
+    assert_eq!(pending(&vasna), 0);
+}
+
+#[test]
+fn a_locked_app_contacts_nobody() {
+    let cloud = Arc::new(Cloud::default());
+    let (folder, core) = pc(&cloud, "vasna");
+    register(&core, "Test Patient");
+    drop(core);
+    let core = ClinicCore::new(folder.db(), cloud.clone()).unwrap();
+    let before = cloud.calls();
+    assert_eq!(core.sync_once(), TokenOutcome::NotApplicable);
+    assert_eq!(cloud.calls(), before);
+    assert_eq!(code(core.new_row_meta()), "internal");
+    assert_eq!(pending(&core), 2);
+}
+
+fn stored_cursor(core: &ClinicCore) -> i64 {
+    let cursor = meta_get(&core.db(), meta_key::PULL_CURSOR).unwrap();
+    cursor.expect("a cursor").parse().unwrap()
+}
+
+fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+#[test]
+fn pushes_hold_10_rows_parents_first_and_oldest_edit_first() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let patients: Vec<String> = (0..8)
+        .map(|i| register(&core, &format!("Patient {i}")))
+        .collect();
+    let visits: Vec<String> = (0..9).map(|_| new_id()).collect();
+    for id in &visits {
+        save(&core, &patients[0], id, "note");
+    }
+    // Edited again, so it is now the newest.
+    save(&core, &patients[0], &visits[0], "note, edited");
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [10, 10, 5]);
+    let sent: Vec<(String, String)> = cloud.pushes.lock().unwrap().concat();
+    let tables: Vec<&str> = sent.iter().map(|(table, _)| table.as_str()).collect();
+    assert_eq!(
+        tables,
+        [
+            ["patients"; 8].as_slice(),
+            &["case_files"; 8],
+            &["visits"; 9]
+        ]
+        .concat()
+    );
+    let mut wanted = visits[1..].to_vec();
+    wanted.push(visits[0].clone());
+    let last: Vec<String> = sent[16..].iter().map(|(_, id)| id.clone()).collect();
+    assert_eq!(last, wanted);
+    assert_eq!(pending(&core), 0);
+}
+
+#[test]
+fn an_eleventh_row_makes_a_second_push() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let patient = register(&core, "Test Patient");
+    for i in 0..4 {
+        register(&core, &format!("Patient {i}"));
+    }
+    save(&core, &patient, &new_id(), "note");
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [10, 1]);
+}
+
+#[test]
+fn a_push_is_cut_at_512_kb_and_a_larger_row_goes_alone() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let patient = register(&core, "Test Patient");
+    // Three full boxes: 300 KB of plain letters, or 600 KB of two-byte ones.
+    let large = |letter: &str| {
+        let text = letter.repeat(100_000);
+        core.save_visit(&VisitInput {
+            id: new_id(),
+            patient_id: patient.clone(),
+            date: ist_today(),
+            complain: text.clone(),
+            treatment: text.clone(),
+            footnote: text,
+        })
+        .unwrap();
+        thread::sleep(Duration::from_millis(2));
+    };
+    for _ in 0..3 {
+        large("a");
+    }
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [3, 1, 1]);
+
+    cloud.pushes.lock().unwrap().clear();
+    large("é");
+    register(&core, "Another");
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [2, 1]);
+    assert_eq!(pending(&core), 0);
+}
+
+#[test]
+fn rows_whose_answer_was_lost_are_sent_again_and_exist_once() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let (patient, _) = written(&vasna, FORMATTED);
+    cloud.lose_answer.store(true, SeqCst);
+    cycle(&vasna);
+    assert_eq!(pending(&vasna), 3);
+    assert_eq!(cloud.rows.lock().unwrap().len(), 3);
+    cycle(&vasna);
+    assert_eq!(cloud.push_sizes(), [3, 3]);
+    assert_eq!(pending(&vasna), 0);
+    assert_eq!(cloud.rows.lock().unwrap().len(), 3);
+    cycle(&vadodara);
+    assert_eq!(visit(&vadodara, &patient).complain, FORMATTED);
+}
+
+#[test]
+fn a_silent_server_leaves_everything_unsent_and_the_token_held() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    written(&core, "note");
+    cloud.silent.store(true, SeqCst);
+    cycle(&core);
+    assert_eq!(pending(&core), 3);
+    cloud.silent.store(false, SeqCst);
+    let logins = cloud.calls().0;
+    cycle(&core);
+    assert_eq!(cloud.calls().0, logins);
+    assert_eq!(pending(&core), 0);
+}
+
+#[test]
+fn with_nothing_to_send_a_cycle_only_pulls_and_keeps_the_cursor() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    written(&core, "note");
+    cycle(&core);
+    let cursor = stored_cursor(&core);
+    let (logins, pushes, pulls) = cloud.calls();
+    cycle(&core);
+    assert_eq!(cloud.calls(), (logins, pushes, pulls + 1));
+    assert_eq!(stored_cursor(&core), cursor);
+}
+
+#[test]
+fn each_pull_starts_from_the_last_stored_page() {
+    let cloud = Arc::new(Cloud::default());
+    let (_a, vasna) = pc(&cloud, "vasna");
+    written(&vasna, "note");
+    cycle(&vasna);
+    let (_b, vadodara) = pc(&cloud, "vadodara");
+    let at_setup = stored_cursor(&vadodara);
+    assert_eq!(at_setup, 3);
+    for i in 0..3 {
+        register(&vasna, &format!("Patient {i}"));
+    }
+    cycle(&vasna);
+    cloud.sinces.lock().unwrap().clear();
+    cycle(&vadodara);
+    cycle(&vadodara);
+    // Six new rows in pages of 4, and then nothing.
+    assert_eq!(*cloud.sinces.lock().unwrap(), [at_setup, 7, 9]);
+
+    cloud.sinces.lock().unwrap().clear();
+    cloud.stuck_cursor.store(true, SeqCst);
+    cycle(&vadodara);
+    assert_eq!(*cloud.sinces.lock().unwrap(), [9]);
+    assert_eq!(stored_cursor(&vadodara), 9);
+}
+
+#[test]
+fn two_cycles_started_together_run_one_after_the_other() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    written(&core, "note");
+    cloud.sinces.lock().unwrap().clear();
+    let (arrived, release) = cloud.hold_next_push();
+    thread::scope(|scope| {
+        let first = scope.spawn(|| cycle(&core));
+        arrived.recv_timeout(PATIENCE).expect("a push");
+        let calls = cloud.calls();
+        let second = scope.spawn(|| cycle(&core));
+        thread::sleep(Duration::from_millis(300));
+        assert!(!second.is_finished());
+        assert_eq!(cloud.calls(), calls, "the second waits for the first");
+        release.send(()).unwrap();
+        first.join().unwrap();
+        second.join().unwrap();
+    });
+    assert_eq!(cloud.push_sizes(), [3]);
+    assert_eq!(*cloud.sinces.lock().unwrap(), [0, 3]);
+}
+
+#[test]
+fn a_refused_token_is_replaced_and_a_refused_login_ends_the_password() {
+    // A 401 on the push, then one on the pull.
+    for unsent in [true, false] {
+        let cloud = Arc::new(Cloud::default());
+        let (_folder, core) = pc(&cloud, "vasna");
+        if unsent {
+            register(&core, "Test Patient");
+        }
+        cloud.revoked.store(true, SeqCst);
+        let logins = cloud.calls().0;
+        cycle(&core);
+        assert_eq!(cloud.calls().0, logins, "unsent: {unsent}");
+        cycle(&core);
+        assert_eq!(cloud.calls().0, logins + 1, "unsent: {unsent}");
+        cloud.refuse_logins.store(true, SeqCst);
+        assert_eq!(core.sync_once(), TokenOutcome::PasswordRejected);
+        assert_eq!(core.sync_once(), TokenOutcome::NotApplicable);
+    }
+}

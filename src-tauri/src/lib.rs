@@ -35,7 +35,11 @@ pub fn run() {
             let path = app.path().app_local_data_dir()?.join("clinic.db");
             // A failure still opens the window, so the page can show it.
             app.manage(match open_core(&path) {
-                Ok(core) => AppState::Ready(Arc::new(core)),
+                Ok(core) => {
+                    let core = Arc::new(core);
+                    commands::start_sync(app.handle().clone(), core.clone());
+                    AppState::Ready(core)
+                }
                 Err(error) => AppState::Failed {
                     path: path.display().to_string(),
                     code: error.code().into(),
