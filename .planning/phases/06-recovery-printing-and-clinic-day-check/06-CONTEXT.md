@@ -41,10 +41,12 @@ Trash and restore for visits and case files, automatic local backups, A4 print/P
 - **D-17:** The print dialog is the one `window.print()` opens in WebView2, with "Save as PDF" (clarifies D-10).
 - **D-18:** For Ctrl+P, "the open visit" is the visit in the writing card; otherwise the full case file (clarifies D-09).
 - **D-19:** The empty-header question (D-14) is asked once per app run.
+- **D-20:** Backups older than 30 days are removed, but the newest 7 always stay, also when some of them are older (changes success criterion 2).
+- **D-21:** Accepted limit: a record that one PC restores, deletes and restores again before any of that syncs goes back to Trash at the next sync. Nothing is lost, and Restore works again.
 
 ### Claude's Discretion
 - How the clinic-day check is run and recorded (checklist steps, pass criteria), meeting Success Criterion 5.
-- Backup file names, how the 30 days are counted, and pruning. Pruning should not remove the last good backup.
+- Backup file names and how the 30 days are counted. What is removed is settled by D-20.
 - Wording of dialogs, banners, empty Trash and the restore procedure.
 - How the header buttons look and fit beside the sync status.
 

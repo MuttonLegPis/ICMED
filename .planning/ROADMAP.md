@@ -250,35 +250,40 @@ Plans:
 **Success Criteria** (what must be TRUE):
 
   1. Deleting a case file moves its patient, case file and visits to Trash together; restoring brings them back on both PCs, except visits trashed separately earlier
-  2. Closing the app writes a backup to `backups/` that opens with the latest notes in it, and backups older than 30 days are removed
+  2. Closing the app writes a backup to `backups/` that opens with the latest notes in it, and backups older than 30 days are removed, except that the newest 7 always stay
   3. The doctor can print, or export to PDF, the Treatment from one visit or the full case file on A4, with patient name and visit date and no Complain or Footnote
   4. Each unit can set its clinic name, address and phone, and its prints use that header even for visits made at the other unit
   5. Both units complete a full working day on the app, including a period offline, and every visit is saved and present on both PCs
 
-**Plans**: 9 plans
+**Plans**: 12 plans
 
 Plans:
 **Wave 1**
-- [ ] 06-01-PLAN.md — Delete a visit or a case file and bring it back from Trash, end to end
+- [ ] 06-01-PLAN.md — Delete a visit and bring it back from Trash, end to end
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 06-02-PLAN.md — A delete and a restore hold at both clinics, and no typed text is lost
-- [ ] 06-03-PLAN.md — Settings page for the clinic header, and a page header that can wrap
+- [ ] 06-10-PLAN.md — Delete and restore a whole case file
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 06-04-PLAN.md — What the page says when the other unit deletes what is open
-- [ ] 06-05-PLAN.md — Daily backups, the failure banner and the restore guide
+- [ ] 06-02-PLAN.md — A delete and a restore hold at both clinics, and no typed text is lost
+- [ ] 06-03-PLAN.md — Settings page for the clinic header, and a page header that can wrap
+- [ ] 06-11-PLAN.md — The Trash page complete, with the start of each note
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 06-06-PLAN.md — Print one visit or the full case file, and Ctrl+P
+- [ ] 06-04-PLAN.md — What the page says when the other unit deletes what is open
+- [ ] 06-05-PLAN.md — Daily backups, checked in the real window
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 06-07-PLAN.md — The phase in real windows, the checklist and the clinic-day proof
+- [ ] 06-06-PLAN.md — Print one visit or the full case file, and Ctrl+P
+- [ ] 06-12-PLAN.md — The backup failure banner, and a tested guide to put a backup back
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 06-08-PLAN.md — Staging server, checks by hand on two PCs and paper, and the release decision
+- [ ] 06-07-PLAN.md — The phase in real windows, the checklist and the clinic-day proof
 
 **Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 06-08-PLAN.md — Staging server, checks by hand on two PCs and paper, and the release decision
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 06-09-PLAN.md — Live server, version 1.0.0-beta.1 and the clinic day
 
 **UI hint**: yes
@@ -303,7 +308,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
 | 4. Cross-Unit Sync | 8/8 | In Progress | - |
 | 5. Finding and Navigating | 7/7 | Complete    | 2026-12-30 |
-| 6. Recovery, Printing and Clinic-Day Check | 0/9 | Not started | - |
+| 6. Recovery, Printing and Clinic-Day Check | 0/12 | Not started | - |
 
 ## Backlog
 

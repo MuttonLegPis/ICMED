@@ -333,17 +333,21 @@ See Patterns 2, 3 and 5; they are the load-bearing snippets.
    - What we know: REQ-cross-unit-sync says the newest `updated_at` wins. Under that rule alone, Success Criterion 1 can fail (patient returns half, or the delete is lost).
    - What's unclear: this is a change to a locked sync rule.
    - Recommendation: yes. The deletion stays, the newer text is kept inside the trashed record, and only Restore brings it back.
+   - RESOLVED (D-16): a delete beats an edit made without knowing about it; the newer text is kept inside, and only Restore brings the record back.
 2. **Is the dialog that `window.print()` opens what D-10 means by "the Windows print dialog"?**
    - What we know: D-10 names "Save as PDF", which belongs to WebView2's print dialog; the classic Windows system dialog offers "Microsoft Print to PDF" instead and needs extra Windows code.
    - Recommendation: use `window.print()`.
+   - RESOLVED (D-17): yes, the dialog of `window.print()`, with "Save as PDF".
 3. **What is "the open visit" for Ctrl+P (D-09)?**
    - What we know: several cards can be expanded, and the newest is expanded by default, so "expanded" would almost never give the full file.
    - Recommendation: the visit in the writing card; otherwise the full case file. The UI-SPEC can record this.
+   - RESOLVED (D-18): the visit in the writing card; otherwise the full case file.
 4. **What does "asks once" mean in D-14?**
    - Recommendation: once per app run, remembered in memory; later prints use the unit name without asking.
+   - RESOLVED (D-19): once per app run.
 5. **Which version number does the clinic-day installer carry?**
    - What we know: CLAUDE.md forbids reusing a released version; the checklist build was made as 0.1.0 and renamed to 1.0.0-beta.
-   - Recommendation: release it as `1.0.0-beta.1`.
+   - Settled by the project's `CLAUDE.md` (Versioning): a released version is never reused, and the pre-release after `1.0.0-beta` is `1.0.0-beta.1`.
 
 ## Environment Availability
 
