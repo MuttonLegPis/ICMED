@@ -41,6 +41,9 @@ test('each method calls its command with camelCase arguments', async () => {
   const visit = { id: 'v1', patientId: 'p1', date: '2026-12-30', complain: 'a', treatment: '', footnote: '' }
   await adapter.listVisits('p1')
   await adapter.saveVisit(visit)
+  await adapter.deleteVisit('v1')
+  await adapter.restore('g1')
+  await adapter.listTrash()
   expect(calls).toEqual([
     ['get_session', {}],
     ['finish_setup', {}],
@@ -58,6 +61,9 @@ test('each method calls its command with camelCase arguments', async () => {
     ['update_patient', { id: 'p1', input, keepAge: true }],
     ['list_visits', { patientId: 'p1' }],
     ['save_visit', { input: visit }],
+    ['delete_visit', { id: 'v1' }],
+    ['restore', { groupId: 'g1' }],
+    ['list_trash', {}],
   ])
 })
 

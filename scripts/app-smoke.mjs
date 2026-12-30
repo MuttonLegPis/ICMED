@@ -882,6 +882,36 @@ try {
   const targets = await (await fetch(`http://${new URL(ws.url).host}/json/list`, { signal: AbortSignal.timeout(2000) })).json()
   const pages = targets.filter((target) => target.type === 'page')
   if (pages.length !== 1) throw new Error(`windows: ${JSON.stringify(pages.map((page) => page.url))}`)
+
+  step('11. both open: a visit deleted at Vasna is in Trash at Vadodara, and restored there it is back at both')
+  const inCard = (label) => `[...${CARD}.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}')`
+  await openFile('1', NOTE)
+  await run(ws, `${CARD}.querySelector('h3 button[aria-expanded=false]')?.click()`)
+  await run(ws, `${inCard('Delete')}.click()`)
+  await waitFor(ws, 'Delete this visit?')
+  await run(ws, `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === 'Delete').click()`)
+  await until('the card gone', () => run(ws, `!${CARD} && !${dialogOpen}`))
+  await syncNow(ws)
+  await syncNow(other.ws)
+  await openIn(other.ws, 'VAS-1')
+  await until('the other visits', () => run(other.ws, `!!document.querySelector('article')`))
+  await expectFound(other.ws, 'the deleted visit at the other unit', `!!${CARD}`, false)
+  await press(other.ws, 'Trash')
+  await waitFor(other.ws, 'Visit of', 'Edited Patient')
+  await press(other.ws, 'Restore')
+  await waitFor(other.ws, 'Restored the visit of')
+  await syncNow(other.ws)
+  await syncNow(ws)
+  await until('the same live rows in both databases', () => {
+    const mine = rowsOf(DEV_ID)
+    return (
+      JSON.stringify(mine) === JSON.stringify(rowsOf(DEV2_ID)) &&
+      TABLES.every((table) => mine[table].every((row) => row.deleted_at === null && row.sync_status === 'synced'))
+    )
+  })
+  await waitFor(ws, 'Changes from the other unit')
+  await press(ws, 'Refresh')
+  await waitFor(ws, NOTE)
 } finally {
   step('stop both apps and the Worker')
   ws?.close()

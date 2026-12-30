@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AdapterError, type AdapterErrorCode, type CaseFileSort } from './DataAdapter'
 import { DesktopSqliteAdapter } from './desktop'
 import { createAdapter } from './index'
+import { istToday } from '../ist-date'
 import { MemoryAdapter } from './memory'
 import type { ClinicId } from '../types/session'
 
@@ -120,7 +121,7 @@ describe('MemoryAdapter', () => {
     const many = await adapter.searchPatients('pat as')
     expect([many.patients.length, many.more]).toEqual([6, 1])
     await adapter.saveVisit({ id: 'v1', patientId: id, date: '2026-12-01', complain: 'a', treatment: '', footnote: '' })
-    expect((await adapter.searchPatients('shilpa')).patients.map((p) => p.lastVisit?.slice(0, 10) ?? null)).toEqual(
+    expect((await adapter.searchPatients('shilpa')).patients.map((p) => p.lastVisit && istToday(new Date(p.lastVisit)))).toEqual(
       expect.arrayContaining(['2026-12-01', null]),
     )
   })
@@ -175,6 +176,50 @@ describe('MemoryAdapter', () => {
     stop()
     adapter.emit({ kind: 'setup_required' })
     expect(seen.mock.calls).toEqual([[state]])
+  })
+})
+
+describe('MemoryAdapter Trash', () => {
+  test('a deleted visit leaves every read, is listed for both units, and comes back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime('2026-12-30T06:00:00.000Z')
+    const adapter = new MemoryAdapter()
+    const patientId = await adapter.registerPatient({ fullName: 'Asha', gender: 'female', age: null, phone: '', address: '' })
+    const input = { patientId, date: '2026-12-30', complain: 'Cough', treatment: '', footnote: '' }
+    const b = await adapter.saveVisit({ id: 'b', ...input })
+    await adapter.saveVisit({ id: 'a', ...input })
+    // In the same millisecond, so only the id orders them.
+    await adapter.deleteVisit('b')
+    await adapter.deleteVisit('a')
+    await adapter.deleteVisit('a')
+    await adapter.deleteVisit('unknown')
+
+    expect(await adapter.listVisits(patientId)).toEqual([])
+    expect(await adapter.listTodaysVisits(null)).toEqual([])
+    expect((await adapter.searchPatients('asha')).patients[0].lastVisit).toBeNull()
+    const query = { unit: null, sort: 'name', descending: false, offset: 0, limit: 10 } as const
+    expect((await adapter.listCaseFiles(query))[0].lastVisit).toBeNull()
+
+    const trash = await new MemoryAdapter(adapter.saved).listTrash()
+    expect(trash.map((row) => row.id)).toEqual(['a', 'b'])
+    expect(trash[1]).toEqual({
+      id: 'b',
+      groupId: expect.any(String),
+      fullName: 'Asha',
+      patientCode: 'VAS-0001',
+      duplicateCode: false,
+      visitDate: b.visitDate,
+      deletedAt: '2026-12-30T06:00:00.000Z',
+      note: { complain: 'Cough', treatment: '', footnote: '' },
+    })
+    expect(trash[0].groupId).not.toBe(trash[1].groupId)
+
+    await adapter.restore(trash[1].groupId)
+    await adapter.restore(trash[1].groupId)
+    await adapter.restore('unknown')
+    expect(await adapter.listVisits(patientId)).toEqual([b])
+    expect((await adapter.listTrash()).map((row) => row.id)).toEqual(['a'])
+    vi.useRealTimers()
   })
 })
 

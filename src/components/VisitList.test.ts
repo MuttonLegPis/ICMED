@@ -704,3 +704,139 @@ test('after Done with a failed read, the saved text stays and the message shows'
   expect(failedNotice(view).text()).toBe('Could not refresh. Try again.')
   expect(document.activeElement).toBe(headers(view)[0].element)
 })
+
+const deleteOn = async (view: View, date: string) => {
+  const found = view.get(`button[aria-label="Delete visit of ${date}"]`)
+  ;(found.element as HTMLElement).focus()
+  await found.trigger('click')
+  await settle()
+}
+const inDialog = (view: View, text: string) => dialog(view).findAll('button').find((b) => b.text() === text)!
+async function confirm(view: View) {
+  await inDialog(view, 'Delete').trigger('click')
+  await settle()
+}
+
+test('an open card has Edit then Delete; a collapsed card and the writing card have no Delete', async () => {
+  const { view } = await open(withPatient({ visits: older() }))
+  const [open_, closed] = view.findAll('article')
+  const actions = open_.findAll('button:not([aria-expanded])')
+  expect(actions.map((b) => [b.text(), b.attributes('aria-label')])).toEqual([
+    ['Edit', `Edit visit of ${B}`],
+    ['Delete', `Delete visit of ${B}`],
+  ])
+  expect(actions[1].classes()).toContain('delete')
+  expect(closed.findAll('button:not([aria-expanded])')).toHaveLength(0)
+  await editOn(view, B)
+  expect(view.findAll('article')[0].findAll('button').some((b) => b.text() === 'Delete')).toBe(false)
+})
+
+test('Delete asks with the date and the name, and Cancel or Escape gives the focus back', async () => {
+  const adapter = withPatient({ visits: older() })
+  const remove = vi.spyOn(adapter, 'deleteVisit')
+  const { view } = await open(adapter)
+  const opener = view.get(`button[aria-label="Delete visit of ${B}"]`).element
+  await deleteOn(view, B)
+  expect(dialog(view).get('h2').text()).toBe('Delete this visit?')
+  expect(dialog(view).get('p').text()).toBe(
+    `The visit of ${B} for Asha Patel will move to Trash. You can restore it from there.`,
+  )
+  expect(dialog(view).findAll('button').map((b) => b.text())).toEqual(['Cancel', 'Delete'])
+  expect(inDialog(view, 'Delete').classes()).toContain('destructive')
+  expect(document.activeElement).toBe(inDialog(view, 'Cancel').element)
+
+  await inDialog(view, 'Cancel').trigger('click')
+  expect(dialog(view).exists()).toBe(false)
+  expect(document.activeElement).toBe(opener)
+
+  await deleteOn(view, B)
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await settle()
+  expect(dialog(view).exists()).toBe(false)
+  expect(document.activeElement).toBe(opener)
+  expect(remove).not.toHaveBeenCalled()
+})
+
+test('Delete on another card saves the writing card first and leaves it open', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await type(view, 0, 'First, corrected')
+  await deleteOn(view, B)
+  expect(adapter.saved.visits.find((v) => v.id === 'a')!.complain).toBe('First, corrected')
+  await confirm(view)
+  expect(view.findAll('article')).toHaveLength(1)
+  expect(openBoxes(view)).toEqual(['First, corrected', '', ''])
+  // The next card is the writing one, so the typing goes on there.
+  expect(inComplain(view)).toBe(true)
+})
+
+test.each([
+  [
+    'a save that fails',
+    async (view: View, adapter: MemoryAdapter) => {
+      vi.spyOn(adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+      await type(view, 0, 'Not stored')
+    },
+  ],
+  ['a bad visit date', (view: View) => view.get('input[type="date"]').setValue('2999-01-01')],
+])('after %s no delete dialog opens', async (_, spoil) => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await spoil(view, adapter)
+  await deleteOn(view, B)
+  expect(dialog(view).exists()).toBe(false)
+  expect(boxes(view)).toHaveLength(3)
+  expect(view.findAll('article')).toHaveLength(2)
+})
+
+test('while deleting nothing can be pressed, and a failure keeps the dialog with its message', async () => {
+  const adapter = withPatient({ visits: older() })
+  let fail!: (error: unknown) => void
+  vi.spyOn(adapter, 'deleteVisit').mockReturnValue(new Promise((_, reject) => (fail = reject)))
+  const { view } = await open(adapter)
+  await deleteOn(view, B)
+  await confirm(view)
+  expect(dialog(view).findAll('button').map((b) => [b.text(), b.attributes('disabled')])).toEqual([
+    ['Cancel', ''],
+    ['Deleting…', ''],
+  ])
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await settle()
+  expect(dialog(view).exists()).toBe(true)
+
+  fail(new AdapterError('internal'))
+  await settle()
+  expect(dialog(view).get('[role="alert"]').text()).toBe('Could not delete. Try again.')
+  expect(inDialog(view, 'Delete').attributes('disabled')).toBeUndefined()
+  expect(view.findAll('article')).toHaveLength(2)
+})
+
+test('after a delete the focus goes to the next card, else the previous one, else New visit', async () => {
+  const visits = [...older(), stored('c', '2026-12-03T05:00:00.000Z', { complain: 'Third' })]
+  const C = 'Thursday, 3 December 2026'
+  const adapter = withPatient({ visits })
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await headers(view)[2].trigger('click')
+
+  await deleteOn(view, B)
+  await confirm(view)
+  expect(dialog(view).exists()).toBe(false)
+  expect(cardTexts(view).map((text) => text.match(/Third|First/)![0])).toEqual(['Third', 'First'])
+  expect(document.activeElement).toBe(headers(view)[1].element)
+
+  await deleteOn(view, A)
+  await confirm(view)
+  expect(document.activeElement).toBe(headers(view)[0].element)
+
+  await deleteOn(view, C)
+  await confirm(view)
+  expect(view.text()).toContain('No visits yet')
+  expect(document.activeElement).toBe(button(view, 'New visit').element)
+  expect(await adapter.listVisits('a')).toEqual([])
+  expect(await adapter.listTrash()).toHaveLength(3)
+})
