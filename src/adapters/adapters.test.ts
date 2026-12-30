@@ -142,6 +142,29 @@ describe('MemoryAdapter', () => {
     expect(await names('name', false, 'vadodara')).toEqual(['Chetan'])
   })
 
+  test("lists today's visits of one unit or both, one row per patient, newest first", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-30T12:00:00Z'))
+    const adapter = new MemoryAdapter()
+    const add = (fullName: string) => adapter.registerPatient({ fullName, gender: 'female', age: null, phone: '', address: '' })
+    const asha = await add('Asha')
+    const bina = await add('Bina')
+    const visit = (id: string, patientId: string, clinicId: ClinicId, visitDate: string, treatment = '') =>
+      adapter.saved.visits.push({ id, patientId, clinicId, visitDate, complain: '', treatment, footnote: '' })
+    visit('1', asha, 'vadodara', '2026-12-30T03:00:00.000Z', 'there')
+    visit('2', asha, 'vasna', '2026-12-30T05:00:00.000Z', 'here')
+    visit('3', bina, 'vasna', '2026-12-30T04:00:00.000Z')
+    visit('4', bina, 'vasna', '2026-12-29T18:29:59.999Z', 'yesterday')
+    const rows = async (unit: ClinicId | null) =>
+      (await adapter.listTodaysVisits(unit)).map((r) => [r.fullName, r.visitDate.slice(11, 16), r.treatment, r.visitCount, r.units])
+    expect(await rows(null)).toEqual([
+      ['Asha', '05:00', 'here', 2, ['vasna', 'vadodara']],
+      ['Bina', '04:00', '', 1, ['vasna']],
+    ])
+    expect(await rows('vadodara')).toEqual([['Asha', '03:00', 'there', 1, ['vadodara']]])
+    vi.useRealTimers()
+  })
+
   test('forced errors and emitted states reach the caller', async () => {
     const adapter = new MemoryAdapter({ errors: { resetPc: new AdapterError('pending_changes', 3) } })
     await expect(adapter.resetPc('preview-only', 'RESET')).rejects.toMatchObject({ code: 'pending_changes', count: 3 })

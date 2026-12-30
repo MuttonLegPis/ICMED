@@ -48,6 +48,14 @@ export interface CaseFileRow extends Patient {
   lastVisit: string | null // UTC instant of the newest visit, at either unit
 }
 
+/** One patient's visits of today. */
+export interface TodayRow extends Patient {
+  visitDate: string // UTC instant of the newest of them
+  treatment: string // HTML of the newest of them, '' means none
+  visitCount: number
+  units: ClinicId[] // the units that wrote them
+}
+
 export type CaseFileSort = 'name' | 'code' | 'lastVisit' | 'unit'
 
 export interface CaseFileQuery {
@@ -124,6 +132,8 @@ export interface DataAdapter {
   searchPatients(text: string): Promise<SearchResults>
   /** One page of all case files, sorted over all of them. */
   listCaseFiles(query: CaseFileQuery): Promise<CaseFileRow[]>
+  /** Who was seen today in India, newest first, by the unit of the visit; null means both. */
+  listTodaysVisits(unit: ClinicId | null): Promise<TodayRow[]>
   /** Patients of both units who may be the one being registered. */
   findPatientMatches(name: string, phone: string): Promise<PatientMatches>
   /** With keepAge, the stored age and its date stay and input.age is ignored. */

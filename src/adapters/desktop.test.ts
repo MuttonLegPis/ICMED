@@ -35,6 +35,7 @@ test('each method calls its command with camelCase arguments', async () => {
   await adapter.searchPatients('vas 12')
   const query = { unit: null, sort: 'lastVisit', descending: true, offset: 0, limit: 50 } as const
   await adapter.listCaseFiles(query)
+  await adapter.listTodaysVisits('vasna')
   await adapter.findPatientMatches('Asha Patel', '98765')
   await adapter.updatePatient('p1', input, true)
   const visit = { id: 'v1', patientId: 'p1', date: '2026-12-30', complain: 'a', treatment: '', footnote: '' }
@@ -52,6 +53,7 @@ test('each method calls its command with camelCase arguments', async () => {
     ['get_patient', { id: 'p1' }],
     ['search_patients', { text: 'vas 12' }],
     ['list_case_files', { query }],
+    ['list_todays_visits', { unit: 'vasna' }],
     ['find_patient_matches', { name: 'Asha Patel', phone: '98765' }],
     ['update_patient', { id: 'p1', input, keepAge: true }],
     ['list_visits', { patientId: 'p1' }],

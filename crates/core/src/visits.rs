@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::{Uuid, Variant};
 
 use crate::{
-    ClinicCore, CoreError,
+    ClinicCore, CoreError, PatientRecord,
     time::{ist_today, newer_stamp, now_utc, on_ist_date},
 };
 
@@ -37,6 +37,21 @@ pub struct VisitRecord {
     pub complain: String,
     pub treatment: String,
     pub footnote: String,
+}
+
+/// One patient's visits of today.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodayRow {
+    #[serde(flatten)]
+    pub patient: PatientRecord,
+    /// UTC instant of the newest of them.
+    pub visit_date: String,
+    /// HTML of the newest of them, empty means none.
+    pub treatment: String,
+    pub visit_count: usize,
+    /// The units that wrote them.
+    pub units: Vec<String>,
 }
 
 // The columns of a VisitRecord. Only visits has these names, so no table prefix is needed
@@ -105,6 +120,12 @@ impl ClinicCore {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Who was seen today in India, one row per patient, newest first. The unit is the visit's.
+    pub fn list_todays_visits(&self, unit: Option<&str>) -> Result<Vec<TodayRow>, CoreError> {
+        let _ = unit;
+        Ok(Vec::new())
+    }
+
     /// Adds the visit, or changes the one with the same id.
     pub fn save_visit(&self, input: &VisitInput) -> Result<VisitRecord, CoreError> {
         // Its id is not used: the page's id makes a repeated save change the same row.
@@ -146,6 +167,7 @@ impl ClinicCore {
 
 #[cfg(test)]
 mod tests {
+    use chrono::{DateTime, SecondsFormat, TimeDelta};
     use rusqlite::types::Value;
     use uuid::Uuid;
 
@@ -538,6 +560,187 @@ mod tests {
         };
         save(&core, &sent);
         assert_eq!(core.list_visits(&patient).unwrap()[0].footnote, typed);
+    }
+
+    /// The instant this many milliseconds after today began in India.
+    fn at(ms: i64) -> String {
+        let start = DateTime::parse_from_rfc3339(&ist_day_range(&ist_today()).unwrap().0).unwrap();
+        (start.to_utc() + TimeDelta::milliseconds(ms)).to_rfc3339_opts(SecondsFormat::Millis, true)
+    }
+
+    const DAY: i64 = 86_400_000;
+
+    fn seen(core: &ClinicCore, id: &str, patient_id: &str, unit: &str, ms: i64, treatment: &str) {
+        insert(core, id, patient_id, unit, &at(ms));
+        core.db()
+            .execute(
+                "UPDATE visits SET treatment = nullif(?2, '') WHERE id = ?1",
+                params![id, treatment],
+            )
+            .unwrap();
+    }
+
+    fn todays(core: &ClinicCore, unit: Option<&str>) -> Vec<TodayRow> {
+        core.list_todays_visits(unit).unwrap()
+    }
+
+    fn ids(rows: &[TodayRow]) -> Vec<&str> {
+        rows.iter().map(|row| row.patient.id.as_str()).collect()
+    }
+
+    #[test]
+    fn today_is_the_india_day_from_its_first_millisecond_to_its_last() {
+        let (_folder, core) = pc("vasna");
+        let [before, first, last, next] = [0; 4].map(|_| patient(&core));
+        seen(&core, "1", &before, "vasna", -1, "");
+        seen(&core, "2", &first, "vasna", 0, "");
+        seen(&core, "3", &last, "vasna", DAY - 1, "");
+        seen(&core, "4", &next, "vasna", DAY, "");
+        assert_eq!(ids(&todays(&core, None)), [&last, &first]);
+    }
+
+    #[test]
+    fn three_visits_are_one_row_with_the_newest_time_and_treatment() {
+        let (_folder, core) = pc("vasna");
+        let patient = patient(&core);
+        seen(&core, "1", &patient, "vasna", 1000, "first");
+        seen(&core, "2", &patient, "vasna", 3000, "third");
+        seen(&core, "3", &patient, "vasna", 2000, "second");
+        let rows = todays(&core, None);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].visit_date.clone(), rows[0].treatment.as_str()),
+            (at(3000), "third")
+        );
+        assert_eq!(rows[0].visit_count, 3);
+        assert_eq!(rows[0].units, ["vasna"]);
+
+        // An empty newest treatment is not filled from an earlier visit.
+        seen(&core, "4", &patient, "vasna", 4000, "");
+        assert_eq!(todays(&core, None)[0].treatment, "");
+    }
+
+    #[test]
+    fn newest_first_and_equal_instants_by_visit_id() {
+        let (_folder, core) = pc("vasna");
+        let [a, b, c] = [0; 3].map(|_| patient(&core));
+        seen(&core, "1", &a, "vasna", 5000, "");
+        seen(&core, "3", &b, "vasna", 5000, "");
+        seen(&core, "2", &c, "vasna", 9000, "");
+        for _ in 0..3 {
+            assert_eq!(ids(&todays(&core, None)), [&c, &b, &a]);
+        }
+    }
+
+    #[test]
+    fn the_unit_filter_goes_by_each_visit_and_not_by_the_patient() {
+        let (_folder, core) = pc("vasna");
+        let both = patient(&core);
+        let other = patient(&core);
+        seen(&core, "1", &both, "vadodara", 1000, "there");
+        seen(&core, "2", &both, "vasna", 2000, "here");
+        seen(&core, "3", &other, "vasna", 500, "");
+
+        let rows = todays(&core, Some("vadodara"));
+        assert_eq!(ids(&rows), [&both]);
+        assert_eq!(rows[0].patient.clinic_id, "vasna");
+        assert_eq!(
+            (rows[0].visit_date.clone(), rows[0].treatment.as_str()),
+            (at(1000), "there")
+        );
+        assert_eq!(rows[0].visit_count, 1);
+        assert_eq!(rows[0].units, ["vadodara"]);
+
+        let rows = todays(&core, None);
+        assert_eq!(ids(&rows), [&both, &other]);
+        assert_eq!(rows[0].visit_count, 2);
+        let mut units = rows[0].units.clone();
+        units.sort();
+        assert_eq!(units, ["vadodara", "vasna"]);
+    }
+
+    #[test]
+    fn a_visit_counts_on_the_day_it_is_dated_now() {
+        let (_folder, core) = pc("vasna");
+        let [away, back] = [0; 2].map(|_| patient(&core));
+        let mut sent = input(&away);
+        save(&core, &sent);
+        sent.date = "2020-03-10".into();
+        save(&core, &sent);
+
+        let id = Uuid::new_v4().to_string();
+        insert(&core, &id, &back, "vasna", OLD);
+        let mut moved = input(&back);
+        moved.id = id;
+        save(&core, &moved);
+        // It keeps its time of day.
+        let rows = todays(&core, None);
+        assert_eq!(ids(&rows), [&back]);
+        assert!(rows[0].visit_date.ends_with("T05:12:09.123Z"));
+    }
+
+    #[test]
+    fn trashed_and_half_arrived_records_are_left_out() {
+        let (_folder, core) = pc("vasna");
+        let [kept, trashed_visit, trashed_patient, no_patient] = [0; 4].map(|_| patient(&core));
+        for (id, patient) in [
+            ("1", &kept),
+            ("2", &trashed_visit),
+            ("3", &trashed_patient),
+            ("4", &no_patient),
+        ] {
+            seen(&core, id, patient, "vasna", 1000, "");
+        }
+        sql(
+            &core,
+            "UPDATE visits SET deleted_at = updated_at WHERE id = '2'",
+        );
+        for (statement, id) in [
+            (
+                "UPDATE patients SET deleted_at = updated_at WHERE id = ?1",
+                &trashed_patient,
+            ),
+            ("DELETE FROM patients WHERE id = ?1", &no_patient),
+        ] {
+            core.db().execute(statement, [id]).unwrap();
+        }
+        // A visit whose case file has not arrived.
+        sql(
+            &core,
+            "INSERT INTO visits (id, clinic_id, updated_at, sync_status, case_file_id, visit_date) \
+             SELECT '5', clinic_id, updated_at, 'synced', 'not-here', visit_date FROM visits WHERE id = '1'",
+        );
+        let rows = todays(&core, None);
+        assert_eq!(ids(&rows), [&kept]);
+        assert_eq!(rows[0].visit_count, 1);
+    }
+
+    #[test]
+    fn no_visits_today_is_an_empty_list_and_a_locked_app_is_an_error() {
+        let (folder, core) = pc("vasna");
+        let patient = patient(&core);
+        assert!(todays(&core, None).is_empty());
+        seen(&core, "1", &patient, "vasna", 1000, "");
+        drop(core);
+        let core = start(&folder, &Fake::new());
+        assert_eq!(code(core.list_todays_visits(None)), "internal");
+    }
+
+    #[test]
+    fn todays_row_has_the_keys_of_a_patient_and_four_more() {
+        let (_folder, core) = pc("vasna");
+        let id = patient(&core);
+        save(&core, &input(&id));
+        let keys = |value: serde_json::Value| {
+            let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+            keys.sort();
+            keys
+        };
+        let mut wanted = keys(serde_json::to_value(core.get_patient(&id).unwrap()).unwrap());
+        wanted.extend(["visitDate", "treatment", "visitCount", "units"].map(String::from));
+        wanted.sort();
+        let row = todays(&core, None).remove(0);
+        assert_eq!(keys(serde_json::to_value(row).unwrap()), wanted);
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub use rusqlite::Connection;
 pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};
 pub use session::{Notice, SessionState};
 pub use sync::{SyncState, SyncStatus};
-pub use visits::{VisitInput, VisitRecord};
+pub use visits::{TodayRow, VisitInput, VisitRecord};
 
 #[cfg(test)]
 mod tests {

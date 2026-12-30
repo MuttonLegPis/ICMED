@@ -12,6 +12,7 @@ import {
   type PatientMatches,
   type SearchResults,
   type SyncStatus,
+  type TodayRow,
   type Visit,
   type VisitInput,
 } from './DataAdapter'
@@ -256,6 +257,11 @@ export class MemoryAdapter implements DataAdapter {
           byCode(a, b),
       )
       .slice(offset, offset + limit)
+  }
+
+  async listTodaysVisits(unit: ClinicId | null): Promise<TodayRow[]> {
+    this.check('listTodaysVisits')
+    return []
   }
 
   private lastVisit(patientId: string) {
