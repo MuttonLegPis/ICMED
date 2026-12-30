@@ -154,9 +154,13 @@ impl ServerApi for HttpServerApi {
             .timeout(SYNC_TIMEOUT)
             .json(&json!({"changes": changes}));
         let (status, body) = send(request)?;
+        // Only the Worker's own body, so that a proxy page can never blame a record.
         match status {
             200 => parse(&body),
             401 => Err(ServerError::Unauthorized),
+            400 if is_error(&body, "invalid_request") => Err(ServerError::Refused),
+            409 if is_error(&body, "constraint_violation") => Err(ServerError::Refused),
+            413 if is_error(&body, "too_large") => Err(ServerError::Refused),
             _ => Err(ServerError::Failed),
         }
     }
