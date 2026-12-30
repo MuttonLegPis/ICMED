@@ -20,8 +20,11 @@ impl ClinicCore {
         if outcome == TokenOutcome::Ready
             && let Some(token) = self.token()
         {
-            // Whatever is not marked or stored is sent or asked for again by the next cycle.
-            let _ = self.exchange(&token);
+            // Whatever is not marked or stored is sent or asked for again by the next cycle,
+            // which logs in again for a refused token: that is how a reset password is found.
+            if let Ok(Err(ServerError::Unauthorized)) = self.exchange(&token) {
+                self.forget_token(&token);
+            }
         }
         outcome
     }

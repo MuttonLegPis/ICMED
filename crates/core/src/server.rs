@@ -17,6 +17,11 @@ use crate::{
 
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(5);
 const SYNC_TIMEOUT: Duration = Duration::from_secs(30);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
+// What Windows itself asks to see whether it is online, so the PC contacts nobody new, and it
+// still answers when the sync server's host is down. Plain http on purpose: nothing is sent, the
+// answer only picks a word on screen, and a wrong PC clock cannot break it.
+const CHECK_URL: &str = "http://www.msftconnecttest.com/connecttest.txt";
 
 /// A password or token. Debug prints nothing of it.
 #[derive(Clone, Deserialize)]
@@ -102,7 +107,7 @@ impl HttpServerApi {
         Ok(Self {
             client: builder.build().map_err(|_| CoreError::Internal)?,
             base_url: base_url.trim_end_matches('/').to_owned(),
-            check_url: String::new(),
+            check_url: CHECK_URL.into(),
         })
     }
 }
@@ -155,18 +160,15 @@ impl ServerApi for HttpServerApi {
     }
 
     fn internet_works(&self) -> bool {
-        false
+        let request = self.client.get(&self.check_url).timeout(CHECK_TIMEOUT);
+        // The text, so that a Wi-Fi sign-in page is not taken for the internet.
+        send(request).is_ok_and(|(status, body)| status == 200 && body == b"Microsoft Connect Test")
     }
 }
 
+/// Only an HTTP answer can be a server fault: whatever stops one from arriving is `Unreachable`.
 fn send(request: RequestBuilder) -> Result<(u16, Vec<u8>), ServerError> {
-    let transport = |error: reqwest::Error| {
-        if error.is_timeout() || error.is_connect() {
-            ServerError::Unreachable
-        } else {
-            ServerError::Failed
-        }
-    };
+    let transport = |_| ServerError::Unreachable;
     let response = request.send().map_err(transport)?;
     let status = response.status().as_u16();
     Ok((status, response.bytes().map_err(transport)?.to_vec()))

@@ -197,8 +197,13 @@ impl ClinicCore {
         Some(token.value.clone())
     }
 
-    /// Drops the token the server refused.
-    pub(crate) fn forget_token(&self, _refused: &Secret) {}
+    /// Drops the token the server refused, but not a newer one fetched meanwhile.
+    pub(crate) fn forget_token(&self, refused: &Secret) {
+        if let Some(open) = &mut self.session().open {
+            open.token
+                .take_if(|token| token.value.expose() == refused.expose());
+        }
+    }
 
     fn session(&self) -> MutexGuard<'_, Session> {
         self.session.lock().unwrap_or_else(PoisonError::into_inner)
@@ -439,7 +444,9 @@ impl ClinicCore {
                 open.token = None;
                 TokenOutcome::PasswordRejected
             }
-            _ => TokenOutcome::RetryLater(ServerError::Failed),
+            // The other unit's account.
+            Ok(_) => TokenOutcome::RetryLater(ServerError::Failed),
+            Err(error) => TokenOutcome::RetryLater(error),
         }
     }
 
