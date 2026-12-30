@@ -616,3 +616,103 @@ test('the window X closes the pop-up, so a failed save asks in view', async () =
   await flushPromises()
   expect(page.app.findAll('[role="dialog"] h2').map((h) => h.text())).toEqual(['This visit is not saved'])
 })
+
+// Leaving through the pop-up keeps the protections of leaving any other way.
+test('a note typed and not yet saved is stored for its patient before the next one shows', async () => {
+  const page = await twoPatients()
+  await page.open('12')
+  const save = vi.spyOn(page.adapter, 'saveVisit')
+  const read = vi.spyOn(page.adapter, 'getPatient')
+  await page.click('New visit')
+  await page.write('mild cough')
+  await page.open('13')
+  expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ patientId: 'a', complain: 'mild cough' }))
+  const readB = read.mock.calls.findIndex(([id]) => id === 'b')
+  expect(save.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[readB]!)
+  expect(page.heading()).toBe('Bina Shah')
+  expect(page.app.html()).not.toContain('mild cough')
+})
+
+test.each(['Stay on this page', 'Leave without saving'])(
+  'with a failing save, another patient asks first: %s',
+  async (answer) => {
+    const page = await twoPatients()
+    await page.open('12')
+    vi.spyOn(page.adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+    await page.click('New visit')
+    await page.write('mild cough')
+    const box = page.box()
+    await page.open('13')
+    expect(page.dialog().get('h2').text()).toBe('This visit is not saved')
+    expect(page.heading()).toBe('Asha Patel')
+    await page.click(answer)
+    expect(page.dialog().exists()).toBe(false)
+    if (answer === 'Stay on this page') {
+      expect(page.heading()).toBe('Asha Patel')
+      expect(page.box().innerHTML).toBe('mild cough')
+      expect(document.activeElement).toBe(box)
+    } else {
+      expect(page.heading()).toBe('Bina Shah')
+      expect(page.app.html()).not.toContain('mild cough')
+    }
+  },
+)
+
+const formValues = (app: Awaited<ReturnType<typeof start>>) =>
+  app.findAll<HTMLInputElement>('form input, form textarea').map((i) => [i.element.value, i.element.checked])
+
+test.each(['patient-new', 'patient-edit'])('%s with changes asks before the chosen patient opens', async (name) => {
+  const page = await twoPatients()
+  await page.go({ name, params: name === 'patient-edit' ? { id: 'a' } : {} })
+  await page.app.get('form input[autocomplete="off"]').setValue('Changed Name')
+  await page.app.get('form textarea').setValue('1 Test Road')
+  const typed = formValues(page.app)
+  await page.open('13')
+  expect(page.dialog().get('h2').text()).toBe('Discard what you typed?')
+  await page.click('Keep editing')
+  expect(formValues(page.app)).toEqual(typed)
+  await page.open('13')
+  await page.click('Discard')
+  expect(page.heading()).toBe('Bina Shah')
+})
+
+test.each(['patient-new', 'patient-edit'])('%s without changes asks nothing', async (name) => {
+  const page = await twoPatients()
+  await page.go({ name, params: name === 'patient-edit' ? { id: 'a' } : {} })
+  await page.open('13')
+  expect(page.dialog().exists()).toBe(false)
+  expect(page.heading()).toBe('Bina Shah')
+})
+
+test('the edit form of one patient asks before that of another replaces it', async () => {
+  const page = await twoPatients()
+  await page.go({ name: 'patient-edit', params: { id: 'a' } })
+  await page.app.get('form input[autocomplete="off"]').setValue('Changed Name')
+  // Not awaited: the navigation waits for the answer.
+  void page.router.push({ name: 'patient-edit', params: { id: 'b' } })
+  await flushPromises()
+  expect(page.dialog().get('h2').text()).toBe('Discard what you typed?')
+  await page.click('Discard')
+  expect(page.app.get<HTMLInputElement>('form input[autocomplete="off"]').element.value).toBe('Bina Shah')
+})
+
+test('an untouched new visit card stores nothing when another patient opens', async () => {
+  const page = await twoPatients()
+  await page.open('12')
+  const save = vi.spyOn(page.adapter, 'saveVisit')
+  await page.click('New visit')
+  await page.open('13')
+  expect(page.heading()).toBe('Bina Shah')
+  expect(save).not.toHaveBeenCalled()
+})
+
+test('a visit written after going to another patient is stored for that patient only', async () => {
+  const page = await twoPatients()
+  await page.open('12')
+  await page.open('13')
+  const save = vi.spyOn(page.adapter, 'saveVisit')
+  await page.click('New visit')
+  await page.write('rash')
+  await page.click('Done')
+  expect(save.mock.calls.map(([input]) => [input.patientId, input.complain])).toEqual([['b', 'rash']])
+})
