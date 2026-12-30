@@ -55,17 +55,19 @@ impl ClinicCore {
     pub fn sync_status(&self) -> Result<SyncStatus, CoreError> {
         let can_sync = self.has_password()?;
         let unsent = count_pending(&self.db())?;
+        // Every unsent row, until there are refused rows to take off.
+        let waiting = unsent;
         let memory = self.sync_memory();
         let state = match memory.last {
             _ if !can_sync => SyncState::NotSyncing,
-            // Never Synced while a row has not reached the server: the doctor stops looking.
-            Some(SyncState::Synced) if unsent == 0 => SyncState::Synced,
+            // Never Synced while a row is still on its way: the doctor stops looking.
+            Some(SyncState::Synced) if waiting == 0 => SyncState::Synced,
             Some(SyncState::Synced) | None => SyncState::Syncing,
             Some(bad) => bad,
         };
         Ok(SyncStatus {
             state,
-            waiting: unsent,
+            waiting,
             unsent,
             seconds_since_sync: memory.synced_at.map(|at| at.elapsed().as_secs()),
             refused: Vec::new(),
