@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 06
 current_phase_name: Recovery, Printing and Clinic-Day Check
 status: executing
-stopped_at: Completed 06-12-PLAN.md
-last_updated: "2026-12-30T20:18:38.666Z"
+stopped_at: Completed 06-07-PLAN.md
+last_updated: "2026-12-30T20:35:20.814Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 06 execution started
-state_head: e3a976ac797da1d6cad5504fc3a45447d3d996ac
+state_head: 9960c9c500791b914faa02777991af6c656e5ce3
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 49
-  completed_plans: 46
+  completed_plans: 47
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 06 (Recovery, Printing and Clinic-Day Check) — EXECUTING
-Plan: 10 of 12
+Plan: 11 of 12
 Status: In progress
 Last activity: 2026-12-31 — Phase 06 execution started
 
@@ -100,6 +100,7 @@ Progress: [████████░░] 83%
 | Phase 06 P05 | 7 min | 1 tasks | 7 files |
 | Phase 06 P06 | 6 min | 2 tasks | 17 files |
 | Phase 06 P12 | 4 min | 1 tasks | 11 files |
+| Phase 06 P07 | 11min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -192,6 +193,8 @@ Recent decisions affecting current work:
 - [Phase 06]: 06-06: every Print button and Ctrl+P save and re-read before the sheet is filled; on paper only .print-sheet shows
 - [Phase 06]: 06-06: the print sheet is a block, not a flex column, so a long table breaks over pages
 - [Phase 06]: 06-12: a backup is restored by hand (docs/restore-backup.md): copy the file, move clinic.db with -wal and -shm aside; pick one from before the problem, as closing icmed rewrites today's
+- [Phase 06]: clinic-day.mjs passes only when both backups hold the same records, nothing is unsent and each has a visit of both units that day
+- [Phase 06]: Clinic-day proof copies the two real backups to the dev PC on a USB stick the developer keeps and deletes them after; the user has not yet agreed to this exception
 
 ### Pending Todos
 
@@ -226,6 +229,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T20:18:37.878Z
-Stopped at: Completed 06-12-PLAN.md
+Last session: 2026-12-30T20:35:20.017Z
+Stopped at: Completed 06-07-PLAN.md
 Resume file: None

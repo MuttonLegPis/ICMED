@@ -255,7 +255,7 @@ Plans:
   4. Each unit can set its clinic name, address and phone, and its prints use that header even for visits made at the other unit
   5. Both units complete a full working day on the app, including a period offline, and every visit is saved and present on both PCs
 
-**Plans**: 9/12 plans executed
+**Plans**: 10/12 plans executed
 
 Plans:
 **Wave 1**
@@ -278,7 +278,7 @@ Plans:
 - [x] 06-12-PLAN.md — The backup failure banner, and a tested guide to put a backup back
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 06-07-PLAN.md — The phase in real windows, the checklist and the clinic-day proof
+- [x] 06-07-PLAN.md — The phase in real windows, the checklist and the clinic-day proof
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 06-08-PLAN.md — Staging server, checks by hand on two PCs and paper, and the release decision
@@ -308,7 +308,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
 | 4. Cross-Unit Sync | 8/8 | In Progress | - |
 | 5. Finding and Navigating | 7/7 | Complete    | 2026-12-30 |
-| 6. Recovery, Printing and Clinic-Day Check | 9/12 | In Progress | - |
+| 6. Recovery, Printing and Clinic-Day Check | 10/12 | In Progress | - |
 
 ## Backlog
 
