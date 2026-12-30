@@ -662,7 +662,7 @@ test('Done replaces only the closed visit; the others wait for Refresh', async (
   expect(view.text()).not.toContain('Changed elsewhere')
 })
 
-test('no card can be closed by a keystroke that is lost: once Done has saved, the boxes are gone', async () => {
+test('the closed card takes no more typing while its visit is read again', async () => {
   const adapter = withPatient({ visits: older() })
   const { view } = await open(adapter)
   await editOn(view, B)

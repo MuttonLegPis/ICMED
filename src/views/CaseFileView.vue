@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import PatientDetails from '../components/PatientDetails.vue'
+import RefreshNotice from '../components/RefreshNotice.vue'
 import VisitList from '../components/VisitList.vue'
 import { formatIstDate } from '../ist-date'
 import { useSession } from '../session'
+import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES } from '../types/session'
 
 const adapter = useAdapter()
@@ -21,9 +23,61 @@ const failed = ref(false)
 const heading = ref<HTMLElement>()
 const bar = ref<HTMLElement>()
 let observer: ResizeObserver | undefined
+let shown = true // false once the page is left, when a late answer must do nothing
+
+// What the other unit changed stays off the screen until Refresh (D-04).
+const list = ref<InstanceType<typeof VisitList>>()
+const notice = ref<'changed' | 'failed'>()
+const { status } = useSyncStatus()
+let reads = 0
+
+function read() {
+  reads++
+  const id = String(route.params.id)
+  return Promise.all([adapter.getPatient(id), adapter.listVisits(id)])
+}
+
+async function compare() {
+  if (!patient.value) return
+  const answer = read()
+  const mine = reads
+  try {
+    const [fresh, visits] = await answer
+    // A later read knows better.
+    if (!shown || mine !== reads) return
+    const changed = JSON.stringify(fresh) !== JSON.stringify(patient.value) || list.value!.differs(visits)
+    notice.value = changed ? 'changed' : undefined
+  } catch {
+    if (shown && mine === reads) notice.value = 'failed'
+  }
+}
+
+watch(() => status.value?.revision ?? 0, compare)
+
+/** Shows what is stored now. False when it could not be read, or the page was left. */
+async function refresh() {
+  try {
+    const [fresh, visits] = await read()
+    if (!shown) return false
+    patient.value = fresh
+    list.value!.show(visits)
+    notice.value = undefined
+    return true
+  } catch {
+    if (shown) notice.value = 'failed'
+    return false
+  }
+}
+
+// The button goes with the notice, so focus moves to the name.
+async function pressRefresh() {
+  if (!(await refresh())) return
+  await nextTick()
+  heading.value?.focus({ preventScroll: true })
+}
 
 onMounted(async () => {
-  // So nothing scrolled to or focused ends up behind the sticky bar, which grows with a long name.
+  // So nothing scrolled to or focused ends up behind the sticky bar.
   observer = new ResizeObserver(() => {
     document.documentElement.style.setProperty('--bar-height', `${bar.value?.offsetHeight ?? 0}px`)
   })
@@ -37,6 +91,7 @@ onMounted(async () => {
   heading.value?.focus()
 })
 onUnmounted(() => {
+  shown = false
   observer?.disconnect()
   document.documentElement.style.removeProperty('--bar-height')
 })
@@ -51,11 +106,12 @@ onUnmounted(() => {
         <AppButton variant="link" @click="router.push({ name: 'home' })">Back to patients</AppButton>
         <div class="who">
           <template v-if="patient">
-            <h1 ref="heading" tabindex="-1">{{ patient.fullName }}</h1>
+            <h1 ref="heading" class="name" tabindex="-1" :title="patient.fullName">{{ patient.fullName }}</h1>
             <PatientDetails :patient="patient" />
           </template>
           <h1 v-else-if="failed" ref="heading" tabindex="-1">This case file could not be opened.</h1>
         </div>
+        <RefreshNotice v-if="notice" :failed="notice === 'failed'" @refresh="pressRefresh" />
         <AppButton
           v-if="patient"
           variant="secondary"
@@ -77,7 +133,7 @@ onUnmounted(() => {
         <p v-if="patient.duplicateCode" class="duplicate">
           Another patient also has code {{ patient.patientCode }}.
         </p>
-        <VisitList :patient="patient" />
+        <VisitList ref="list" :patient="patient" :refresh="refresh" @unread="notice = 'failed'" />
       </template>
     </main>
   </template>
@@ -124,6 +180,13 @@ main {
 
 h1 {
   overflow-wrap: anywhere;
+}
+
+/* One line, so the bar stays one row beside the Refresh notice. */
+h1.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 main {

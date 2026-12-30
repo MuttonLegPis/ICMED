@@ -9,7 +9,9 @@ import EmptyState from './EmptyState.vue'
 import VisitCard from './VisitCard.vue'
 import VisitEditor from './VisitEditor.vue'
 
-const props = defineProps<{ patient: Patient }>()
+// refresh: brings the whole case file up to date; false when it could not be read.
+const props = defineProps<{ patient: Patient; refresh: () => Promise<boolean> }>()
+const emit = defineEmits<{ unread: [] }>()
 
 const adapter = useAdapter()
 const { session } = useSession()
@@ -72,12 +74,41 @@ async function close() {
   const id = writing.value
   if (!id) return true
   if (!(await editor!.finish())) return false
-  if (id === unstored) visits.value = visits.value!.filter((v) => v.id !== id)
+  const dropped = id === unstored
+  if (dropped) visits.value = visits.value!.filter((v) => v.id !== id)
   else expanded.value.add(id)
   visits.value!.sort(newestVisitFirst)
+  // Before the read: what is typed into a card that is about to go would be lost.
   writing.value = added.value = unstored = undefined
+  if (!dropped) await reread(id)
   return true
 }
+
+// The other unit may have written it since the card opened (D-05).
+async function reread(id: string) {
+  try {
+    const fresh = (await adapter.listVisits(props.patient.id)).find((v) => v.id === id)
+    if (fresh) visits.value = visits.value!.map((v) => (v.id === id ? fresh : v)).sort(newestVisitFirst)
+  } catch {
+    emit('unread')
+  }
+}
+
+/** True when the stored visits differ from those shown. The one being written does not count. */
+function differs(fresh: Visit[]) {
+  if (!visits.value) return false
+  const rest = (list: Visit[]) => JSON.stringify(list.filter((v) => v.id !== writing.value))
+  return rest(fresh) !== rest(visits.value)
+}
+
+/** Takes the stored visits, but keeps what the writing card shows. */
+function show(fresh: Visit[]) {
+  const open = visits.value?.find((v) => v.id === writing.value)
+  visits.value = open ? [...fresh.filter((v) => v.id !== open.id), open].sort(newestVisitFirst) : fresh
+  failed.value = false
+}
+
+defineExpose({ differs, show })
 
 /** Puts that visit in the writing card. No other card may be open. */
 async function write(id: string) {
@@ -95,9 +126,10 @@ async function add() {
   await write(id)
 }
 
+// A card is never opened on old text.
 const edit = (id: string) =>
   once(async () => {
-    if (await close()) await write(id)
+    if ((await close()) && (await props.refresh())) await write(id)
   })
 
 // Today's visit at this unit, while the question about it is open.
@@ -111,7 +143,7 @@ const newVisit = () =>
       if (!(await editor!.flush())) return
       if (unstored) return editor!.focus()
     }
-    if (!(await close())) return
+    if (!(await close()) || !(await props.refresh())) return
     const today = istToday()
     const same = visits.value!.find((v) => v.clinicId === unit.value && istToday(new Date(v.visitDate)) === today)
     if (same) asking.value = same.id
@@ -126,7 +158,10 @@ function editToday() {
 
 function addSecond() {
   asking.value = undefined
-  once(add)
+  // Read again: the question may have waited a while.
+  once(async () => {
+    if (await props.refresh()) await add()
+  })
 }
 
 async function dontOpen() {
