@@ -1,10 +1,17 @@
 use rusqlite::{Connection, ToSql, params_from_iter};
 
+use crate::{ClinicCore, TokenOutcome};
 use crate::{
     CoreError,
     db::{meta_key, meta_set},
     model::{Change, PullPage},
 };
+
+impl ClinicCore {
+    pub fn sync_once(&self) -> TokenOutcome {
+        TokenOutcome::NotApplicable
+    }
+}
 
 /// Saves a pulled page and its cursor together, or neither.
 pub fn apply_page(c: &mut Connection, page: &PullPage) -> Result<(), CoreError> {
@@ -291,3 +298,7 @@ mod tests {
         assert!(serde_json::from_value::<PullPage>(body("users")).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "sync_tests.rs"]
+mod cycle_tests;

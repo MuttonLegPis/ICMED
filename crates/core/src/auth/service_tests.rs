@@ -16,7 +16,11 @@ use serde_json::json;
 use uuid::{Uuid, Version};
 
 use super::*;
-use crate::{LoginOk, Secret, ServerError, ServerUser, model::PullPage, time::now_utc};
+use crate::{
+    LoginOk, Secret, ServerError, ServerUser,
+    model::{Change, PullPage, PushResult},
+    time::now_utc,
+};
 
 pub(crate) const PASSWORD: &str = "cloud-pass";
 
@@ -120,6 +124,10 @@ impl ServerApi for Fake {
             json!({"changes": changes, "cursor": cursor, "has_more": has_more, "server_time": "t"});
         Ok(serde_json::from_value(page).unwrap())
     }
+
+    fn push(&self, _token: &str, _changes: &[Change]) -> Result<PushResult, ServerError> {
+        Err(ServerError::Failed)
+    }
 }
 
 /// A temporary data folder. Declare it first, so the database closes before it is removed.
@@ -130,7 +138,7 @@ impl Folder {
         Self(std::env::temp_dir().join(format!("icmed-auth-{}", Uuid::new_v4())))
     }
 
-    fn db(&self) -> PathBuf {
+    pub(crate) fn db(&self) -> PathBuf {
         self.0.join("clinic.db")
     }
 }

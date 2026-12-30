@@ -43,13 +43,26 @@ pub struct Visit {
     pub footnote: Option<String>,
 }
 
-/// One pulled row. An unknown `table` fails to parse.
+/// One row on the wire. Only a pulled one has a `seq`, and none is sent: the Worker refuses extra
+/// fields. An unknown `table` fails to parse.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "table", rename_all = "snake_case")]
 pub enum Change {
-    Patients { seq: i64, row: Patient },
-    CaseFiles { seq: i64, row: CaseFile },
-    Visits { seq: i64, row: Visit },
+    Patients {
+        #[serde(default, skip_serializing)]
+        seq: i64,
+        row: Patient,
+    },
+    CaseFiles {
+        #[serde(default, skip_serializing)]
+        seq: i64,
+        row: CaseFile,
+    },
+    Visits {
+        #[serde(default, skip_serializing)]
+        seq: i64,
+        row: Visit,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,4 +71,17 @@ pub struct PullPage {
     pub cursor: i64,
     pub has_more: bool,
     pub server_time: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RowRef {
+    pub table: String,
+    pub id: String,
+}
+
+/// What a push did: the rows the server stored, and its own copy of each row it kept instead.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PushResult {
+    pub accepted: Vec<RowRef>,
+    pub rejected: Vec<Change>,
 }
