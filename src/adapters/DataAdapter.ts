@@ -127,6 +127,8 @@ export interface SyncStatus {
   secondsSinceSync: number | null // by the app's own clock; null before the first sync
   refused: string[] // names of patients with a record the server refused
   clockWrong: boolean
+  backupFailed: boolean // the last backup attempt did not succeed
+  lastBackup: string | null // YYYY-MM-DD of the newest backup, only while backupFailed; null: none
   revision: number // rises when records from the server were stored
 }
 

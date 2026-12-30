@@ -45,6 +45,18 @@ impl ClinicCore {
         }
     }
 
+    /// Whether the last attempt failed, and then the date of the newest backup.
+    pub(crate) fn backup_state(
+        &self,
+        db: &Connection,
+    ) -> Result<(bool, Option<String>), CoreError> {
+        if meta_get(db, meta_key::BACKUP_FAILED)?.is_none() {
+            return Ok((false, None));
+        }
+        let newest = files(&self.backups()).map(|(day, _)| day).max();
+        Ok((true, newest.map(|day| day.to_string())))
+    }
+
     fn backups(&self) -> PathBuf {
         self.db_path.with_file_name("backups")
     }
@@ -99,16 +111,22 @@ fn day_of(name: &str) -> Option<NaiveDate> {
     (name == file_name(day)).then_some(day)
 }
 
-/// Removes backups older than 30 days, but never the newest seven (D-20).
-fn prune(folder: &Path, today: &str) {
-    let (Ok(today), Ok(entries)) = (today.parse::<NaiveDate>(), fs::read_dir(folder)) else {
-        return;
-    };
-    let mut files: Vec<(NaiveDate, PathBuf)> = entries
+/// The backups in the folder, in no order; none if it cannot be read.
+fn files(folder: &Path) -> impl Iterator<Item = (NaiveDate, PathBuf)> {
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
         .filter_map(|entry| Some((day_of(entry.file_name().to_str()?)?, entry.path())))
-        .collect();
+}
+
+/// Removes backups older than 30 days, but never the newest seven (D-20).
+fn prune(folder: &Path, today: &str) {
+    let Ok(today) = today.parse::<NaiveDate>() else {
+        return;
+    };
+    let mut files: Vec<(NaiveDate, PathBuf)> = files(folder).collect();
     files.sort_unstable_by(|a, b| b.cmp(a));
     for (day, path) in files.into_iter().skip(KEPT_ALWAYS) {
         if today - day > TimeDelta::days(KEPT_DAYS) {

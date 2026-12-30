@@ -47,6 +47,10 @@ pub struct SyncStatus {
     pub clock_wrong: bool,
     /// Rises when rows from the server were stored.
     pub revision: u64,
+    /// The last backup attempt did not succeed.
+    pub backup_failed: bool,
+    /// YYYY-MM-DD of the newest backup, only while `backup_failed`; None: there is none.
+    pub last_backup: Option<String>,
 }
 
 /// What is remembered between cycles, in memory only.
@@ -98,6 +102,7 @@ impl ClinicCore {
         let unsent = count_pending(&db)?;
         let mut memory = self.sync_memory();
         let refused = refused_patients(&db, &mut memory.refused)?;
+        let (backup_failed, last_backup) = self.backup_state(&db)?;
         drop(db);
         // What is left in `refused` is pending, so it is part of `unsent`.
         let waiting = unsent - memory.refused.len() as u64;
@@ -116,6 +121,8 @@ impl ClinicCore {
             refused,
             clock_wrong: memory.clock_wrong,
             revision: memory.revision,
+            backup_failed,
+            last_backup,
         })
     }
 

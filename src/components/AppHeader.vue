@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdapter } from '../adapters/DataAdapter'
+import { formatIstDate } from '../ist-date'
 import { changes } from '../messages'
 import { saving, searchOpen } from '../shortcuts'
 import AppButton from './AppButton.vue'
@@ -30,6 +31,11 @@ const NOTICES: Record<Notice, string> = {
 const CLOCK_WRONG =
   "This PC's clock is wrong. In Windows Settings, open Time & language, then Date & time, and turn on Set time automatically."
 
+function backupFailed(last: string | null) {
+  const good = last ? `Last good backup: ${formatIstDate(new Date(last))}` : 'There is no backup on this PC yet'
+  return `Backup failed. ${good}. Free some disk space, then close and reopen icmed. If this stays, contact the developer.`
+}
+
 const adapter = useAdapter()
 const route = useRoute()
 const router = useRouter()
@@ -39,7 +45,11 @@ const notice = computed(() => (session.value?.kind === 'unlocked' ? session.valu
 // Only once the status has answered, so the button a banner names is there.
 const banners = computed(() =>
   status.value
-    ? [notice.value && NOTICES[notice.value], status.value.clockWrong && CLOCK_WRONG].filter(Boolean)
+    ? [
+        notice.value && NOTICES[notice.value],
+        status.value.clockWrong && CLOCK_WRONG,
+        status.value.backupFailed && backupFailed(status.value.lastBackup),
+      ].filter(Boolean)
     : [],
 )
 

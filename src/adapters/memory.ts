@@ -70,6 +70,8 @@ export class MemoryAdapter implements DataAdapter {
     secondsSinceSync: 0,
     refused: [],
     clockWrong: false,
+    backupFailed: false,
+    lastBackup: null,
     revision: 0,
   }
   private data: MemoryData
