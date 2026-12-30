@@ -1,9 +1,9 @@
 ---
 phase: "4"
 slug: "cross-unit-sync"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-30"
 ---
 
@@ -68,17 +68,33 @@ The app smoke test runs once in each wave that changes what the real window show
 
 ## Wave 0 Gaps
 All three are made by 04-01 before anything uses them.
-- [ ] Fake server with `push` (keeps rows, newest wins, tie keeps stored, pull by seq) and a hook to hold or refuse a push: `Cloud` in `crates/core/src/sync_tests.rs`, apart from `service_tests::Fake`, which knows one unit only.
-- [ ] Helper that sets up two `ClinicCore`s for `vasna` and `vadodara` on that fake.
-- [ ] `MemoryAdapter.getSyncStatus` / `syncNow` with a settable status.
-- [ ] No framework install needed.
+- [x] Fake server with `push` and a hold/refuse hook: `Cloud` in `crates/core/src/sync_tests.rs` (`cargo test -p icmed-core sync`: 52 passed, 1 ignored)
+- [x] Helper that sets up two `ClinicCore`s for `vasna` and `vadodara` on that fake (exercised by the sync tests above)
+- [x] `MemoryAdapter.getSyncStatus` / `syncNow` with a settable status (`npx vitest run`: 500 passed)
+- [x] No framework install needed.
+
+## Manual-Only Verifications
+
+| Behavior | Requirement | Why Manual | Test Instructions |
+|----------|-------------|------------|-------------------|
+| Offline work syncs with no action once the network returns (criterion 1) | REQ-offline-operation | Needs the real network switched off and on, on a Windows PC | `docs/windows-checklist.md` |
+| Patient and visit appear at the other unit after a 30-60 s sync cycle (criterion 2) | REQ-cross-unit-sync | Needs two PCs | `docs/windows-checklist.md` |
+| Ignored Rust test: real Worker accepts the Rust push body | REQ-cross-unit-sync | Needs a running Worker (`node scripts/core-integration.mjs`) | run by hand |
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all missing references
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all missing references
 - [ ] No watch-mode flags
 - [ ] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending
+
+## Validation Audit 2026-12-30
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
