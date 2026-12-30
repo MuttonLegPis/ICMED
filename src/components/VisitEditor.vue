@@ -7,6 +7,7 @@ import { formatIstDate, istToday } from '../ist-date'
 import { BAD_VISIT_DATE, boxTooLong, TEXT_NOT_ADDED, VISIT_NOT_SAVED } from '../messages'
 import { append, BOX_LIMIT, bullet, plainText, sanitize } from '../rich-text'
 import { useSession } from '../session'
+import { useShortcut } from '../shortcuts'
 import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
@@ -147,6 +148,25 @@ async function flush() {
   while (ok && kept !== typed) ok = await save()
   return ok
 }
+
+// What Ctrl+S reads out. The automatic saves stay silent.
+const spoken = ref('')
+
+// Ctrl+S answers also when there was nothing to write, which write() does not.
+useShortcut('save', async () => {
+  spoken.value = ''
+  if (!(await flush()) || !stored) return
+  // The date on screen is not the stored one.
+  if (badDate.value) {
+    status.value = ''
+    return
+  }
+  status.value = 'saved'
+  // Later: with nothing to write, emptying and filling would otherwise be one change and not read again.
+  setTimeout(() => {
+    if (kept === typed) spoken.value = 'Saved'
+  }, 100)
+})
 
 // Leaving a box or the window saves at once. The timer alone already bounds the wait.
 function saveNow() {
@@ -394,6 +414,7 @@ defineExpose({ flush, finish, focus })
       />
       <p v-if="refused[key]" class="failed" role="alert">{{ TEXT_NOT_ADDED }}</p>
     </div>
+    <p class="visually-hidden" role="status">{{ spoken }}</p>
     <AppDialog v-if="asking" title="This visit is not saved" @close="answer(false)">
       <p>If you leave now, the text typed since the last save will be lost.</p>
       <!-- "Stay on this page" is first, so the dialog focuses it. -->

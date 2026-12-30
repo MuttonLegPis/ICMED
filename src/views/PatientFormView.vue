@@ -14,7 +14,7 @@ import { istToday } from '../ist-date'
 import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
 import { currentAge } from '../patient'
 import { useSession } from '../session'
-import { saving } from '../shortcuts'
+import { saving, useShortcut } from '../shortcuts'
 
 const GENDERS = { male: 'Male', female: 'Female', other: 'Other' }
 
@@ -153,6 +153,11 @@ async function save() {
   // Replace, so Back from the case file does not return to the filled form.
   await router.replace({ name: 'patient', params: { id: saved } })
 }
+
+// Ctrl+S is the Save button. An edit has one only once its fields are filled in.
+useShortcut('save', () => {
+  if (!id || patient.value) save()
+})
 
 function openMatch(patient: Patient) {
   done = true
