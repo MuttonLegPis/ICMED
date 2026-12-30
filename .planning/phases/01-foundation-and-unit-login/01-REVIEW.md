@@ -1,213 +1,165 @@
 ---
 phase: 01-foundation-and-unit-login
-reviewed: 2026-12-28T08:39:00Z
+reviewed: 2026-12-30T11:41:08Z
 depth: standard
-files_reviewed: 95
+files_reviewed: 58
 files_reviewed_list:
-  - .gitattributes
-  - .gitignore
-  - Cargo.toml
-  - crates/core/Cargo.toml
-  - crates/core/migrations/0001_initial.sql
-  - crates/core/src/auth/credentials.rs
-  - crates/core/src/auth/mod.rs
   - crates/core/src/auth/service.rs
   - crates/core/src/auth/service_tests.rs
-  - crates/core/src/db.rs
-  - crates/core/src/error.rs
   - crates/core/src/lib.rs
   - crates/core/src/model.rs
+  - crates/core/src/patients.rs
   - crates/core/src/server.rs
-  - crates/core/src/session.rs
   - crates/core/src/sync.rs
+  - crates/core/src/sync_tests.rs
   - crates/core/src/time.rs
+  - crates/core/src/visits.rs
   - crates/core/tests/worker_integration.rs
-  - index.html
-  - package.json
-  - scripts/account.mjs
-  - scripts/account.test.mjs
-  - scripts/app-smoke.mjs
-  - scripts/core-integration.mjs
-  - scripts/dev-env.sh
-  - scripts/smoke.mjs
-  - scripts/smoke.test.mjs
-  - scripts/wrangler.mjs
-  - src-tauri/Cargo.toml
-  - src-tauri/api-url.txt
-  - src-tauri/app-icon.svg
-  - src-tauri/build.rs
-  - src-tauri/capabilities/default.json
   - src-tauri/src/commands.rs
   - src-tauri/src/lib.rs
-  - src-tauri/src/main.rs
+  - src-tauri/capabilities/default.json
   - src-tauri/tauri.conf.json
-  - src/App.test.ts
-  - src/App.vue
   - src/adapters/DataAdapter.ts
+  - src/adapters/desktop.ts
+  - src/adapters/memory.ts
   - src/adapters/adapters.test.ts
   - src/adapters/desktop.test.ts
-  - src/adapters/desktop.ts
-  - src/adapters/index.ts
-  - src/adapters/memory.ts
-  - src/components/AppButton.vue
+  - src/App.vue
+  - src/App.test.ts
+  - src/before-close.ts
   - src/components/AppDialog.vue
   - src/components/AppHeader.vue
-  - src/components/AuthCard.vue
-  - src/components/EmptyState.vue
-  - src/components/NoticeBanner.vue
+  - src/components/MatchPanel.vue
+  - src/components/PasswordDialog.vue
   - src/components/PasswordField.vue
-  - src/components/ResetDialog.test.ts
-  - src/components/ResetDialog.vue
+  - src/components/PatientCode.vue
+  - src/components/PatientDetails.vue
+  - src/components/PatientTable.vue
+  - src/components/RefreshNotice.vue
   - src/components/TextField.vue
-  - src/components/form-components.test.ts
-  - src/components/shell-components.test.ts
-  - src/ist-date.test.ts
-  - src/ist-date.ts
-  - src/main.ts
+  - src/components/VisitCard.vue
+  - src/components/VisitEditor.vue
+  - src/components/VisitList.vue
+  - src/home-state.ts
   - src/messages.ts
+  - src/patient.ts
+  - src/rich-text.ts
   - src/router.ts
-  - src/session.ts
-  - src/styles/base.css
-  - src/styles/print.css
-  - src/styles/tokens.css
-  - src/types/session.ts
+  - src/sync-status.ts
+  - src/ist-date.ts
+  - src/views/CaseFileView.vue
   - src/views/HomeView.vue
-  - src/views/LoginView.test.ts
-  - src/views/LoginView.vue
-  - src/views/SetupView.test.ts
+  - src/views/PatientFormView.vue
   - src/views/SetupView.vue
-  - src/views/StartupErrorView.vue
-  - src/vite-env.d.ts
-  - tsconfig.json
-  - vite.config.ts
-  - vitest.config.ts
-  - worker/.dev.vars.example
-  - worker/migrations/0001_initial.sql
-  - worker/package.json
-  - worker/src/auth.ts
-  - worker/src/index.ts
-  - worker/src/password.ts
+  - src/styles/base.css
+  - src/styles/tokens.css
   - worker/src/schema.ts
-  - worker/src/sync.ts
-  - worker/test/app.test.ts
-  - worker/test/apply-migrations.ts
-  - worker/test/auth.test.ts
-  - worker/test/helpers.ts
   - worker/test/paging.test.ts
-  - worker/test/schema.test.ts
-  - worker/test/sync.test.ts
-  - worker/tsconfig.json
-  - worker/vitest.config.ts
-  - worker/wrangler.jsonc
+  - scripts/account.mjs
+  - scripts/app-smoke.mjs
+  - scripts/smoke.mjs
+  - docs/windows-checklist.md
+  - CLAUDE.md
+  - vitest.config.ts
+  - .gitattributes
 findings:
   critical: 0
-  warning: 4
-  info: 6
-  total: 10
+  warning: 2
+  info: 4
+  total: 6
   necessity: 0
 status: issues_found
 ---
 
 # Phase 1: Code Review Report
 
-**Reviewed:** 2026-12-28T08:39:00Z
+**Reviewed:** 2026-12-30T11:41:08Z
 **Depth:** standard
-**Files Reviewed:** 95
+**Files Reviewed:** 58
 **Status:** issues_found
 
 ## Summary
 
-No blocker was found. Session locking, lockout counting, push/pull sequencing, the transactional page apply and the reset rename path held up when traced. Four warnings: a free-plan CPU risk on pull that real data has not tested, a setup error that blames the internet for local database faults, a login message that tells the user to wait when waiting is not needed, and script tests that no verify command runs.
+No blocker was found. Two warnings and four info items are new against the current code. The worker and the Rust core were traced across module boundaries: the sync pass (push settle, pull upsert, cursor and page transaction), the session lock order, the login lockout statement, the reset rename path, the stamp macro and the account script SQL all held up. The rich-text sanitizer holds: every `v-html` and every `insertHTML` call takes its input through `sanitize`, which builds new elements with no attributes.
 
-This was a read-only review. No tests or builds were run and Cloudflare was not contacted.
+Status of the prior pass (01-REVIEW.pass-1.md) against the current code:
+- WR-01 (page size) is fixed: `PULL_MAX_ROWS` is 100 (`worker/src/schema.ts:8`).
+- WR-02 (setup reports a local fault as a network fault) is fixed: `begin_setup` propagates local errors with `?` (`crates/core/src/auth/service.rs:273-277`).
+- WR-03 (wrong-password lockout message) is fixed: a locked server with an intact local hash reports `WrongPassword` (`service.rs:376-380`).
+- WR-04 (script tests outside verify) is fixed: `verify:web` runs `scripts/account.test.mjs` and `scripts/smoke.test.mjs` (`package.json:12`).
+- IN-01 through IN-06 are still present and are not repeated here.
 
-The removed password minimum (accepted risk R-09) and the items in 01-UI-REVIEW.md are not repeated.
+Deliberately not flagged: the fast salted SHA-256 for passwords (accepted risk R-10), the 15-minute lockout that a third party can trigger (R-01), the removed password minimum (R-09), and cross-unit visibility of records (D-03 and plan 01-05 make this intentional, so the local database holding both units is expected).
+
+Coverage: standard depth, but not every listed file was read line by line. The components AppDialog, AppHeader, MatchPanel, PasswordDialog, PasswordField, PatientDetails, PatientTable, RefreshNotice, TextField and VisitCard were searched, not read. VisitEditor and VisitList were read in part, and patients.rs and visits.rs were read only up to their test modules. CaseFileView, messages.ts, the test suites, the styles, app-smoke.mjs, smoke.mjs and the Windows checklist were not read in full. The configuration header says 76 files, but the required-reading block lists 56 paths; those 56 plus `vitest.config.ts` and `.gitattributes` make up the list above. Manifests and lockfiles were used as context only.
+
+The necessity reference was read and no finding meets its evidence rule, so `necessity` is 0.
+
+No tests or builds were run and Cloudflare was not contacted.
 
 ## Warnings
 
-### WR-01: A 500-row pull is unproven against the 10 ms CPU limit, and setup cannot ask for less
+### WR-05: The Worker takes `clinic_id` from the pushed row and never checks it against the token
 
-**File:** `worker/src/schema.ts:8`, `crates/core/src/auth/service.rs:256`, `scripts/smoke.mjs:63`
-**Issue:** The only CPU figures for a 500-row pull (7-8 ms of 10, 01-09-SUMMARY) come from rows whose only note is `<p>made-up</p>`. Real Complain, Treatment and Footnote text makes each page far larger to read and serialise. The page size is fixed in the Worker, the client has no `limit` parameter, and `download` restarts at 0 on every attempt. If a full page of real notes exceeds the limit, a replaced PC (D-04) fails with `download_failed` every time. The 30 s pull timeout has the same all-or-nothing effect on a slow link. Nothing is lost on the server, and production holds no records yet, so this is latent. It is not measured either way.
-
-On writes: a push is one D1 batch, so a CPU kill leaves all its rows written or none. The push client (Phase 4) must keep rows `pending` until the server confirms them.
-
-**Fix:** Lower the page size. The Rust client already follows `has_more`, so it needs no change; the expected page sizes in `worker/test/paging.test.ts` do.
+**File:** `worker/src/sync.ts:35-38`, `worker/src/auth.ts:113`
+**Issue:** `requireToken` sets `clinicId` from the user row, and nothing reads it (`grep clinicId worker/src` finds only the two set lines). `/sync/push` binds every column of each change, `clinic_id` included, and the insert keeps it. A PC signed in as Vasna can therefore create a patient or visit labelled `vadodara`. That row then appears in Vadodara's recent list, because `list_recent_patients` filters on `clinic_id` (`crates/core/src/patients.rs:355`), and it is pulled to every Vadodara PC, while carrying a `VAS-` code. Editing an existing row of the other unit must keep working (plan 01-05), so the check belongs only on rows the server does not have yet. Severity is WARNING because the effect is the unit label of new rows; the server already lets any token holder edit any row.
+**Fix:** Before the batch, read which `(table, id)` pairs already exist, using the same `json_each` lookup the rejected-row path uses. Then reject a batch that creates a row naming another unit:
 ```ts
-export const PULL_MAX_ROWS = 100
+const clinicId = c.get('clinicId')
+// An existing row keeps its unit (the upsert never sets clinic_id), so only a new row must name the caller's unit.
+const foreign = changes.some(
+  ({ table, row }) => row.clinic_id !== clinicId && !existing.has(`${table} ${row.id}`),
+)
+if (foreign) return c.json({ error: 'invalid_request' }, 400)
 ```
-Then measure on staging with notes of realistic length before visits accumulate.
+This adds one read per push, which matters on the 10 ms CPU plan that `worker/src/schema.ts:4` describes; measure it on staging.
 
-### WR-02: A local database fault during setup is reported as a network failure
+### WR-06: Offset paging on Home repeats rows when another PC registers a patient
 
-**File:** `crates/core/src/auth/service.rs:235-236`
-**Issue:** `begin_setup` maps every error from `download` to `DownloadFailed`. `download` already maps pull errors to that (line 262), so the outer map only rewrites errors from `apply_page`: disk full, a locked file, a constraint violation. The user is told to check the internet connection and retry, which cannot fix it, and since nothing is logged the cause is lost.
-**Fix:**
+**File:** `src/views/HomeView.vue:37-39`, `src/views/HomeView.vue:65`, `crates/core/src/patients.rs:355-356`, `src/components/PatientTable.vue:31`
+**Issue:** `load()` asks for the next page with `OFFSET` equal to the number of rows already shown. `list_recent_patients` sorts by the code number, newest first. When another PC of the same unit registers a patient, its code sorts above the page boundary, so every later offset is one row too small and the last row already shown comes back. The pages are concatenated as `[...prev, ...page]` without de-duplication, and `PatientTable` keys its rows by `patient.id` (`PatientTable.vue:31`), so Vue receives two rows with the same key until the next Refresh.
+**Fix:** Use keyset paging on the last row shown, which keeps the same order and needs no offset:
 ```rust
-self.download(login.token.expose(), on_progress)?;
+"{SELECT_PATIENT} AND p.clinic_id = ?1 \
+ AND (CAST(substr(p.patient_code, 5) AS INTEGER), p.id) < (?2, ?3) \
+ ORDER BY CAST(substr(p.patient_code, 5) AS INTEGER) DESC, p.id DESC LIMIT ?4"
 ```
-
-### WR-03: "Wait 15 minutes" is shown when the right password would open the app at once
-
-**File:** `crates/core/src/auth/service.rs:330`, `src/messages.ts`
-**Issue:** At the daily login, a mistyped password fails the local check and goes to the server. If the account is locked there (after ten typos, or by anyone on the public API, R-01), the screen says "Too many wrong attempts. Wait 15 minutes, then try again." The lock does not affect the local check, so retyping correctly works immediately. A doctor who believes the message waits with patients in front of them. The current test asserts this behaviour.
-**Fix:** Report a lockout only when the server is the only way in, and update `a_wrong_password_reports_what_the_server_said`.
-```rust
-ServerError::LockedOut if account.password_invalidated => CoreError::LockedOut,
-_ if account.password_invalidated => CoreError::PasswordChangedOffline,
-_ => CoreError::WrongPasswordOffline,
-```
-The offline wording mentions the internet. A plain "Wrong password" code for the locked case would read better.
-
-### WR-04: The script tests are not part of any verify command
-
-**File:** `package.json:9-13`, `vitest.config.ts:6`
-**Issue:** `npm test` includes only `src/**/*.test.ts`, and the worker suite runs only `worker/`. `scripts/account.test.mjs` and `scripts/smoke.test.mjs` never run under `npm run verify`. They guard the hash rule shared with the Worker and the check that keeps test rows out of production (T-01-20), so either can break while verify stays green.
-**Fix:**
-```json
-"verify:web": "npm run build && node --test scripts/account.test.mjs scripts/smoke.test.mjs && npm test && npm --prefix worker run typecheck && npm --prefix worker test"
-```
+Pass the last row's code number and id from `HomeView.vue`. Note that `patient_code` is nullable in the schema (`worker/src/schema.ts:30`). A NULL code makes the row comparison unknown, so such a row would drop out of every page after the first; coalesce the key to a sentinel, or keep `OFFSET` for that case.
 
 ## Info
 
-### IN-01: The account script does not pin the production environment
+### IN-07: `core:window:allow-destroy` is granted but nothing uses it
 
-**File:** `scripts/account.mjs:15`
-**Issue:** `docs/cloudflare-setup.md:70-75` uses `--env=""` for every live command; the script passes only `--remote`. A `CLOUDFLARE_ENV` variable left in the shell could redirect `--production` while the script still reports production. Wrangler's handling of that variable was not checked here.
-**Fix:** `production: ['--env', '', '--remote']`
+**File:** `src-tauri/capabilities/default.json:6`
+**Issue:** No code in `src/` or `src-tauri/src/` calls the window's destroy method. The close path goes through `onCloseRequested` (`src/adapters/desktop.ts:62-66`), and `close_app` calls `app.exit`. The permission would let the page destroy the window without passing through the unsent-changes check, which is more than the app needs.
+**Fix:** Change the permissions to `["core:default"]`, then confirm in the installed build that closing with unsent changes still asks the question (see `docs/windows-checklist.md`).
 
-### IN-02: A leftover `ICMED_API_URL` silently changes the server built into the installer
+### IN-08: The page infers whether a session can sync from `notice === null`
 
-**File:** `src-tauri/build.rs:13`
-**Issue:** In a release build the variable overrides `api-url.txt`, and only `https://` is checked. An installer built with it set to staging would put patient records there.
-**Fix:** Print `cargo:warning=server address: {url}` in release builds, or ignore the variable for release.
+**File:** `src/App.vue:62`
+**Issue:** The close prompt decides whether a session can sync with `session.value.notice === null`. The core decides with `has_password()` (`crates/core/src/auth/service.rs:215`). The two agree today: a session has a password exactly when it has no notice (`service.rs:339-344`, `398-403`, and the refused-token path at `service.rs:456-462` clears the password while setting a notice). A new notice value would change the close prompt without any test failing.
+**Fix:** Send the fact instead of inferring it. Add `canSync: bool` to the `unlocked` variant in `crates/core/src/session.rs` (set from `password.is_some()`) and in `src/types/session.ts`, then read `session.value.canSync` in `App.vue`. Update the serialization test in `session.rs`.
 
-### IN-03: Scripts do nothing, with exit code 0, on Node older than 24.2
+### IN-09: Invalid input and missing rows are reported as `internal`
 
-**File:** `scripts/account.mjs:128`, `scripts/smoke.mjs:158`
-**Issue:** `import.meta.main` is undefined there, so `main()` is skipped. No `engines` field states the requirement. A password reset would appear to run.
-**Fix:** Fail loudly when `import.meta.main === undefined`, and add `engines` to `package.json`.
+**File:** `crates/core/src/patients.rs:230`, `crates/core/src/visits.rs:94`, `crates/core/src/visits.rs:126`, `crates/core/src/patients.rs:330`
+**Issue:** `clean`, `check`, the visit date range and the update of a missing or trashed patient all return `CoreError::Internal`. The page maps that to the generic `internal` code (`src/adapters/desktop.ts:14-18`). The page validates most fields first, so users rarely see it, but when a bad value slips past the page it is reported as a fault, and a bug report cannot tell bad input from a broken install.
+**Fix:** Add `CoreError::InvalidInput` (code `invalid_input`) for the three validation sites and `CoreError::NotFound` (code `not_found`) for the missing-row case. Add both codes to `ADAPTER_ERROR_CODES` in `src/adapters/DataAdapter.ts`.
 
-### IN-04: The staging guard accepts any domain whose first label matches
+### IN-10: `save_visit` writes even when nothing changed, unlike `update_patient`
 
-**File:** `scripts/smoke.mjs:25`
-**Issue:** `https://icmed-api-staging.anything.example` passes and receives the freshly seeded staging password.
-**Fix:** Also require `target.hostname.endsWith('.workers.dev')`.
-
-### IN-05: The records and their kept copies sit in the folder the uninstaller can delete
-
-**File:** `src-tauri/src/lib.rs:35`
-**Issue:** `clinic.db` and the `clinic-reset-*.db` copies are in the app's local data folder. `docs/windows-checklist.md:97` notes that uninstall offers to delete application data. Ticking it would remove unsynced records. Nothing writes visits in Phase 1.
-**Fix:** Before visits can be written, move the database outside the identifier folder, or keep the planned backups elsewhere.
-
-### IN-06: Values set or enabled but never used
-
-**File:** `worker/src/auth.ts:10,112-113`, `crates/core/Cargo.toml:15`
-**Issue:** `userId` and `clinicId` are set on the context and never read. The rusqlite `backup` feature has no caller. Both may be meant for later phases.
-**Fix:** Remove them until a caller exists.
+**File:** `crates/core/src/visits.rs:58-70`
+**Issue:** `update_patient` writes nothing when no value changed, and says why: "so it can never beat the other unit's edit" (`crates/core/src/patients.rs:283-285`). The `SAVE` statement has no such guard. Every call sets `updated_at` to now and `sync_status = 'pending'`, so a save of unchanged text from a PC that has not pulled yet overrides the other PC's newer edit under last-edit-wins. The editor avoids this today (`src/components/VisitEditor.vue:99` compares with the last written copy), so no current path triggers it, but the core does not enforce the rule it documents for patients.
+**Fix:** Add the same guard to the upsert's `WHERE` clause, and return the stored row when nothing changed instead of failing, as `update_patient` does with its `EXISTS` check:
+```sql
+... WHERE visits.deleted_at IS NULL AND visits.case_file_id = excluded.case_file_id
+  AND (visits.visit_date IS NOT excluded.visit_date OR visits.complain IS NOT excluded.complain
+       OR visits.treatment IS NOT excluded.treatment OR visits.footnote IS NOT excluded.footnote)
+```
+The guard applies only to the conflict branch, so a new visit still inserts.
 
 ---
 
-_Reviewed: 2026-12-28T08:39:00Z_
+_Reviewed: 2026-12-30T11:41:08Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
