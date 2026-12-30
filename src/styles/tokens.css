@@ -10,7 +10,8 @@
 
   --control-height: 40px;
   --box-min-height: 80px;
-  --header-height: 48px;
+  --header-min-height: 48px; /* one line of the header */
+  --header-height: var(--header-min-height); /* the measured height, set by the header */
   --bar-height: 0px; /* set by the case file */
   --toolbar-height: 0px; /* set by the writing card */
   --card-width: 400px;

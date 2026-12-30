@@ -13,6 +13,13 @@ import { UNIT_NAMES, type ClinicId, type Notice } from '../types/session'
 
 defineProps<{ clinicId: ClinicId }>()
 
+// The header may wrap, so what sticks below it needs its real height. Not cleared on unmount:
+// the next screen's header mounts first and has already set it.
+const header = ref<HTMLElement>()
+const resized = new ResizeObserver(() =>
+  document.documentElement.style.setProperty('--header-height', `${header.value?.offsetHeight ?? 0}px`),
+)
+
 // A session with a notice has no password, so it cannot sync (D-02).
 const NOTICES: Record<Notice, string> = {
   recovery_session:
@@ -49,12 +56,14 @@ async function read() {
 }
 
 onMounted(() => {
+  resized.observe(header.value!)
   void read()
   timer = setInterval(read, 1000)
 })
 onUnmounted(() => {
   shown = false
   clearInterval(timer)
+  resized.disconnect()
 })
 
 const pressing = ref(false)
@@ -117,7 +126,7 @@ const refused = computed(() => {
 </script>
 
 <template>
-  <header>
+  <header ref="header">
     <span class="unit">{{ UNIT_NAMES[clinicId] }} Unit</span>
     <div class="buttons">
       <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it. -->
@@ -185,9 +194,9 @@ header {
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-md);
-  height: var(--header-height);
+  column-gap: var(--space-md);
   padding: 0 var(--space-lg);
   background: var(--color-dominant);
   border-bottom: var(--accent-line-width) solid var(--color-accent);
@@ -198,6 +207,13 @@ header {
   display: flex;
   flex-shrink: 0;
   gap: var(--space-sm);
+}
+
+/* Each line of the header is this high, so one line with its border is the minimum height. */
+.buttons,
+.sync {
+  align-items: center;
+  min-height: calc(var(--header-min-height) - var(--accent-line-width));
 }
 
 .buttons [aria-current] {
