@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { Patient } from '../adapters/DataAdapter'
-import { ageText, GENDER_LABELS } from '../patient'
+import type { CaseFileRow, CaseFileSort } from '../adapters/DataAdapter'
+import { formatShortDate } from '../ist-date'
+import { UNIT_NAMES } from '../types/session'
 import PatientCode from './PatientCode.vue'
 
-defineProps<{ patients: Patient[] }>()
-const emit = defineEmits<{ open: [patient: Patient] }>()
+const COLUMNS: Record<CaseFileSort, string> = { name: 'Name', code: 'Code', lastVisit: 'Last visit', unit: 'Unit' }
+
+defineProps<{ patients: CaseFileRow[]; sort: CaseFileSort; descending: boolean }>()
+const emit = defineEmits<{ open: [patient: CaseFileRow]; sort: [column: CaseFileSort] }>()
+
+const date = (text: string) => formatShortDate(new Date(text))
 
 const table = ref<HTMLTableElement>()
 /** Focuses a patient's name without moving the page. */
@@ -20,21 +25,33 @@ defineExpose({ focus })
   <table ref="table">
     <thead>
       <tr>
-        <th scope="col">Code</th>
-        <th scope="col">Name</th>
-        <th scope="col">Age</th>
-        <th scope="col">Gender</th>
+        <th
+          v-for="(label, column) in COLUMNS"
+          :key="column"
+          scope="col"
+          :class="column"
+          :aria-sort="column === sort ? (descending ? 'descending' : 'ascending') : undefined"
+        >
+          <button type="button" @click="emit('sort', column)">
+            {{ label }}<span v-if="column === sort" class="arrow" aria-hidden="true">{{ descending ? '▼' : '▲' }}</span>
+          </button>
+        </th>
       </tr>
     </thead>
     <tbody>
       <!-- The click is on the row only: one from the name, mouse or keyboard, bubbles to it. -->
       <tr v-for="patient in patients" :key="patient.id" @click="emit('open', patient)">
-        <td><PatientCode :patient="patient" /></td>
         <td class="name">
           <button type="button" :data-id="patient.id">{{ patient.fullName }}</button>
         </td>
-        <td>{{ ageText(patient) }}</td>
-        <td>{{ GENDER_LABELS[patient.gender] }}</td>
+        <td><PatientCode :patient="patient" /></td>
+        <td>
+          <template v-if="patient.lastVisit">{{ date(patient.lastVisit) }}</template>
+          <span v-else class="muted">
+            {{ patient.openedDate ? `No visits (registered ${date(patient.openedDate)})` : 'No visits' }}
+          </span>
+        </td>
+        <td>{{ UNIT_NAMES[patient.clinicId] }}</td>
       </tr>
     </tbody>
   </table>
@@ -55,8 +72,17 @@ td {
 }
 
 th {
+  padding-block: 0;
   color: var(--color-text-muted);
   font-weight: var(--label-weight);
+}
+
+th button {
+  height: var(--control-height);
+}
+
+.arrow {
+  margin-left: var(--space-sm);
 }
 
 tbody tr {
@@ -73,6 +99,10 @@ tbody tr:hover {
   width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--color-text-muted);
 }
 
 button {

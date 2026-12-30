@@ -7,6 +7,7 @@ import AppDialog from '../components/AppDialog.vue'
 import AppHeader from '../components/AppHeader.vue'
 import MatchPanel from '../components/MatchPanel.vue'
 import PatientCode from '../components/PatientCode.vue'
+import SegmentedControl from '../components/SegmentedControl.vue'
 import TextField from '../components/TextField.vue'
 import { istToday } from '../ist-date'
 import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
@@ -30,7 +31,7 @@ const form = reactive({ name: '', gender: '', age: '', phone: '', address: '' })
 const errors = reactive({ name: '', gender: '', age: '' })
 const nameField = ref<InstanceType<typeof TextField>>()
 const ageField = ref<InstanceType<typeof TextField>>()
-const genderGroup = ref<HTMLFieldSetElement>()
+const genderGroup = ref<{ focus(): void }>()
 const matchPanel = ref<InstanceType<typeof MatchPanel>>()
 const genderErrorId = useId()
 const busy = ref(false)
@@ -109,7 +110,7 @@ async function save() {
     // So the message is linked to the field before focus reads it out.
     await nextTick()
     if (errors.name) nameField.value?.focus()
-    else if (errors.gender) genderGroup.value?.querySelector('input')?.focus()
+    else if (errors.gender) genderGroup.value?.focus()
     else ageField.value?.focus()
     return
   }
@@ -185,16 +186,16 @@ function submitOnEnter(event: KeyboardEvent) {
             spellcheck="false"
             maxlength="200"
           />
-          <fieldset ref="genderGroup" :disabled="busy" :aria-describedby="errors.gender ? genderErrorId : undefined">
-            <legend>Gender</legend>
-            <div class="genders">
-              <label v-for="(text, value) in GENDERS" :key="value">
-                <input v-model="form.gender" type="radio" name="gender" :value="value" />
-                <span>{{ text }}</span>
-              </label>
-            </div>
+          <SegmentedControl
+            ref="genderGroup"
+            v-model="form.gender"
+            :options="GENDERS"
+            legend="Gender"
+            :disabled="busy"
+            :aria-describedby="errors.gender ? genderErrorId : undefined"
+          >
             <p v-if="errors.gender" :id="genderErrorId" class="error gender-error">{{ errors.gender }}</p>
-          </fieldset>
+          </SegmentedControl>
           <TextField
             ref="ageField"
             v-model="form.age"
@@ -301,79 +302,6 @@ form {
 .matches {
   flex: 1;
   min-width: var(--panel-min-width);
-}
-
-fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-legend {
-  margin-bottom: var(--space-xs);
-  padding: 0;
-  font-weight: var(--label-weight);
-}
-
-.genders {
-  display: flex;
-}
-
-.genders label {
-  position: relative;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  height: var(--control-height);
-  border: var(--border-width) solid var(--color-input-border);
-  font-weight: var(--label-weight);
-  cursor: pointer;
-}
-
-.genders label + label {
-  border-left: 0;
-}
-
-.genders label:first-child {
-  border-radius: var(--radius-control) 0 0 var(--radius-control);
-}
-
-.genders label:last-child {
-  border-radius: 0 var(--radius-control) var(--radius-control) 0;
-}
-
-/* Hidden from sight, still focusable and operated by the arrow keys. */
-.genders input {
-  position: absolute;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.genders label:has(:checked) {
-  background: var(--color-secondary);
-}
-
-/* An overlay, so the text does not move and forced colours still show it. */
-.genders label:has(:checked)::after {
-  content: '';
-  position: absolute;
-  inset: calc(-1 * var(--border-width));
-  border: var(--accent-line-width) solid var(--color-accent);
-  border-radius: inherit;
-}
-
-.genders label:has(:focus-visible) {
-  z-index: 1;
-  outline: var(--focus-width) solid var(--color-accent);
-  outline-offset: var(--focus-offset);
-}
-
-fieldset:disabled label {
-  opacity: var(--disabled-opacity);
-  cursor: default;
 }
 
 .error {
