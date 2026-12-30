@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 05
 current_phase_name: Finding and Navigating
 status: executing
-stopped_at: Completed 05-05-PLAN.md
-last_updated: "2026-12-30T16:27:44.936Z"
+stopped_at: Completed 05-06-PLAN.md
+last_updated: "2026-12-30T16:36:31.396Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 05 execution started
-state_head: 987214c610162276eeaa51ac838fe60989813226
+state_head: f2c10792ab8e5e0a3e943a002c0fc4eb908ac181
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 37
-  completed_plans: 35
+  completed_plans: 36
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 05 (Finding and Navigating) — EXECUTING
-Plan: 6 of 7
+Plan: 7 of 7
 Status: In progress
 Last activity: 2026-12-30 — Phase 05 execution started
 
@@ -88,6 +88,7 @@ Progress: [███████░░░] 67%
 | Phase 05 P03 | 19 min | 2 tasks | 11 files |
 | Phase 05 P04 | 11 min | 2 tasks | 18 files |
 | Phase 05 P05 | 10 min | 3 tasks | 17 files |
+| Phase 05 P06 | 9 min | 2 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -159,6 +160,8 @@ Recent decisions affecting current work:
 - [Phase 05]: When India's day changes, yesterday's rows are removed before the new read, so a failed read shows the error with no rows
 - [Phase 05]: An answer for Today that arrives after midnight is discarded and asked for again
 - [Phase 05]: The core reads today's visits without joining patients and skips a row whose patient is trashed or not arrived
+- [Phase 05]: 05-06: a screen registers Ctrl+N and Ctrl+S with useShortcut; App.vue has the only listener
+- [Phase 05]: 05-06: Ctrl+S on a bad date clears the visit status, so Saved does not stand beside an unstored date
 
 ### Pending Todos
 
@@ -193,6 +196,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T16:27:44.417Z
-Stopped at: Completed 05-05-PLAN.md
+Last session: 2026-12-30T16:36:30.848Z
+Stopped at: Completed 05-06-PLAN.md
 Resume file: None
