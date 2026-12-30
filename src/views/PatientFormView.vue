@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppDialog from '../components/AppDialog.vue'
@@ -53,11 +53,13 @@ const answer = ref<(leave: boolean) => void>()
 
 const changed = () => Object.entries(opened).some(([key, value]) => form[key as keyof typeof opened] !== value)
 
-onBeforeRouteLeave(() => {
+function guard() {
   // A locked app must not be held on this screen.
   if (!changed() || done || session.value?.kind !== 'unlocked') return true
   return new Promise<boolean>((resolve) => (answer.value = resolve))
-})
+}
+onBeforeRouteLeave(guard)
+onBeforeRouteUpdate(guard) // another patient is the same route with another id
 
 // The fields appear only once they are filled in, so blanks can never be saved over a patient.
 onMounted(async () => {

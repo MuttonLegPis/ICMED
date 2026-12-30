@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useAdapter, type Visit } from '../adapters/DataAdapter'
 import { setBeforeClose } from '../before-close'
 import { formatIstDate, istToday } from '../ist-date'
@@ -308,7 +308,9 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', hidden)
   window.removeEventListener('blur', saveNow)
 })
-onBeforeRouteLeave(() => mayLeave('Leave without saving'))
+const guard = () => mayLeave('Leave without saving')
+onBeforeRouteLeave(guard)
+onBeforeRouteUpdate(guard) // another patient is the same route with another id
 
 /** For Done and for opening another card: also false, with focus on the date, while the date is bad. */
 async function finish() {
