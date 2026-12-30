@@ -1,12 +1,15 @@
 //! Visit notes. The unit and the case file are decided here, never by the page.
 
+use std::collections::HashMap;
+
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 use uuid::{Uuid, Variant};
 
 use crate::{
     ClinicCore, CoreError, PatientRecord,
-    time::{ist_today, newer_stamp, now_utc, on_ist_date},
+    patients::patient_by_id,
+    time::{ist_day_range, ist_today, newer_stamp, now_utc, on_ist_date},
 };
 
 // The Worker's limit (worker/src/schema.ts), in UTF-16 units: a longer box could never sync.
@@ -70,6 +73,14 @@ const LIST: &str = concat!(
      WHERE c.patient_id = ?1 AND v.deleted_at IS NULL ORDER BY v.visit_date DESC, v.id DESC"
 );
 
+// Each visit of a time range with its own unit, so the unit filter never goes by the patient's.
+const TODAY: &str = "\
+    SELECT c.patient_id, v.clinic_id, v.visit_date, coalesce(v.treatment, '') AS treatment \
+    FROM visits v JOIN case_files c ON c.id = v.case_file_id \
+    WHERE v.visit_date >= ?1 AND v.visit_date < ?2 AND v.deleted_at IS NULL \
+      AND (?3 IS NULL OR v.clinic_id = ?3) \
+    ORDER BY v.visit_date DESC, v.id DESC";
+
 // One statement, so an interrupted save changes nothing. It never changes the unit or the case file.
 const SAVE: &str = concat!(
     "INSERT INTO visits (id, clinic_id, updated_at, case_file_id, visit_date, complain, treatment, footnote) \
@@ -122,8 +133,39 @@ impl ClinicCore {
 
     /// Who was seen today in India, one row per patient, newest first. The unit is the visit's.
     pub fn list_todays_visits(&self, unit: Option<&str>) -> Result<Vec<TodayRow>, CoreError> {
-        let _ = unit;
-        Ok(Vec::new())
+        // Only for the session check: a locked app answers nothing.
+        self.new_row_meta()?;
+        let (start, end) = ist_day_range(&ist_today())?;
+        let db = self.db();
+        let mut query = db.prepare(TODAY)?;
+        let mut rows = query.query(params![start, end, unit])?;
+        let mut today: Vec<TodayRow> = Vec::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        while let Some(row) = rows.next()? {
+            let patient_id: String = row.get("patient_id")?;
+            let unit: String = row.get("clinic_id")?;
+            if let Some(&at) = seen.get(&patient_id) {
+                let row = &mut today[at];
+                row.visit_count += 1;
+                if !row.units.contains(&unit) {
+                    row.units.push(unit);
+                }
+                continue;
+            }
+            // Trashed, or not arrived from the other unit yet.
+            let Some(patient) = patient_by_id(&db, &patient_id)? else {
+                continue;
+            };
+            seen.insert(patient_id, today.len());
+            today.push(TodayRow {
+                patient,
+                visit_date: row.get("visit_date")?,
+                treatment: row.get("treatment")?,
+                visit_count: 1,
+                units: vec![unit],
+            });
+        }
+        Ok(today)
     }
 
     /// Adds the visit, or changes the one with the same id.
@@ -175,7 +217,7 @@ mod tests {
     use crate::{
         PatientInput,
         auth::service::tests::{Fake, Folder, PASSWORD, code, start},
-        time::{ist_day_range, ist_today},
+        time::ist_today,
     };
 
     /// A PC set up for one unit, with none of the fake server's records.

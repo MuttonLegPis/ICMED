@@ -71,7 +71,7 @@ export class DesktopSqliteAdapter implements DataAdapter {
   getPatient = (id: string) => call<Patient>('get_patient', { id })
   searchPatients = (text: string) => call<SearchResults>('search_patients', { text })
   listCaseFiles = (query: CaseFileQuery) => call<CaseFileRow[]>('list_case_files', { query })
-  listTodaysVisits = (unit: ClinicId | null) => call<TodayRow[]>('list_todays_visit', { unit })
+  listTodaysVisits = (unit: ClinicId | null) => call<TodayRow[]>('list_todays_visits', { unit })
   findPatientMatches = (name: string, phone: string) => call<PatientMatches>('find_patient_matches', { name, phone })
   updatePatient = (id: string, input: PatientInput, keepAge: boolean) =>
     call<void>('update_patient', { id, input, keepAge })

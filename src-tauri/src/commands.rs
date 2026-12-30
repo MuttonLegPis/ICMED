@@ -4,7 +4,8 @@ use std::{sync::Arc, thread, time::Duration};
 
 use icmed_core::{
     CaseFileQuery, CaseFileRow, ClinicCore, CoreError, PatientInput, PatientMatches, PatientRecord,
-    SearchResults, SessionState, SetupStarted, SyncStatus, TokenOutcome, VisitInput, VisitRecord,
+    SearchResults, SessionState, SetupStarted, SyncStatus, TodayRow, TokenOutcome, VisitInput,
+    VisitRecord,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -187,6 +188,17 @@ pub async fn list_visits(
     state: State<'_, AppState>,
 ) -> Result<Vec<VisitRecord>, CommandError> {
     blocking(core(&state)?, move |core| core.list_visits(&patient_id)).await
+}
+
+#[tauri::command]
+pub async fn list_todays_visits(
+    unit: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<TodayRow>, CommandError> {
+    blocking(core(&state)?, move |core| {
+        core.list_todays_visits(unit.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]

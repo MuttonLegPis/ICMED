@@ -261,7 +261,23 @@ export class MemoryAdapter implements DataAdapter {
 
   async listTodaysVisits(unit: ClinicId | null): Promise<TodayRow[]> {
     this.check('listTodaysVisits')
-    return []
+    const today = istToday()
+    const rows = new Map<string, TodayRow>()
+    const visits = this.data.visits
+      .filter((v) => (unit === null || v.clinicId === unit) && istToday(new Date(v.visitDate)) === today)
+      .sort(newestVisitFirst)
+    for (const visit of visits) {
+      const row = rows.get(visit.patientId)
+      if (row) {
+        row.visitCount++
+        if (!row.units.includes(visit.clinicId)) row.units.push(visit.clinicId)
+        continue
+      }
+      const patient = this.data.patients.find((p) => p.id === visit.patientId)
+      const { visitDate, treatment, clinicId } = visit
+      if (patient) rows.set(patient.id, { ...patient, visitDate, treatment, visitCount: 1, units: [clinicId] })
+    }
+    return [...rows.values()]
   }
 
   private lastVisit(patientId: string) {

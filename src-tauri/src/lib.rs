@@ -66,6 +66,7 @@ pub fn run() {
             commands::find_patient_matches,
             commands::update_patient,
             commands::list_visits,
+            commands::list_todays_visits,
             commands::save_visit,
             commands::get_sync_status,
             commands::sync_now,

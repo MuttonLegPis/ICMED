@@ -174,6 +174,12 @@ fn patients(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// None when the patient is trashed or has not arrived.
+pub(crate) fn patient_by_id(db: &Connection, id: &str) -> Result<Option<PatientRecord>, CoreError> {
+    let mut query = db.prepare_cached(&format!("{SELECT_PATIENT} AND p.id = ?1"))?;
+    Ok(query.query_row([id], record).optional()?)
+}
+
 /// A name's words in lowercase. Only ASCII punctuation splits, so Gujarati vowel signs stay.
 fn words(name: &str) -> Vec<String> {
     name.to_lowercase()
@@ -549,11 +555,7 @@ impl ClinicCore {
     pub fn get_patient(&self, id: &str) -> Result<PatientRecord, CoreError> {
         // Only for the session check: a locked app answers nothing.
         self.new_row_meta()?;
-        let sql = format!("{SELECT_PATIENT} AND p.id = ?1");
-        self.db()
-            .query_row(&sql, [id], record)
-            .optional()?
-            .ok_or(CoreError::Internal)
+        patient_by_id(&self.db(), id)?.ok_or(CoreError::Internal)
     }
 
     /// Patients of both units who match the typed text. Spaces, hyphens and plus signs do not
