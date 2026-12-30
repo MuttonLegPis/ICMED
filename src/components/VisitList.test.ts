@@ -575,3 +575,132 @@ test('a bad date keeps the card open when another card is opened, with focus on 
   expect(openBoxes(view)).toEqual(['First', '', ''])
   expect(document.activeElement).toBe(dateField(view).element)
 })
+
+// From here on, the other unit writes: straight into the adapter's data, behind the screen's back.
+const storedVisit = (adapter: MemoryAdapter, id: string) => adapter.saved.visits.find((v) => v.id === id)!
+const failedNotice = (view: View) => view.find('.patient-bar [role="status"] .failed')
+const refreshNotice = (view: View) => view.find('.patient-bar [role="status"]')
+
+test('Edit on a card that is out of date opens with the stored text', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  storedVisit(adapter, 'b').complain = 'From Vadodara'
+  await editOn(view, B)
+  expect(openBoxes(view)).toEqual(['From Vadodara', 'Rest', ''])
+})
+
+test("Edit today's visit opens with the stored text", async () => {
+  onThe30th()
+  const adapter = withPatient({ visits: todays() })
+  const { view } = await open(adapter)
+  await press(view, 'New visit')
+  storedVisit(adapter, 'new').complain = 'Added since'
+  await press(view, "Edit today's visit")
+  expect(openBoxes(view)).toEqual(['Added since', '', ''])
+})
+
+test('New visit asks about a visit that the other PC of this unit wrote today', async () => {
+  onThe30th()
+  const adapter = withPatient()
+  const { view } = await open(adapter)
+  adapter.saved.visits.push(stored('v', '2026-12-30T05:00:00.000Z', { complain: 'Other PC' }))
+  await press(view, 'New visit')
+  expect(dialog(view).exists()).toBe(true)
+  expect(boxes(view)).toHaveLength(0)
+})
+
+test.each(['New visit', 'Add second visit'])('%s takes the footnote banner and Repeat from the stored visits', async (way) => {
+  onThe30th()
+  const second = way === 'Add second visit'
+  const adapter = withPatient({ visits: second ? [stored('v', '2026-12-30T05:00:00.000Z')] : [] })
+  const { view } = await open(adapter)
+  const arrive = () =>
+    adapter.saved.visits.push(stored('w', '2026-12-29T05:00:00.000Z', { treatment: 'Steam', footnote: 'Call back' }))
+  if (!second) arrive()
+  await press(view, 'New visit')
+  if (second) {
+    arrive() // while the question is open
+    await press(view, way)
+  }
+  expect(view.get('.reminder').text()).toContain('Call back')
+  expect(button(view, 'Repeat last treatment').exists()).toBe(true)
+})
+
+test('a card closed without typing shows the newer text, and nothing is saved', async () => {
+  const adapter = withPatient({ visits: older() })
+  const save = vi.spyOn(adapter, 'saveVisit')
+  const { view } = await open(adapter)
+  await editOn(view, B)
+  storedVisit(adapter, 'b').complain = 'Newer words'
+  await press(view, 'Done')
+  expect(save).toHaveBeenCalledTimes(0)
+  expect(view.findAll('article')[0].text()).toContain('Newer words')
+  expect(document.activeElement).toBe(headers(view)[0].element)
+})
+
+test('a card closed after typing shows the typed text', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await editOn(view, B)
+  storedVisit(adapter, 'b').complain = 'Newer words'
+  await type(view, 0, 'Typed here')
+  await press(view, 'Done')
+  expect(view.findAll('article')[0].text()).toContain('Typed here')
+  expect(view.text()).not.toContain('Newer words')
+})
+
+test('Done replaces only the closed visit; the others wait for Refresh', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await editOn(view, B)
+  storedVisit(adapter, 'a').complain = 'Changed elsewhere'
+  storedVisit(adapter, 'b').complain = 'Newer words'
+  await press(view, 'Done')
+  expect(view.findAll('article')[0].text()).toContain('Newer words')
+  expect(view.findAll('article')[1].text()).toContain('First')
+  expect(view.text()).not.toContain('Changed elsewhere')
+})
+
+test('no card can be closed by a keystroke that is lost: once Done has saved, the boxes are gone', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await editOn(view, B)
+  vi.spyOn(adapter, 'listVisits').mockReturnValue(new Promise(() => {}))
+  await press(view, 'Done')
+  expect(boxes(view)).toHaveLength(0)
+})
+
+test.each(['Edit', 'New visit'])('when reading fails, %s opens no card and the open one is saved', async (way) => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await type(view, 0, 'First, corrected')
+  const list = vi.spyOn(adapter, 'listVisits').mockRejectedValue(new AdapterError('internal'))
+  if (way === 'Edit') await editOn(view, B)
+  else await newVisit(view)
+  expect(boxes(view)).toHaveLength(0)
+  expect(dialog(view).exists()).toBe(false)
+  expect(view.findAll('article')).toHaveLength(2)
+  expect(storedVisit(adapter, 'a').complain).toBe('First, corrected')
+  expect(view.findAll('article')[1].text()).toContain('First, corrected')
+  expect(failedNotice(view).text()).toBe('Could not refresh. Try again.')
+  expect(button(view, 'Refresh').exists()).toBe(true)
+
+  list.mockRestore()
+  await press(view, 'Refresh')
+  expect(refreshNotice(view).exists()).toBe(false)
+})
+
+test('after Done with a failed read, the saved text stays and the message shows', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await editOn(view, B)
+  await type(view, 0, 'Second, corrected')
+  vi.spyOn(adapter, 'listVisits').mockRejectedValue(new AdapterError('internal'))
+  await press(view, 'Done')
+  expect(view.findAll('article')[0].text()).toContain('Second, corrected')
+  expect(failedNotice(view).text()).toBe('Could not refresh. Try again.')
+  expect(document.activeElement).toBe(headers(view)[0].element)
+})

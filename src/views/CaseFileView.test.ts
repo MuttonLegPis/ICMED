@@ -5,11 +5,16 @@ import { AdapterError, adapterKey, type Patient } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
+import { useSyncStatus } from '../sync-status'
 
 const { setSession } = useSession()
+const { setStatus } = useSyncStatus()
 const mounted: { unmount(): void }[] = []
 
-beforeEach(() => setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null }))
+beforeEach(() => {
+  setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
+  setStatus(null)
+})
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
   vi.unstubAllGlobals()
@@ -202,4 +207,183 @@ test('a case file that cannot be read offers no Edit patient', async () => {
   const adapter = new MemoryAdapter({ errors: { getPatient: new AdapterError('internal') } })
   const { view } = await open(adapter)
   expect(edit(view)).toBeUndefined()
+})
+
+const visit = (id: string, day: string, complain: string) => ({
+  id,
+  patientId: 'a',
+  clinicId: 'vadodara' as const,
+  visitDate: `2026-12-${day}T05:00:00.000Z`,
+  complain,
+  treatment: '',
+  footnote: '',
+})
+
+const twoVisits = () =>
+  new MemoryAdapter({ patients: [patient()], visits: [visit('b', '03', 'Second'), visit('a', '01', 'First')] })
+
+/** Records from the other unit were stored: the header reads a higher revision. */
+async function arrive(adapter: MemoryAdapter) {
+  adapter.syncStatus = { ...adapter.syncStatus, revision: adapter.syncStatus.revision + 1 }
+  setStatus(adapter.syncStatus)
+  await flushPromises()
+}
+
+const notice = (view: View) => view.find('.patient-bar [role="status"]')
+const button = (view: View, label: string) => view.findAll('button').find((b) => b.text() === label)!
+const click = async (view: View, label: string) => {
+  await button(view, label).trigger('click')
+  await flushPromises()
+}
+const headers = (view: View) => view.findAll('button[aria-expanded]')
+const cards = (view: View) => view.findAll('article')
+const editVisit = async (view: View, day: number) => {
+  await view.get(`button[aria-label$="${day} December 2026"]`).trigger('click')
+  await flushPromises()
+}
+
+test.each([
+  ['a changed visit', (a: MemoryAdapter) => (a.saved.visits[0].complain = 'Newer')],
+  ['a new visit', (a: MemoryAdapter) => a.saved.visits.push(visit('c', '02', 'Between'))],
+  ['a changed patient detail', (a: MemoryAdapter) => (a.saved.patients[0].phone = '9000000000')],
+])('%s shows the notice beside Edit patient and changes nothing else', async (_, change) => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  expect(notice(view).exists()).toBe(false)
+  const page = () => view.get('main').html() + view.get('.who').html()
+  const before = page()
+  change(adapter)
+  await arrive(adapter)
+  expect(notice(view).text()).toContain('Changes from the other unit')
+  expect(notice(view).get('button').text()).toBe('Refresh')
+  expect(notice(view).element.nextElementSibling?.textContent?.trim()).toBe('Edit patient')
+  expect(page()).toBe(before)
+})
+
+test('the same data shows nothing, and a difference that is gone takes the notice away', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(false)
+  adapter.saved.visits[0].complain = 'Newer'
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(true)
+  adapter.saved.visits[0].complain = 'Second'
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(false)
+})
+
+test('a first status with revision 0 starts no extra read', async () => {
+  const adapter = twoVisits()
+  const read = vi.spyOn(adapter, 'getPatient')
+  await open(adapter)
+  setStatus(adapter.syncStatus)
+  await flushPromises()
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+test('a change to the visit being written shows nothing; another changed visit does', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  await editVisit(view, 3)
+  const box = view.get('[role="textbox"]').element
+  adapter.saved.visits[0].complain = 'Newer'
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(false)
+  expect(box.textContent).toBe('Second')
+  adapter.saved.visits[1].complain = 'Also newer'
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(true)
+  expect(box.textContent).toBe('Second')
+})
+
+test('Refresh brings everything up to date without scrolling, with focus on the name', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  adapter.saved.patients[0].fullName = 'Asha Shah'
+  adapter.saved.visits[0].complain = 'Newer'
+  adapter.saved.visits.push(visit('c', '02', 'Between'))
+  await arrive(adapter)
+  const scroll = vi.spyOn(window, 'scrollTo')
+  const intoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+  const focus = vi.spyOn(view.get('h1').element as HTMLElement, 'focus')
+  await click(view, 'Refresh')
+  expect(view.get('h1').text()).toBe('Asha Shah')
+  expect(cards(view).map((c) => c.text().match(/Newer|Between|First/)![0])).toEqual(['Newer', 'Between', 'First'])
+  expect(headers(view).map((h) => h.attributes('aria-expanded'))).toEqual(['true', 'false', 'true'])
+  expect(notice(view).exists()).toBe(false)
+  expect(document.activeElement).toBe(view.get('h1').element)
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+  expect(scroll).not.toHaveBeenCalled()
+  expect(intoView).not.toHaveBeenCalled()
+})
+
+test.each(['the card being written', 'an untouched new visit'])('Refresh keeps %s', async (which) => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  if (which === 'an untouched new visit') await click(view, 'New visit')
+  else await editVisit(view, 3)
+  const box = view.get('[role="textbox"]').element
+  const text = box.textContent
+  adapter.saved.visits[1].complain = 'Newer'
+  adapter.saved.visits.push(visit('c', '02', 'Between'))
+  await arrive(adapter)
+  await click(view, 'Refresh')
+  expect(view.get('[role="textbox"]').element).toBe(box)
+  expect(box.textContent).toBe(text)
+  expect(view.text()).toContain('Newer')
+  expect(view.text()).toContain('Between')
+  expect(notice(view).exists()).toBe(false)
+})
+
+test('a failed comparison says so, and the next good one clears it', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  const read = vi.spyOn(adapter, 'getPatient').mockRejectedValue(new AdapterError('internal'))
+  await arrive(adapter)
+  expect(notice(view).get('.failed').text()).toBe('Could not refresh. Try again.')
+  await click(view, 'Refresh')
+  expect(notice(view).get('.failed').text()).toBe('Could not refresh. Try again.')
+  read.mockRestore()
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(false)
+})
+
+test.each(['a comparison', 'Refresh'])('an answer to %s after the page was left does nothing', async (way) => {
+  const adapter = twoVisits()
+  const { view, router } = await open(adapter)
+  if (way === 'Refresh') {
+    adapter.saved.visits[0].complain = 'Newer'
+    await arrive(adapter)
+  }
+  let answer!: (p: Patient) => void
+  vi.spyOn(adapter, 'getPatient').mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  if (way === 'Refresh') await click(view, 'Refresh')
+  else await arrive(adapter)
+  await router.push({ name: 'home' })
+  await flushPromises()
+  const focused = document.activeElement
+  answer(patient({ fullName: 'Late' }))
+  await flushPromises()
+  expect(document.activeElement).toBe(focused)
+  expect(view.text()).not.toContain('Late')
+})
+
+test('No visits yet stays until Refresh', async () => {
+  const adapter = withPatients(patient())
+  const { view } = await open(adapter)
+  adapter.saved.visits.push(visit('c', '02', 'First one'))
+  await arrive(adapter)
+  expect(view.text()).toContain('No visits yet')
+  await click(view, 'Refresh')
+  expect(view.text()).not.toContain('No visits yet')
+  expect(headers(view).map((h) => h.attributes('aria-expanded'))).toEqual(['false'])
+})
+
+test('a long name is cut to one line, with the whole name in the title', async () => {
+  const fullName = 'Asha Patel '.repeat(12).trim()
+  const { view } = await open(withPatients(patient({ fullName })))
+  expect(view.get('h1').classes()).toContain('name')
+  expect(view.get('h1').attributes('title')).toBe(fullName)
 })
