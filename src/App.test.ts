@@ -183,7 +183,7 @@ async function closing(
   answering(state, adapter)
   adapter.syncStatus = { ...adapter.syncStatus, ...status }
   const listen = vi.spyOn(adapter, 'onCloseRequested')
-  const sends: { done(unsent: number): Promise<void>; fail(): Promise<void> }[] = []
+  const sends: { done(unsent: number): Promise<unknown>; fail(): Promise<unknown> }[] = []
   const sync = vi.spyOn(adapter, 'syncNow').mockImplementation(
     () =>
       new Promise((resolve, reject) => {

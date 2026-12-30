@@ -13,6 +13,8 @@ export const BAD_VISIT_DATE = 'Choose a date that is not after today.'
 export const boxTooLong = (box: string) => `${box} is too long to save. Shorten it to save this visit.`
 
 export const changes = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`
+export const sendingTitle = (n: number) => `Sending ${changes(n)}…`
+export const notSentTitle = (n: number) => `${changes(n)} not sent. Close anyway?`
 
 // The Record type makes a new code without a message fail the type check.
 const MESSAGES: Record<AdapterErrorCode, string> = {
