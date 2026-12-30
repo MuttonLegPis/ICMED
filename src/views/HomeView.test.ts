@@ -838,6 +838,22 @@ test('a page that loads while the comparison runs causes no false notice', async
   expect(asked(list).at(-1)).toEqual(query({ limit: 100 }))
 })
 
+test.each(['answers', 'fails'])('a comparison that %s after a newer one changes nothing', async (how) => {
+  const { view, adapter, list } = await open(withPatients(patient()))
+  const older = later<CaseFileRow[]>()
+  const unchanged = await adapter.listCaseFiles(query())
+  list.mockReturnValueOnce(older.promise)
+  await arrive(adapter)
+  adapter.saved.patients[0].fullName = 'Asha Shah'
+  await arrive(adapter)
+  const newer = notice(view).html()
+  if (how === 'fails') older.fail(new AdapterError('internal'))
+  else older.answer(unchanged)
+  await flushPromises()
+  expect(notice(view).html()).toBe(newer)
+  expect(notice(view).text()).toContain('Changes from the other unit')
+})
+
 test('a change that arrives while a new choice loads is noticed after its answer', async () => {
   const { view, adapter, list } = await open(withPatients(patient()))
   const sorting = later<CaseFileRow[]>()

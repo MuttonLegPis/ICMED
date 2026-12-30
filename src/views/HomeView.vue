@@ -67,6 +67,7 @@ const notice = ref<'changed' | 'failed'>()
 const { status } = useSyncStatus()
 const revision = () => status.value?.revision ?? 0
 let checked = 0 // the revision the shown rows were last read or compared at
+let comparisons = 0 // only the latest one counts
 
 function read({ tab, unit, sort, descending }: Query, offset: number, limit: number) {
   const of = unit === 'all' ? null : unit
@@ -150,14 +151,16 @@ async function compare() {
   // Another day's rows are not compared but replaced.
   if (rows.query.tab === 'today' && rows.day !== istToday()) return renew()
   const at = revision()
+  const mine = ++comparisons
   try {
     const fresh = await read(rows.query, 0, shownLimit())
-    if (!shown || loading) return
+    // A later comparison knows better.
+    if (!shown || loading || mine !== comparisons) return
     // A page arrived meanwhile.
     if (rows !== list.value) return compare()
     notice.value = JSON.stringify(fresh) === JSON.stringify(rows.patients) ? undefined : 'changed'
   } catch {
-    if (!shown || loading || rows !== list.value) return
+    if (!shown || loading || mine !== comparisons || rows !== list.value) return
     notice.value = 'failed'
   }
   checked = at
