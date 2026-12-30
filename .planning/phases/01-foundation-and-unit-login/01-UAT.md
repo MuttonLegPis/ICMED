@@ -44,7 +44,8 @@ note: user approved lowering PULL_MAX_ROWS to 100 (6bf30bc). Staging after redep
 
 ### 8. On HEAD, run `source scripts/dev-env.sh && npm run verify`, then `npm run app:build && node scripts/app-smoke.mjs` (app windows will open; warn the user first). Then run `curl -s -o /dev/null -w '%{http_code}' https://icmed-api.ishaclinic.workers.dev/sync/pull`
 expected: Every suite passes. The smoke run's last line is 'app smoke passed'. The curl prints 401.
-result: [pending]
+result: pass
+note: reported passed by the user on HEAD, after the WR-05 worker fix (5f5bcb7) was deployed to live. Live /sync/pull returned 401 on deploy.
 
 ### 9. On a Windows 11 build from HEAD, check offline login: wrong password refused, right password opens Home with the unit in the header, recovery code opens with its notice and the password still works afterwards, and login is asked again on reopen
 expected: The same results as UAT 2 and 5
@@ -53,9 +54,9 @@ result: [pending]
 ## Summary
 
 total: 9
-passed: 7
+passed: 8
 issues: 0
-pending: 2
+pending: 1
 skipped: 0
 blocked: 0
 
