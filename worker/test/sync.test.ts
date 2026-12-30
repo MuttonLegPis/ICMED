@@ -163,3 +163,126 @@ describe('POST /sync/push', () => {
     expect(await seqs()).toEqual([])
   })
 })
+
+// A deletion does not follow the newest edit: the row is stamped AT, its delete and restore 1 ms on each.
+describe.each([
+  ['visits', visit, 'complain'],
+  ['patients', patient, 'full_name'],
+  ['case_files', caseFile, 'opened_date'],
+])('deletions of %s', (table, make, column) => {
+  const RESTORED = '2026-03-01T10:00:00.002Z'
+  const EDITED = '2026-03-01T10:00:01.000Z'
+  const LAST = '2026-03-01T10:00:02.000Z'
+  const text = column === 'opened_date' ? '2026-03-02' : 'typed'
+  const group = crypto.randomUUID()
+
+  let first: Change
+
+  beforeEach(async () => {
+    first = make()
+    await accepted([first])
+  })
+
+  const change = (overrides: Record<string, unknown>): Change => ({ table, row: { ...first.row, ...overrides } })
+  const deleted = (at = LATER, id = group) => change({ updated_at: at, deleted_at: at, trash_group_id: id })
+  // An edit by a PC that does not know of any delete.
+  const edited = (at = EDITED) => change({ updated_at: at, [column]: text })
+  const restored = (at = RESTORED, id = group) => change({ updated_at: at, trash_group_id: id })
+  const row = () => stored(table, first.row.id)
+  const trashed = { deleted_at: LATER, trash_group_id: group }
+  const live = { deleted_at: null, trash_group_id: group }
+
+  async function taken(sent: Change) {
+    expect((await accepted([sent])).accepted).toEqual([{ table, id: first.row.id }])
+  }
+
+  async function refused(sent: Change) {
+    const before = await row()
+    const body = await accepted([sent])
+    expect(body.accepted).toEqual([])
+    const { seq, ...values } = before!
+    expect(body.rejected).toEqual([{ table, id: first.row.id, row: values }])
+    expect(await row()).toEqual(before)
+  }
+
+  test('a delete, then a newer unaware edit: trashed, with the text of the edit', async () => {
+    await taken(deleted())
+    const before = (await row())!.seq as number
+    await taken(edited())
+    const after = await row()
+    expect(after).toMatchObject({ ...trashed, updated_at: EDITED, [column]: text })
+    expect(after!.seq).toBeGreaterThan(before)
+  })
+
+  test('the edit first and the older delete second: the same row', async () => {
+    await taken(edited())
+    await taken(deleted())
+    expect(await row()).toEqual({ ...first.row, ...trashed, updated_at: EDITED, [column]: text, seq: 3 })
+  })
+
+  test('an unaware edit older than the stored text is rejected', async () => {
+    await taken(deleted())
+    await refused(edited(AT))
+  })
+
+  test('a restore of the stored delete brings the row back', async () => {
+    await taken(deleted())
+    await taken(restored())
+    expect(await row()).toMatchObject({ ...live, updated_at: RESTORED, [column]: first.row[column] })
+  })
+
+  test('a restore older than text typed into the trashed row brings it back and keeps the text', async () => {
+    await taken(deleted())
+    await taken(edited())
+    await taken(restored())
+    expect(await row()).toMatchObject({ ...live, updated_at: EDITED, [column]: text })
+  })
+
+  test('newer text pushed as trashed after the restore is taken and the row stays live', async () => {
+    await taken(deleted())
+    await taken(restored())
+    await taken(change({ ...trashed, updated_at: EDITED, [column]: text }))
+    expect(await row()).toMatchObject({ ...live, updated_at: EDITED, [column]: text })
+  })
+
+  test('the delete sent again after its restore is rejected, a later delete is not', async () => {
+    await taken(deleted())
+    await taken(restored())
+    await refused(deleted())
+    const next = crypto.randomUUID()
+    await taken(deleted(EDITED, next))
+    expect(await row()).toMatchObject({ deleted_at: EDITED, trash_group_id: next })
+  })
+
+  test('a second delete of a trashed row and a restore of another group change no deletion', async () => {
+    await taken(deleted())
+    const other = crypto.randomUUID()
+    await refused(deleted(LATER, other))
+    await taken(deleted(EDITED, other))
+    expect(await row()).toMatchObject(trashed)
+    await refused(restored(RESTORED, other))
+    await taken(restored(LAST, other))
+    expect(await row()).toMatchObject({ ...trashed, updated_at: LAST })
+  })
+
+  test('an edit without a group after delete and restore keeps the group, so the old delete stays ignored', async () => {
+    await taken(deleted())
+    await taken(restored())
+    await taken(edited())
+    expect(await row()).toMatchObject({ ...live, updated_at: EDITED, [column]: text })
+    await refused(deleted())
+  })
+
+  test('each push sent twice is rejected the second time', async () => {
+    for (const sent of [deleted(), edited(), restored()]) {
+      await taken(sent)
+      await refused(sent)
+    }
+  })
+
+  test('a trashed row the server never had is stored as sent', async () => {
+    const unknown = make({ deleted_at: LATER, trash_group_id: group })
+    await accepted([unknown])
+    expect(await stored(table, unknown.row.id)).toMatchObject(unknown.row)
+  })
+})
