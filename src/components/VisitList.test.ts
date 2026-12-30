@@ -6,12 +6,15 @@ import { MemoryAdapter, type MemoryData, type MemoryOptions } from '../adapters/
 import { istToday } from '../ist-date'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
+import { useSyncStatus } from '../sync-status'
 
 const { setSession } = useSession()
+const { setStatus } = useSyncStatus()
 const mounted: { unmount(): void }[] = []
 
 beforeEach(() => {
   setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
+  setStatus(null)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 afterEach(() => {
@@ -839,4 +842,148 @@ test('after a delete the focus goes to the next card, else the previous one, els
   expect(document.activeElement).toBe(button(view, 'New visit').element)
   expect(await adapter.listVisits('a')).toEqual([])
   expect(await adapter.listTrash()).toHaveLength(3)
+})
+
+// One visit is deleted at the other unit while the page is open.
+const LINE = 'Moved to Trash at the other unit. What you type is still saved, and restoring brings it back.'
+const lineOf = (view: View) => view.findAll('.tools [role="status"]').map((s) => s.text())
+
+/** Records from the other unit were stored: the header reads a higher revision. */
+async function arrive(adapter: MemoryAdapter) {
+  adapter.syncStatus = { ...adapter.syncStatus, revision: adapter.syncStatus.revision + 1 }
+  setStatus(adapter.syncStatus)
+  await settle()
+}
+
+test('the visit being written says it is in Trash, goes on saving, and the line goes with a restore', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await editOn(view, B)
+  const box = boxes(view)[0].element as HTMLElement
+  box.focus()
+  await type(view, 0, 'Second, typed')
+  getSelection()!.collapse(box.firstChild, 3)
+  await adapter.deleteVisit('b')
+  await arrive(adapter)
+  expect(lineOf(view)).toEqual([LINE])
+  expect(refreshNotice(view).exists()).toBe(false)
+  expect(boxes(view)[0].element).toBe(box)
+  expect(box.textContent).toBe('Second, typed')
+  expect(document.activeElement).toBe(box)
+  expect(getSelection()!.anchorOffset).toBe(3)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(storedVisit(adapter, 'b').complain).toBe('Second, typed')
+  await type(view, 0, 'Second, typed on')
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(storedVisit(adapter, 'b').complain).toBe('Second, typed on')
+  expect(view.get('.status').text()).toBe('Saved')
+
+  await adapter.restore(adapter.saved.trash.b.groupId)
+  await arrive(adapter)
+  expect(lineOf(view)).toEqual([])
+  expect(refreshNotice(view).exists()).toBe(false)
+})
+
+test('a new visit that is not stored yet is not taken for a deleted one', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await newVisit(view)
+  await arrive(adapter)
+  expect(lineOf(view)).toEqual([])
+  await type(view, 0, 'Just written')
+  const real = adapter.listVisits.bind(adapter)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  // Answered from before the first save, and only after it.
+  vi.spyOn(adapter, 'listVisits').mockImplementationOnce(async (id) => {
+    const answer = await real(id)
+    await held
+    return answer
+  })
+  await arrive(adapter)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(adapter.saved.visits).toHaveLength(3)
+  release()
+  await settle()
+  expect(lineOf(view)).toEqual([])
+})
+
+test.each(['after sync said so', 'found by Done itself'])(
+  'Done keeps the deleted card until Refresh (%s)',
+  async (when) => {
+    const adapter = withPatient({ visits: older() })
+    const { view } = await open(adapter)
+    await editOn(view, B)
+    await type(view, 0, 'Second, typed')
+    await adapter.deleteVisit('b')
+    if (when === 'after sync said so') await arrive(adapter)
+    await press(view, 'Done')
+    expect(view.findAll('article')).toHaveLength(2)
+    expect(view.findAll('article')[0].text()).toContain('Second, typed')
+    expect(document.activeElement).toBe(headers(view)[0].element)
+    expect(refreshNotice(view).text()).toContain('Changes from the other unit')
+    await press(view, 'Refresh')
+    expect(view.findAll('article')).toHaveLength(1)
+    expect(refreshNotice(view).exists()).toBe(false)
+  },
+)
+
+test('Edit on a card that is gone removes it and focuses New visit', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await adapter.deleteVisit('b')
+  await editOn(view, B)
+  expect(boxes(view)).toHaveLength(0)
+  expect(view.findAll('article')).toHaveLength(1)
+  expect(document.activeElement).toBe(button(view, 'New visit').element)
+})
+
+test("Edit today's visit on a visit that is gone opens no card, and New visit still works", async () => {
+  onThe30th()
+  const adapter = withPatient({ visits: todays() })
+  const { view } = await open(adapter)
+  await press(view, 'New visit')
+  await adapter.deleteVisit('new')
+  await press(view, "Edit today's visit")
+  expect(boxes(view)).toHaveLength(0)
+  expect(view.findAll('article')).toHaveLength(2)
+  expect(document.activeElement).toBe(button(view, 'New visit').element)
+  await press(view, 'New visit')
+  expect(dialog(view).exists()).toBe(true)
+})
+
+test('Delete on a card that is in Trash already removes it', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await editOn(view, B)
+  await adapter.deleteVisit('b')
+  await press(view, 'Done')
+  await deleteOn(view, B)
+  await confirm(view)
+  expect(dialog(view).exists()).toBe(false)
+  expect(view.findAll('article')).toHaveLength(1)
+})
+
+test('a deleted visit that is not being written shows the Refresh notice only', async () => {
+  const adapter = withPatient({ visits: older() })
+  const { view } = await open(adapter)
+  await headers(view)[1].trigger('click')
+  await editOn(view, A)
+  await adapter.deleteVisit('b')
+  await arrive(adapter)
+  expect(refreshNotice(view).text()).toContain('Changes from the other unit')
+  expect(lineOf(view)).toEqual([])
+})
+
+test('the footnote banner and Repeat drop a visit that Refresh took away', async () => {
+  const visits = [stored('w', '2026-12-01T05:00:00.000Z', { treatment: 'Steam', footnote: 'Call back' })]
+  const adapter = withPatient({ visits })
+  const { view } = await open(adapter)
+  await newVisit(view)
+  expect(view.find('.reminder').exists()).toBe(true)
+  await adapter.deleteVisit('w')
+  await arrive(adapter)
+  await press(view, 'Refresh')
+  expect(view.find('.reminder').exists()).toBe(false)
+  expect(button(view, 'Repeat last treatment')).toBeUndefined()
 })
