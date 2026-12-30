@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 05
 current_phase_name: Finding and Navigating
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-12-30T14:28:24.944Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-12-30T14:33:47.699Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 05 execution started
-state_head: 2c04ebc9b6c8807cc0b25ff3bab9870ec07b93d4
+state_head: 1c9d85cc527d7214213d1c9fce9063a6a7619afd
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 37
-  completed_plans: 31
+  completed_plans: 32
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 05 (Finding and Navigating) — EXECUTING
-Plan: 2 of 7
+Plan: 3 of 7
 Status: In progress
 Last activity: 2026-12-30 — Phase 05 execution started
 
@@ -84,6 +84,7 @@ Progress: [███████░░░] 67%
 | Phase 03 P04 | 6min | 3 tasks | 12 files |
 | Phase 03 P05 | 8 min | 3 tasks | 9 files |
 | Phase 05 P01 | 13 min | 2 tasks | 22 files |
+| Phase 05 P02 | 1 min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -145,6 +146,8 @@ Recent decisions affecting current work:
 - [Phase 05]: LAST_VISIT is a subquery correlated on the case file alias c, so the list of 05-03 can select it directly
 - [Phase 05]: The window's X closes the search pop-up before asking, so the unsaved-visit question is never hidden under it
 - [Phase 05]: The routed view is keyed by path, and a screen with unsaved text passes one guard to both onBeforeRouteLeave and onBeforeRouteUpdate
+- [Phase 05]: An ignored search answer does not count as answered, so Enter compares the field with the text of the results on screen
+- [Phase 05]: A dialog that must give back a caret copies the range at setup and restores it on unmount, after AppDialog has returned focus
 
 ### Pending Todos
 
@@ -179,6 +182,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T14:28:24.349Z
-Stopped at: Completed 05-01-PLAN.md
+Last session: 2026-12-30T14:33:47.125Z
+Stopped at: Completed 05-02-PLAN.md
 Resume file: None
