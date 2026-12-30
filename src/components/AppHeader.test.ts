@@ -5,7 +5,7 @@ import { MemoryAdapter } from '../adapters/memory'
 import App from '../App.vue'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
-import { searchOpen } from '../shortcuts'
+import { saving, searchOpen } from '../shortcuts'
 import { useSyncStatus } from '../sync-status'
 import type { Notice } from '../types/session'
 import AppHeader from './AppHeader.vue'
@@ -222,6 +222,18 @@ test('Search follows the unit name, and keeps the focus where it is', async () =
   expect(down.defaultPrevented).toBe(true)
   await search.trigger('click')
   expect(searchOpen.value).toBe(true)
+})
+
+test('Search names its shortcut, and is disabled while a patient form saves', async () => {
+  const header = await show(adapterWith())
+  const search = header.get('header > .unit + button')
+  expect(search.attributes()).toMatchObject({ title: 'Search (Ctrl+K)', 'aria-keyshortcuts': 'Control+K' })
+  saving.value = true
+  await flushPromises()
+  expect(search.attributes('disabled')).toBeDefined()
+  saving.value = false
+  await flushPromises()
+  expect(search.attributes('disabled')).toBeUndefined()
 })
 
 describe('a record that could not sync', () => {
