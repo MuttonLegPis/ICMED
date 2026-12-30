@@ -2,14 +2,19 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AdapterError, adapterKey, type SyncStatus } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
+import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
+import type { Notice } from '../types/session'
 import AppHeader from './AppHeader.vue'
 
 const { status, setStatus } = useSyncStatus()
+const { setSession } = useSession()
+const unlocked = (notice: Notice | null = null) => setSession({ kind: 'unlocked', clinicId: 'vasna', notice })
 enableAutoUnmount(afterEach)
 
 beforeEach(() => {
   setStatus(null)
+  unlocked()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
 })
 afterEach(() => {
@@ -239,5 +244,45 @@ describe('a record that could not sync', () => {
     expect(header.find('img').exists()).toBe(false)
     expect(message(header).text()).toContain(name)
     expect(message(header).get('[title]').attributes('title')).toBe(name)
+  })
+})
+
+const RECOVERY =
+  'Not syncing: this session was opened with the recovery code. Select Enter password to send changes.'
+const CHANGED =
+  'Not syncing: the password for this unit has changed. Select Enter password and type the new one.'
+const CLOCK =
+  "This PC's clock is wrong. In Windows Settings, open Time & language, then Date & time, and turn on Set time automatically."
+
+describe('the banners with the reason', () => {
+  const banners = (header: Header) => header.findAll('.notice[role="status"]').map((b) => b.text())
+
+  test.each<[Notice, string]>([
+    ['recovery_session', RECOVERY],
+    ['password_changed', CHANGED],
+  ])('%s shows its banner, outside the sticky header', async (notice, text) => {
+    unlocked(notice)
+    const header = await show(adapterWith({ state: 'notSyncing' }))
+    expect(banners(header)).toEqual([text])
+    expect(header.find('header .notice').exists()).toBe(false)
+  })
+
+  test('there is none without a reason', async () => {
+    expect(banners(await show(adapterWith()))).toEqual([])
+  })
+
+  test('the clock banner goes when a later status says the clock is right', async () => {
+    const adapter = adapterWith({ clockWrong: true })
+    const header = await show(adapter)
+    expect(banners(header)).toEqual([CLOCK])
+    adapter.syncStatus = { ...adapter.syncStatus, clockWrong: false }
+    await wait(1000)
+    expect(banners(header)).toEqual([])
+  })
+
+  test('the password comes before the clock, and both show', async () => {
+    unlocked('password_changed')
+    const header = await show(adapterWith({ state: 'notSyncing', clockWrong: true }))
+    expect(banners(header)).toEqual([CHANGED, CLOCK])
   })
 })
