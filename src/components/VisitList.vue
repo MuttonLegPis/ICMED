@@ -86,7 +86,7 @@ async function close() {
   else expanded.value.add(id)
   visits.value!.sort(newestVisitFirst)
   // Before the read: what is typed into a card that is about to go would be lost.
-  writing.value = added.value = unstored = undefined
+  writing.value = added.value = unstored = gone.value = undefined
   if (!dropped) await reread(id)
   return true
 }

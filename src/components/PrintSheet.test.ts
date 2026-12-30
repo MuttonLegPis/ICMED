@@ -269,6 +269,20 @@ describe('the page is brought up to date first', () => {
     expect(page.boxes()).toHaveLength(3)
   })
 
+  test('a visit deleted while written, then restored after Done, is printed', async () => {
+    const page = await open()
+    await page.click('New visit')
+    await page.write(1, 'Gargle')
+    await page.click('Print')
+    const id = page.adapter.saved.visits.find((v) => v.treatment === 'Gargle')!.id
+    await page.adapter.deleteVisit(id)
+    await page.click('Print')
+    await page.click('Done')
+    await page.adapter.restore(page.adapter.saved.trash[id].groupId)
+    await page.click('Print case file')
+    expect(pages.at(-1)!.parts).toContain('Gargle')
+  })
+
   test('a case file now in Trash gives its notice and no page', async () => {
     const page = await open()
     await page.adapter.deleteCaseFile('a')
