@@ -965,17 +965,136 @@ mod tests {
         }
     }
 
+    /// The stored values of `synced` with a mobile and an address, as the form sends them back.
+    fn unchanged() -> PatientInput {
+        PatientInput {
+            age: Some(40),
+            phone: "9876543210".into(),
+            address: "12 Station Road".into(),
+            ..input("Test Patient")
+        }
+    }
+
+    const CONTACTS: &str = "UPDATE patients SET phone = '9876543210', address = '12 Station Road'";
+
+    #[test]
+    fn an_edit_without_a_change_leaves_the_row_and_keeps_it_synced() {
+        let (_folder, core) = pc("vasna");
+        let id = synced(&core);
+        sql(&core, CONTACTS);
+        let before = stored(&core);
+        let spaced = PatientInput {
+            full_name: "  Test   Patient ".into(),
+            ..unchanged()
+        };
+        let written = PatientInput {
+            phone: "+91 98765-43210".into(),
+            ..unchanged()
+        };
+        for (label, edited) in [("same", unchanged()), ("name", spaced), ("mobile", written)] {
+            core.update_patient(&id, &edited, true).unwrap();
+            assert_eq!(stored(&core), before, "{label}");
+        }
+    }
+
+    #[test]
+    fn an_age_that_keeps_its_value_and_date_is_no_change() {
+        let (_folder, core) = pc("vasna");
+        let id = synced(&core);
+        sql(&core, CONTACTS);
+        let ages = [
+            (
+                Some(40),
+                format!("UPDATE patients SET age_recorded_on = '{}'", ist_today()),
+            ),
+            (
+                None,
+                "UPDATE patients SET age = NULL, age_recorded_on = NULL".into(),
+            ),
+        ];
+        for (age, state) in ages {
+            sql(&core, &state);
+            let before = stored(&core);
+            let edited = PatientInput {
+                age,
+                ..unchanged()
+            };
+            core.update_patient(&id, &edited, false).unwrap();
+            assert_eq!(stored(&core), before, "{age:?}");
+        }
+    }
+
+    #[test]
+    fn one_changed_or_cleared_value_marks_the_patient_to_be_sent() {
+        type Change = fn(&mut PatientInput) -> bool;
+        let changes: [(&str, Change); 8] = [
+            ("name", |i| {
+                i.full_name = "New Name".into();
+                true
+            }),
+            ("gender", |i| {
+                i.gender = "male".into();
+                true
+            }),
+            ("mobile", |i| {
+                i.phone = "9000000000".into();
+                true
+            }),
+            ("no mobile", |i| {
+                i.phone = String::new();
+                true
+            }),
+            ("no address", |i| {
+                i.address = String::new();
+                true
+            }),
+            ("age", |i| {
+                i.age = Some(41);
+                false
+            }),
+            ("no age", |i| {
+                i.age = None;
+                false
+            }),
+            // Typed again, the same age is dated today.
+            ("same age again", |_| false),
+        ];
+        for (label, change) in changes {
+            let (_folder, core) = pc("vasna");
+            let id = synced(&core);
+            sql(&core, CONTACTS);
+            let mut edited = unchanged();
+            let keep_age = change(&mut edited);
+            core.update_patient(&id, &edited, keep_age).unwrap();
+            assert_eq!(
+                text(
+                    &core,
+                    "SELECT sync_status || ' ' || (updated_at > '2020-01-05T00:00:00.000Z') FROM patients"
+                ),
+                "pending 1",
+                "{label}"
+            );
+        }
+    }
+
     #[test]
     fn an_unknown_or_trashed_patient_cannot_be_edited() {
         let (_folder, core) = pc("vasna");
         insert(&core, "trashed", Some("VAS-0001"), true);
         let before = stored(&core);
+        // The second input holds the trashed row's own values.
+        let same = PatientInput {
+            gender: "male".into(),
+            ..input("Old Row")
+        };
         for id in ["nobody", "trashed"] {
-            assert_eq!(
-                code(core.update_patient(id, &input("New Name"), false)),
-                "internal",
-                "{id}"
-            );
+            for edited in [&input("New Name"), &same] {
+                assert_eq!(
+                    code(core.update_patient(id, edited, false)),
+                    "internal",
+                    "{id}"
+                );
+            }
         }
         assert_eq!(stored(&core), before);
     }

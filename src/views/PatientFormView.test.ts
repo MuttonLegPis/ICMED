@@ -563,8 +563,53 @@ test.each<[string, [string, string][], boolean, number | null]>([
   expect([id, input.age, kept]).toEqual(['p12', age, keepAge])
 })
 
+test.each<[string, [string, string][]]>([
+  ['nothing typed', []],
+  [
+    'a name changed and typed back',
+    [
+      ['Name', 'Asha Shah'],
+      ['Name', 'Asha Patel'],
+    ],
+  ],
+])('Save changes with %s writes nothing and returns as a save does', async (_how, typed) => {
+  const { view, router, update } = await startEdit()
+  for (const [label, value] of typed) await field(view, label).setValue(value)
+  await submit(view)
+  expect(update).not.toHaveBeenCalled()
+  expect(dialog(view).exists()).toBe(false)
+  expect(view.find('[role="alert"]').exists()).toBe(false)
+  expect(router.currentRoute.value).toMatchObject(caseFile)
+  await back(view)
+  expect(router.currentRoute.value.name).toBe('home')
+})
+
+test('an unchanged form opened before the other unit’s edit arrived overwrites nothing', async () => {
+  const { view, router, adapter, update } = await startEdit()
+  await adapter.updatePatient(
+    'p12',
+    { fullName: 'Asha Shah', gender: 'female', age: null, phone: '', address: '2 New Road' },
+    false,
+  )
+  update.mockClear()
+  await submit(view)
+  expect(update).not.toHaveBeenCalled()
+  expect(router.currentRoute.value).toMatchObject(caseFile)
+  expect(view.get('h1').text()).toBe('Asha Shah')
+  expect(view.text()).toContain('2 New Road')
+})
+
+test('a blank stored name is stopped at its field although nothing was changed', async () => {
+  const { view, router, update } = await startEdit({ fullName: '  ' })
+  await submit(view)
+  expect(view.text()).toContain('Enter the name.')
+  expect(update).not.toHaveBeenCalled()
+  expect(router.currentRoute.value.name).toBe('patient-edit')
+})
+
 test('an unchanged age above 120 can be saved, and a changed one is checked', async () => {
   const { view, router, update } = await startEdit({ age: 130 })
+  await field(view, 'Address (optional)').setValue('2 New Road')
   await field(view, 'Age (optional)').setValue('133')
   await submit(view)
   expect(view.text()).toContain(AGE_ERROR)
