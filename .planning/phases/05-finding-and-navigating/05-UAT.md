@@ -43,7 +43,7 @@ result: pass
 ### 8. Midnight renewal
 expected: Home left open over midnight, also with the PC asleep, shows the new day.
 result: skipped
-reason: "skip this test, will test it after deployment"
+reason: "Deferred follow-up: skip this test, will test it after deployment"
 
 ### 9. Judgment prohibitions
 expected: The 8 judgment-tier prohibitions listed in 05-VERIFICATION.md are accepted.
@@ -59,3 +59,9 @@ skipped: 1
 blocked: 0
 
 ## Gaps
+
+## Deferred Follow-Ups
+
+- test: 8
+  idea: "skip this test, will test it after deployment"
+  deferred_at: 2026-12-30

@@ -17,7 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Patients and Case Files** - The doctor can register patients and open each one's case file (completed 2026-12-29)
 - [x] **Phase 3: Visit Notes** - The doctor can write, auto-save and review rich-text visit notes (completed 2026-12-30)
 - [ ] **Phase 4: Cross-Unit Sync** - Both clinics work offline and share every record automatically
-- [ ] **Phase 5: Finding and Navigating** - The doctor can reach any patient quickly from the home screen, browser, search or keyboard
+- [x] **Phase 5: Finding and Navigating** - The doctor can reach any patient quickly from the home screen, browser, search or keyboard (completed 2026-12-30)
 - [ ] **Phase 6: Recovery, Printing and Clinic-Day Check** - Mistakes can be undone, data is backed up, treatments print on A4, and a full clinic day passes
 
 ## Phase Details
@@ -211,7 +211,7 @@ Plans:
   4. Typing a phone number, name or patient code finds the patient without noticeable delay
   5. `Ctrl+K` opens search, `Ctrl+N` starts a new case or visit, and `Ctrl+S` saves
 
-**Plans**: 7/7 plans executed
+**Plans**: 7/7 plans complete
 
 Plans:
 **Wave 1**
@@ -277,5 +277,15 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 2. Patients and Case Files | 6/6 | Complete    | 2026-12-29 |
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
 | 4. Cross-Unit Sync | 8/8 | In Progress | - |
-| 5. Finding and Navigating | 7/7 | In Progress | - |
+| 5. Finding and Navigating | 7/7 | Complete    | 2026-12-30 |
 | 6. Recovery, Printing and Clinic-Day Check | 0/TBD | Not started | - |
+
+## Backlog
+
+### Phase 999.1: Follow-up — Phase 05 deferred UAT follow-up: Test 8 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 05 verification
+**Source phase:** 05
+**Deferred at:** 2026-12-30 during /gsd-verify-work 05 session completion
+**Follow-ups:**
+- [ ] Test 8: After deployment, check that Home left open over midnight, also with the PC asleep, shows the new day (deferred 2026-12-30)
