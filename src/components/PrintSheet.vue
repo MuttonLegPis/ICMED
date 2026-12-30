@@ -19,8 +19,13 @@ const adapter = useAdapter()
 const router = useRouter()
 const { session } = useSession()
 
-// What is on the sheet. It stays until the next print: window.print() is not counted on to block.
+// What is on the sheet. It stays after window.print(), which is not counted on to block.
 const page = ref<{ header: ClinicHeader; patient: Patient; visits: Visit[]; whole: boolean }>()
+
+// The webview's context menu also prints, and by then the sheet may be out of date.
+const clear = () => (page.value = undefined)
+window.addEventListener('contextmenu', clear, true)
+onUnmounted(() => window.removeEventListener('contextmenu', clear, true))
 
 const MESSAGES = {
   visit: ['Nothing to print', 'This visit has no Treatment.'],

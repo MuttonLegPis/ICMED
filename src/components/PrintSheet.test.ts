@@ -182,6 +182,16 @@ describe('what is on the page', () => {
     await flushPromises()
     expect(sheets()).toHaveLength(0)
   })
+
+  test('the context menu, which can print, finds no earlier page', async () => {
+    const page = await open()
+    await page.click('Print case file')
+    document.body.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    await flushPromises()
+    expect(sheets()).toHaveLength(0)
+    await page.click('Print case file')
+    expect(pages).toHaveLength(2)
+  })
 })
 
 describe('printing from the writing card', () => {
