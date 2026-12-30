@@ -38,6 +38,8 @@ const WORD_HTML =
 const FOOTNOTE = 'Invented footnote: ask about the allergy'
 const NEW_LINE = 'Invented new line'
 const PAST_DAY = '2026-01-15'
+// Longer than its cell, so the table has to cut it.
+const VADODARA_TREATMENT = `Invented Vadodara treatment:${' rest and fluids,'.repeat(12)}`
 const ALLOWED = /^<(\/?(b|i|u|ul|li|div)|br)>$/
 
 const step = (name) => console.log(`- ${name}`)
@@ -230,7 +232,7 @@ const FORMATTED = `${textsOf('document.querySelector("article")', ['.rich-text b
 const FORMATTING = [['strong', 'bold'], ['slant'], ['under'], ['first point', 'second point', 'itemZ', LONG_MARKED]]
 
 const press = (ws, label) =>
-  run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}').click()`)
+  run(ws, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click()`)
 
 async function pressEnter(ws) {
   const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
@@ -268,12 +270,41 @@ async function openIn(socket, number, ...texts) {
 
 const openFile = (number, ...texts) => openIn(ws, number, ...texts)
 
-// The table head tells the list from the case file, which also has the words "Registered at".
-async function backToList(socket, ...texts) {
+const TODAY = "Today's visits"
+const FILES = 'All case files'
+const CURRENT_TAB = `document.querySelector('nav[aria-label=Lists] [aria-current=page]')?.textContent.trim()`
+// What the caption of each tab has. The case file also has the words "Registered at", but no caption.
+const CAPTIONS = { [TODAY]: '· visits at', [FILES]: 'Registered ' }
+
+// The old table and caption stay until the answer, so this waits for the tab's own.
+const listed = (socket, label) =>
+  until(label, () =>
+    run(socket, `${CURRENT_TAB} === ${JSON.stringify(label)} && !document.querySelector('.loading') &&
+      !!document.querySelector('.caption')?.textContent.includes(${JSON.stringify(CAPTIONS[label])})`))
+
+async function showTab(socket, label) {
+  if ((await run(socket, CURRENT_TAB)) !== label) await press(socket, label)
+  await listed(socket, label)
+}
+
+// Home comes back on the tab that was left.
+async function back(socket) {
   await press(socket, 'Back to patients')
-  await until('the list of case files', () => run(socket, `!!document.querySelector('thead')`))
+  await until('Home', () => run(socket, `!!${CURRENT_TAB}`))
+}
+
+async function backToList(socket, ...texts) {
+  await back(socket)
+  await showTab(socket, FILES)
   return waitFor(socket, ...texts)
 }
+
+// The cells of each row, and the row of one patient.
+const ROWS = `[...document.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.textContent.trim()))`
+const rowOf = (socket, code) =>
+  until(`row of ${code}`, async () => (await run(socket, ROWS)).find((cells) => cells[1] === code))
+const NAMES = `[...document.querySelectorAll('tbody td.name button')].map((b) => b.textContent.trim())`
+const TIME = /^(1[0-2]|[1-9]):[0-5]\d [ap]m$/
 
 async function setUp(socket, unit, name) {
   await waitFor(socket, 'Set up this PC', 'Unit ID')
@@ -284,7 +315,7 @@ async function setUp(socket, unit, name) {
   if (!text.match(CODE)) throw new Error('no recovery code in four groups of four')
   await run(socket, `document.querySelector('input[type=checkbox]').click()`)
   await press(socket, 'Finish setup')
-  await waitFor(socket, `${name} Unit`, 'No patients yet')
+  await waitFor(socket, `${name} Unit`, 'No visits today')
 }
 
 // Asks the window to close, as the X button does, and expects the process to end with nothing pressed.
@@ -409,9 +440,28 @@ try {
   step('open the case file from the list, and go back to the same patient')
   await press(ws, 'Test Patient')
   await waitFor(ws, 'Back to patients', 'No visits yet')
-  await backToList(ws, 'Test Patient')
-  const focused = await run(ws, 'document.activeElement.textContent.trim()')
-  if (focused !== 'Test Patient') throw new Error(`focus is on "${focused}", not the patient's name`)
+  // No press on the tab: it is kept.
+  await back(ws)
+  await listed(ws, FILES)
+  await until('focus on the name', () => run(ws, `document.activeElement.textContent.trim() === 'Test Patient'`))
+
+  step('sort All case files by name, open a file, and come back to the same tab, order and row')
+  for (const direction of ['ascending', 'descending']) {
+    await run(ws, `document.querySelector('th.name button').click()`)
+    await until(`${direction} names`, () =>
+      run(ws, `document.querySelector('th.name').getAttribute('aria-sort') === '${direction}'`))
+  }
+  const sorted = await run(ws, NAMES)
+  if (sorted.join() !== 'Test Patient,Patient Test') throw new Error(`names from Z: ${JSON.stringify(sorted)}`)
+  await press(ws, 'Patient Test')
+  await waitFor(ws, 'Back to patients', 'No visits yet')
+  await back(ws)
+  await listed(ws, FILES)
+  await until('focus on the name', () => run(ws, `document.activeElement.textContent.trim() === 'Patient Test'`))
+  await expectFound(ws, 'order after Back', `[document.querySelector('th.name').getAttribute('aria-sort'), ${NAMES}]`, [
+    'descending',
+    sorted,
+  ])
 
   step('a second start exits and leaves the first running')
   const second = launch(await freePort())
@@ -432,8 +482,17 @@ try {
   await typeInBox(ws, 'Complain', NOTE)
   await waitFor(ws, 'Saved')
 
+  step("see the patient on Today's visits, with a time")
+  await back(ws)
+  await showTab(ws, TODAY)
+  const [time] = await rowOf(ws, 'VAS-0001')
+  if (!TIME.test(time) || (await run(ws, ROWS)).length !== 1) {
+    throw new Error(`today after one note: ${JSON.stringify(await run(ws, ROWS))}`)
+  }
+  await showTab(ws, FILES)
+
   step('format a note by key, button and paste')
-  await backToList(ws, 'Patient Test')
+  await waitFor(ws, 'Patient Test')
   await press(ws, 'Patient Test')
   await waitFor(ws, 'Back to patients', 'No visits yet')
   await press(ws, 'New visit')
@@ -489,7 +548,12 @@ try {
 
   await waitFor(ws, 'Saved')
   await press(ws, 'Done')
-  await backToList(ws)
+
+  step("see the second patient above the first on Today's visits")
+  await back(ws)
+  await showTab(ws, TODAY)
+  await until('VAS-0002 above VAS-0001', async () =>
+    (await run(ws, ROWS)).map((cells) => cells[1]).join() === 'VAS-0002,VAS-0001')
 
   step('see both patients and their visits arrive on the Worker by themselves')
   await waitUntilSent()
@@ -729,6 +793,32 @@ try {
       noteOf(DEV_ID).includes('lastword')
     )
   })
+
+  step("7. both open: a Vasna patient seen today at Vadodara is under Vadodara in Today's visits, and under Vasna in All case files")
+  await openIn(other.ws, 'VAS-2', 'Patient Test', 'slant')
+  await press(other.ws, 'New visit')
+  await waitFor(other.ws, 'Complain', 'Done')
+  await typeInBox(other.ws, 'Treatment', VADODARA_TREATMENT)
+  await finishVisit(other.ws)
+  await syncNow(other.ws)
+  await back(other.ws)
+  await showTab(other.ws, TODAY)
+  await rowOf(other.ws, 'VAS-0002')
+  await showTab(other.ws, FILES)
+  await waitFor(other.ws, 'Registered at Vadodara', 'No patients yet')
+  await run(other.ws, `document.querySelector('input[type=radio][value=vasna]').click()`)
+  await waitFor(other.ws, 'Registered at Vasna')
+  await rowOf(other.ws, 'VAS-0002')
+
+  await syncNow(ws)
+  await showTab(ws, TODAY)
+  await run(ws, `document.querySelector('input[type=radio][value=all]').click()`)
+  await waitFor(ws, 'visits at both units')
+  const seen = await until('both units in the row of VAS-0002', async () => {
+    const cells = await rowOf(ws, 'VAS-0002')
+    return cells[5] === 'Vasna, Vadodara' && cells
+  })
+  if (!seen[6].startsWith(VADODARA_TREATMENT.slice(0, 40))) throw new Error(`treatment: ${JSON.stringify(seen)}`)
 } finally {
   step('stop both apps and the Worker')
   ws?.close()
