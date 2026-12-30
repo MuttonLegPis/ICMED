@@ -57,24 +57,25 @@ test('a pushed session change updates the screen and the notice', async () => {
   adapter.emit(unlocked)
   await flushPromises()
   expect(app.get('h1').text()).toBe('Patients')
-  expect(app.find('[role="status"]').exists()).toBe(false)
+  expect(app.find('.notice[role="status"]').exists()).toBe(false)
   adapter.emit({ ...unlocked, notice: 'password_changed' })
   await flushPromises()
-  expect(app.get('[role="status"]').text()).toBe(
+  expect(app.get('.notice[role="status"]').text()).toBe(
     'The password for this unit has changed. Next time you open the app, log in with the new password.',
   )
 })
 
 test('a recovery session shows its notice', async () => {
   const app = await start(answering({ ...unlocked, notice: 'recovery_session' }))
-  expect(app.get('[role="status"]').text()).toBe(
+  expect(app.get('.notice[role="status"]').text()).toBe(
     'Opened with the recovery code. Changes stay on this PC until you next log in with the password.',
   )
 })
 
 test('Home shows the unit, the heading and New patient', async () => {
   const app = await start(answering(unlocked))
-  expect(app.get('header').text()).toBe('Vasna Unit')
+  expect(app.get('header .unit').text()).toBe('Vasna Unit')
+  expect(app.get('header').text()).toContain('Synced · just now')
   expect(app.get('h1').text()).toBe('Patients')
   expect(app.findAll('button').map((b) => b.text())).toContain('New patient')
 })

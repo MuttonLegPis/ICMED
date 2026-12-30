@@ -12,6 +12,8 @@ export const TEXT_NOT_ADDED = 'That text is too long for this box, so it was not
 export const BAD_VISIT_DATE = 'Choose a date that is not after today.'
 export const boxTooLong = (box: string) => `${box} is too long to save. Shorten it to save this visit.`
 
+export const changes = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`
+
 // The Record type makes a new code without a message fail the type check.
 const MESSAGES: Record<AdapterErrorCode, string> = {
   invalid_credentials: 'The unit ID or password is wrong. Check both and try again.',
