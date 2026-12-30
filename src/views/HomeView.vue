@@ -5,6 +5,7 @@ import { useAdapter, type CaseFileRow, type CaseFileSort, type Patient, type Tod
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
+import ListSpinner from '../components/ListSpinner.vue'
 import PatientTable from '../components/PatientTable.vue'
 import RefreshNotice from '../components/RefreshNotice.vue'
 import SegmentedControl from '../components/SegmentedControl.vue'
@@ -346,10 +347,7 @@ onUnmounted(() => {
           @sort="sortBy"
           @open="open"
         />
-        <div v-if="spinning" class="loading" role="status">
-          <span class="ring" aria-hidden="true" />
-          <span class="text visually-hidden">Loading patients</span>
-        </div>
+        <ListSpinner v-if="spinning" label="Loading patients" />
         <div v-if="failed" ref="failedBlock" class="failed">
           <p role="alert">{{ tab === 'today' ? 'Could not load visits.' : 'Could not load patients.' }}</p>
           <AppButton variant="secondary" @click="retry">Try again</AppButton>
@@ -422,40 +420,5 @@ section,
 
 .muted {
   color: var(--color-text-muted);
-}
-
-.loading {
-  display: flex;
-  justify-content: center;
-}
-
-.ring {
-  width: var(--body-line);
-  height: var(--body-line);
-  border: var(--accent-line-width) solid var(--color-border);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-/* The words instead of a ring that would have to turn. */
-@media (prefers-reduced-motion: reduce) {
-  .ring {
-    display: none;
-  }
-
-  .loading .text {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-  }
 }
 </style>

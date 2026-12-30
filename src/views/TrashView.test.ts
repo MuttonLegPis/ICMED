@@ -337,7 +337,7 @@ test('a Refresh that fails says so and leaves the list', async () => {
 test('rows that arrive while the list is first read are offered too', async () => {
   const adapter = withTrash()
   const answer = later<Awaited<ReturnType<MemoryAdapter['listTrash']>>>()
-  const stale = await withTrash().listTrash().catch(() => [])
+  const stale = await withTrash().listTrash()
   vi.spyOn(adapter, 'listTrash').mockReturnValueOnce(answer.promise)
   const { app } = await start(adapter)
   await press(app, 'Trash')

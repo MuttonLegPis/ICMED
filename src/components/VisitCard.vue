@@ -5,6 +5,7 @@ import { formatIstDate } from '../ist-date'
 import { plainText, sanitize } from '../rich-text'
 import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
+import NotePreview from './NotePreview.vue'
 
 const props = defineProps<{ visit: Visit; expanded: boolean }>()
 defineEmits<{ toggle: []; edit: []; delete: [] }>()
@@ -19,7 +20,6 @@ const text = computed(() => ({
   footnote: plainText(sanitize(props.visit.footnote)),
 }))
 const empty = computed(() => !Object.values(text.value).some(Boolean))
-const previews = computed(() => (['complain', 'treatment'] as const).filter((key) => text.value[key]))
 
 const header = ref<HTMLButtonElement>()
 defineExpose({ focus: () => header.value!.focus() })
@@ -49,10 +49,8 @@ defineExpose({ focus: () => header.value!.focus() })
         </AppButton>
       </div>
     </div>
-    <div v-else class="body preview">
-      <p v-if="empty" class="muted">No notes written</p>
-      <p v-else-if="!previews.length" class="muted">No complain or treatment written</p>
-      <p v-for="key in previews" :key="key" class="line"><span class="muted">{{ SECTIONS[key] }}:</span> {{ text[key] }}</p>
+    <div v-else class="body">
+      <NotePreview :note="visit" />
     </div>
   </article>
 </template>
@@ -101,16 +99,6 @@ h3 {
   flex-direction: column;
   gap: var(--space-md);
   padding: 0 var(--space-md) var(--space-md);
-}
-
-.preview {
-  gap: var(--space-sm);
-}
-
-.line {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .label {

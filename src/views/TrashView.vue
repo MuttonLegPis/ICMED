@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAdapter, type TrashRow } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
+import EmptyState from '../components/EmptyState.vue'
+import ListSpinner from '../components/ListSpinner.vue'
+import NotePreview from '../components/NotePreview.vue'
 import PatientCode from '../components/PatientCode.vue'
+import RefreshNotice from '../components/RefreshNotice.vue'
 import { formatShortDate } from '../ist-date'
 import { useSession } from '../session'
+import { useSyncStatus } from '../sync-status'
 
 const adapter = useAdapter()
 const router = useRouter()
@@ -14,6 +19,7 @@ const { session } = useSession()
 const unit = computed(() => (session.value?.kind === 'unlocked' ? session.value.clinicId : null))
 
 const rows = ref<TrashRow[]>() // undefined until the answer
+const unread = ref(false) // the list could not be read
 const heading = ref<HTMLElement>()
 const body = ref<HTMLElement>()
 let shown = true // false once the page is left, when a late answer must do nothing
@@ -25,10 +31,73 @@ const failed = ref(false)
 const day = (instant: string) => formatShortDate(new Date(instant))
 const what = (row: TrashRow) => (row.visitDate ? `visit of ${day(row.visitDate)} for` : 'case file of')
 
-onMounted(async () => {
-  heading.value?.focus()
+// What sync brought stays off the list until Refresh (D-04).
+const notice = ref<'changed' | 'failed'>()
+const { status } = useSyncStatus()
+const revision = () => status.value?.revision ?? 0
+let loads = 0 // only the answer to the latest load counts, and it makes older comparisons void
+let comparisons = 0
+
+/** Reads the list and shows it. False when a later load or leaving has made the answer useless. */
+async function show() {
+  const mine = ++loads
+  const at = revision()
   const found = await adapter.listTrash()
-  if (shown) rows.value = found
+  if (!shown || mine !== loads) return false
+  rows.value = found
+  notice.value = undefined
+  // Records that arrived while it was on its way may be missing from the answer.
+  if (revision() !== at) compare()
+  return true
+}
+
+async function compare() {
+  if (!rows.value) return
+  const load = loads
+  const mine = ++comparisons
+  const stale = () => !shown || load !== loads || mine !== comparisons
+  try {
+    const fresh = await adapter.listTrash()
+    if (!stale()) notice.value = JSON.stringify(fresh) === JSON.stringify(rows.value) ? undefined : 'changed'
+  } catch {
+    if (!stale()) notice.value = 'failed'
+  }
+}
+
+watch(revision, compare)
+
+async function load() {
+  unread.value = false
+  try {
+    await show()
+  } catch {
+    if (shown) unread.value = true
+  }
+}
+
+// The pressed button goes, so focus moves to the heading.
+function retry() {
+  heading.value?.focus()
+  load()
+}
+
+async function refresh() {
+  // A restore reads the list itself.
+  if (restoring.value) return
+  try {
+    if (!(await show())) return
+  } catch {
+    if (shown) notice.value = 'failed'
+    return
+  }
+  await nextTick()
+  // The button went with the notice.
+  heading.value?.focus({ preventScroll: true })
+}
+
+onMounted(() => {
+  heading.value?.focus()
+  load()
 })
 onUnmounted(() => (shown = false))
 
@@ -43,8 +112,18 @@ async function restore(row: TrashRow, at: number) {
     failed.value = true
   }
   if (!shown) return
+  if (!failed.value) {
+    // A restored case file can bring back the row of a visit that was trashed before it.
+    try {
+      await show()
+    } catch {
+      // The old rows are wrong now, and dropping one could leave a false "Trash is empty".
+      rows.value = undefined
+      unread.value = true
+    }
+    if (!shown) return
+  }
   restoring.value = undefined
-  if (!failed.value) rows.value = rows.value!.filter((r) => r.groupId !== row.groupId)
   result.value = failed.value ? 'Could not restore. Try again.' : `Restored the ${what(row)} ${row.fullName}.`
   await nextTick()
   // The same row after a failure, else the next one, else the previous one.
@@ -59,14 +138,23 @@ async function restore(row: TrashRow, at: number) {
     <main>
       <div><AppButton variant="link" @click="router.back()">Back</AppButton></div>
       <h1 ref="heading" tabindex="-1">Trash</h1>
-      <p class="muted">Deleted at either unit, newest first.</p>
+      <div class="about">
+        <p class="muted">Deleted at either unit, newest first.</p>
+        <RefreshNotice v-if="notice && rows" :failed="notice === 'failed'" @refresh="refresh" />
+      </div>
       <p role="status" :class="{ error: failed }">{{ result }}</p>
-      <table v-if="rows?.length">
+      <EmptyState
+        v-if="rows && !rows.length"
+        heading="Trash is empty"
+        body="Deleted visits and case files are listed here, and you can restore them."
+      />
+      <table v-else-if="rows">
         <thead>
           <tr>
             <th scope="col">Name</th>
             <th scope="col">Code</th>
             <th scope="col">Deleted</th>
+            <th scope="col">Note</th>
             <th scope="col"><span class="visually-hidden">Actions</span></th>
           </tr>
         </thead>
@@ -78,6 +166,10 @@ async function restore(row: TrashRow, at: number) {
             </td>
             <td><PatientCode :patient="row" /></td>
             <td>{{ day(row.deletedAt) }}</td>
+            <td class="note">
+              <NotePreview v-if="row.note" :note="row.note" />
+              <p v-else class="muted">No visits</p>
+            </td>
             <td>
               <AppButton
                 variant="secondary"
@@ -91,6 +183,11 @@ async function restore(row: TrashRow, at: number) {
           </tr>
         </tbody>
       </table>
+      <div v-else-if="unread" class="unread">
+        <p role="alert">Could not load Trash.</p>
+        <AppButton variant="secondary" @click="retry">Try again</AppButton>
+      </div>
+      <ListSpinner v-else label="Loading Trash" />
     </main>
   </template>
 </template>
@@ -123,11 +220,31 @@ th {
   font-weight: var(--label-weight);
 }
 
-/* The name takes the room that is left, and is the only cell that wraps. */
+/* The name and the note share the room that is left: the name wraps, the note's lines are cut. */
 .name {
-  width: 100%;
+  width: 30%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.note {
+  width: 70%;
+  max-width: 0;
+  white-space: normal;
+}
+
+.about {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.unread {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
 }
 
 .label {
