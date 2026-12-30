@@ -189,8 +189,8 @@ $env:ICMED_DEV_COPY = "2"
 .\target\debug\icmed.exe
 ```
 
-A patient registered on one PC is not in the other's "Recent patients" list; open it there with **Find by patient
-code**.
+Home lists the patients registered at that PC's unit. To see one registered at the other unit, choose **All** above
+the list, or open it with **Search**.
 
 - [ ] On PC A register a patient and write a visit with bold, italics, underline and bullets. Press nothing. Expected: within about a minute PC B opens it by its code, formatting intact.
 - [ ] Switch the network off on PC B. Expected: "Offline — Saving locally". Register a patient and write a visit there. Switch the network on. Expected: "Synced", and PC A has both, without a press.

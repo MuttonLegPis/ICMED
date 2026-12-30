@@ -61,8 +61,6 @@ pub fn run() {
             commands::reset_pc,
             commands::register_patient,
             commands::get_patient,
-            commands::list_recent_patients,
-            commands::find_patient_by_code,
             commands::search_patients,
             commands::list_case_files,
             commands::find_patient_matches,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useAdapter, type CaseFileRow, type CaseFileSort } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
@@ -8,7 +8,7 @@ import EmptyState from '../components/EmptyState.vue'
 import PatientTable from '../components/PatientTable.vue'
 import RefreshNotice from '../components/RefreshNotice.vue'
 import SegmentedControl from '../components/SegmentedControl.vue'
-import { setReturnPoint, takeReturnPoint } from '../home-state'
+import { homeState } from '../home-state'
 import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES, type ClinicId } from '../types/session'
@@ -26,12 +26,12 @@ const adapter = useAdapter()
 const { session } = useSession()
 const router = useRouter()
 const home = computed(() => (session.value?.kind === 'unlocked' ? session.value : null))
-const back = takeReturnPoint()
 
-// What the controls hold.
-const unit = ref<Query['unit']>(home.value?.clinicId ?? 'all')
-const sort = ref<CaseFileSort>('lastVisit')
-const descending = ref(true)
+// What the controls hold, as they were left.
+const unit = ref<Query['unit']>(homeState.unit ?? home.value?.clinicId ?? 'all')
+const sort = ref(homeState.sort)
+const descending = ref(homeState.descending)
+const openedId = ref(homeState.openedId)
 const chosen = computed<Query>(() => ({ unit: unit.value, sort: sort.value, descending: descending.value }))
 
 // The last good answer and what it was asked for, so rows never stand under another caption or arrow.
@@ -162,6 +162,7 @@ async function choose() {
 }
 
 watch(unit, choose)
+watch([unit, sort, descending], ([unit, sort, descending]) => Object.assign(homeState, { unit, sort, descending }))
 
 function sortBy(column: CaseFileSort) {
   // After a failure the arrow still shows the old order, so the press starts from what is seen.
@@ -186,7 +187,7 @@ async function retry() {
 }
 
 function open(patient: CaseFileRow) {
-  setReturnPoint({ count: list.value?.patients.length ?? 0, scrollY: window.scrollY, focusId: patient.id })
+  openedId.value = homeState.openedId = patient.id
   router.push({ name: 'patient', params: { id: patient.id } })
 }
 
@@ -200,18 +201,32 @@ const emptyBody = computed(() => {
     : `Patients registered at ${UNITS[unit]} will be listed here after sync.`
 })
 
+// Here and not on unmount: the router has scrolled to the top by then.
+onBeforeRouteLeave(() => {
+  // With no rows yet, the place to return to is still the one kept before.
+  if (!list.value) return
+  const row = openedId.value ? table.value?.row(openedId.value) : undefined
+  const box = row?.getBoundingClientRect()
+  homeState.scrollY = window.scrollY
+  homeState.count = list.value.patients.length
+  homeState.openedInView = !!box && box.bottom > 0 && box.top < window.innerHeight
+})
+
 onMounted(async () => {
   observer = new IntersectionObserver((entries) => {
     if (loading || ended || failed.value || !list.value) return
     if (entries.some((entry) => entry.isIntersecting)) load(list.value.next)
   })
   tab.value?.focus()
-  // After Back, the same number of rows in one request, so the old place exists again.
-  await load(0, Math.max(PAGE, back?.count ?? 0))
-  if (!back || !shown || failed.value) return
+  // On the way back, the same number of rows in one request, so the old place exists again.
+  const { count, scrollY, openedInView } = homeState
+  if (!(await load(0, Math.max(PAGE, count))) || failed.value) return
   await nextTick()
-  window.scrollTo(0, back.scrollY)
-  table.value?.focus(back.focusId)
+  window.scrollTo(0, scrollY)
+  if (!openedId.value) return
+  table.value?.focus(openedId.value)
+  // Its row may have moved. "nearest" moves nothing when it is still on the screen.
+  if (openedInView) table.value?.row(openedId.value)?.scrollIntoView({ block: 'nearest' })
 })
 onUnmounted(() => {
   shown = false
@@ -243,6 +258,7 @@ onUnmounted(() => {
           :patients="list?.patients ?? []"
           :sort="view.sort"
           :descending="view.descending"
+          :opened-id="openedId"
           @sort="sortBy"
           @open="open"
         />

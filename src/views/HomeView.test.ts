@@ -546,14 +546,20 @@ test('the highlight stays until another row is opened, also over New patient', a
 })
 
 test.each([
-  ['Search', async (_: View, router: Router) => void (await router.push({ name: 'patient', params: { id: 'p3' } }))],
+  [
+    'Search',
+    async (_: View, router: Router): Promise<void> => {
+      await router.push({ name: 'patient', params: { id: 'p3' } })
+    },
+  ],
   [
     'a match on the patient form',
     async (view: View) => {
       await click(view, 'New patient')
       await view.get('input[autocomplete="off"]').setValue('Patient 3')
-      await vi.waitFor(() => expect(view.findAll('button').some((b) => b.text().includes('VAS-0003'))).toBe(true))
-      await view.findAll('button').find((b) => b.text().includes('VAS-0003'))!.trigger('click')
+      const match = 'button[aria-label="Open file for Patient 3, VAS-0003"]'
+      await vi.waitFor(() => expect(view.find(match).exists()).toBe(true)) // the panel waits for typing to stop
+      await view.get(match).trigger('click')
       // The form holds typed text, but opening a match asks nothing.
     },
   ],

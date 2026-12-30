@@ -268,6 +268,13 @@ async function openIn(socket, number, ...texts) {
 
 const openFile = (number, ...texts) => openIn(ws, number, ...texts)
 
+// The table head tells the list from the case file, which also has the words "Registered at".
+async function backToList(socket, ...texts) {
+  await press(socket, 'Back to patients')
+  await until('the list of case files', () => run(socket, `!!document.querySelector('thead')`))
+  return waitFor(socket, ...texts)
+}
+
 async function setUp(socket, unit, name) {
   await waitFor(socket, 'Set up this PC', 'Unit ID')
   await type(socket, 'input:not([type=password])', unit)
@@ -387,8 +394,7 @@ try {
   await run(ws, `document.querySelector('input[type=radio][value=female]').click()`)
   await press(ws, 'Save patient')
   await waitFor(ws, 'VAS-0001', 'Test Patient')
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients', 'VAS-0001', 'Test Patient')
+  await backToList(ws, 'VAS-0001', 'Test Patient')
 
   step('be warned about the same name in the other order, and register anyway')
   await press(ws, 'New patient')
@@ -398,14 +404,12 @@ try {
   await run(ws, `document.querySelector('input[type=radio][value=male]').click()`)
   await press(ws, 'Save patient')
   await waitFor(ws, 'VAS-0002', 'Patient Test')
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients', 'VAS-0002')
+  await backToList(ws, 'VAS-0002')
 
   step('open the case file from the list, and go back to the same patient')
   await press(ws, 'Test Patient')
   await waitFor(ws, 'Back to patients', 'No visits yet')
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients', 'Test Patient')
+  await backToList(ws, 'Test Patient')
   const focused = await run(ws, 'document.activeElement.textContent.trim()')
   if (focused !== 'Test Patient') throw new Error(`focus is on "${focused}", not the patient's name`)
 
@@ -429,8 +433,7 @@ try {
   await waitFor(ws, 'Saved')
 
   step('format a note by key, button and paste')
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients', 'Patient Test')
+  await backToList(ws, 'Patient Test')
   await press(ws, 'Patient Test')
   await waitFor(ws, 'Back to patients', 'No visits yet')
   await press(ws, 'New visit')
@@ -486,8 +489,7 @@ try {
 
   await waitFor(ws, 'Saved')
   await press(ws, 'Done')
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients')
+  await backToList(ws)
 
   step('see both patients and their visits arrive on the Worker by themselves')
   await waitUntilSent()
@@ -511,13 +513,11 @@ try {
   step('see the formatting again after the restart')
   await openFile('2', 'Patient Test', 'slant')
   await expectFound(ws, 'formatting after a restart', FORMATTED, FORMATTING)
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients', 'Test Patient')
+  await backToList(ws, 'Test Patient')
 
   step('find the patient by code, with Enter and with a click')
   await openFile('1', 'Test Patient', NOTE)
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients', 'Test Patient')
+  await backToList(ws, 'Test Patient')
   await searchFor(ws, '1')
   await run(ws, `document.querySelector('[role=dialog] li').click()`)
   await waitFor(ws, 'Back to patients', 'Test Patient', NOTE)
@@ -533,8 +533,7 @@ try {
   await typeInField(ws, 'Name', 'Edited Patient')
   await press(ws, 'Save changes')
   await waitFor(ws, 'Back to patients', 'Edited Patient', 'VAS-0001')
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients', 'Edited Patient')
+  await backToList(ws, 'Edited Patient')
 
   step('see the last footnote, repeat the last treatment, undo it and date the visit back')
   await openFile('2', 'Patient Test', 'slant')
@@ -571,8 +570,7 @@ try {
   await waitFor(ws, 'Thursday, 15 January 2026')
   await expectFound(ws, 'the visit dated back is below the other',
     `[...document.querySelectorAll('article h3')].map((h) => h.textContent.includes('15 January 2026'))`, [false, true])
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients')
+  await backToList(ws)
 
   step('force-close the app in the middle of a note')
   await openFile('1', 'Edited Patient', NOTE)
@@ -616,8 +614,7 @@ try {
   await openFile('1', 'closingword')
 
   step('close the window on Home, where nothing is being written')
-  await press(ws, 'Back to patients')
-  await waitFor(ws, 'Recent patients')
+  await backToList(ws)
   await askToClose(app, ws)
   await closeAnyway(app, ws)
   await reopen()
@@ -683,8 +680,7 @@ try {
 
   step('3. both open: an edit at Vadodara shows at Vasna only after Refresh')
   await openFile('1', NOTE)
-  await press(other.ws, 'Back to patients')
-  await waitFor(other.ws, 'Recent patients')
+  await backToList(other.ws)
   await openIn(other.ws, 'VAS-1', NOTE)
   await editVisit(other.ws)
   await typeInBox(other.ws, 'Complain', ' vadodaraword')

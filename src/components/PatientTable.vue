@@ -7,18 +7,18 @@ import PatientCode from './PatientCode.vue'
 
 const COLUMNS: Record<CaseFileSort, string> = { name: 'Name', code: 'Code', lastVisit: 'Last visit', unit: 'Unit' }
 
-defineProps<{ patients: CaseFileRow[]; sort: CaseFileSort; descending: boolean }>()
+defineProps<{ patients: CaseFileRow[]; sort: CaseFileSort; descending: boolean; openedId?: string }>()
 const emit = defineEmits<{ open: [patient: CaseFileRow]; sort: [column: CaseFileSort] }>()
 
 const date = (text: string) => formatShortDate(new Date(text))
 
 const table = ref<HTMLTableElement>()
+const name = (id: string) =>
+  [...(table.value?.querySelectorAll('button') ?? [])].find((button) => button.dataset.id === id)
 /** Focuses a patient's name without moving the page. */
-function focus(id: string) {
-  const names = [...(table.value?.querySelectorAll('button') ?? [])]
-  names.find((name) => name.dataset.id === id)?.focus({ preventScroll: true })
-}
-defineExpose({ focus })
+const focus = (id: string) => name(id)?.focus({ preventScroll: true })
+const row = (id: string) => name(id)?.closest('tr')
+defineExpose({ focus, row })
 </script>
 
 <template>
@@ -40,7 +40,12 @@ defineExpose({ focus })
     </thead>
     <tbody>
       <!-- The click is on the row only: one from the name, mouse or keyboard, bubbles to it. -->
-      <tr v-for="patient in patients" :key="patient.id" @click="emit('open', patient)">
+      <tr
+        v-for="patient in patients"
+        :key="patient.id"
+        :class="{ opened: patient.id === openedId }"
+        @click="emit('open', patient)"
+      >
         <td class="name">
           <button type="button" :data-id="patient.id">{{ patient.fullName }}</button>
         </td>
@@ -90,8 +95,14 @@ tbody tr {
   cursor: pointer;
 }
 
-tbody tr:hover {
+tbody tr:hover,
+tbody tr.opened {
   background: var(--color-secondary);
+}
+
+/* The bar on the cell: a row's own shadow is not drawn where borders collapse. */
+tr.opened td:first-child {
+  box-shadow: inset var(--accent-line-width) 0 var(--color-accent);
 }
 
 /* The name takes the room that is left, and is the only cell that wraps. */

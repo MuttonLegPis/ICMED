@@ -1,26 +1,35 @@
-// Where Home was when a case file was opened from its recent list. Never patient details.
-export interface ReturnPoint {
-  count: number // rows loaded
+// What Home remembers until the app closes: ids and view settings, never patient details.
+import type { CaseFileSort } from './adapters/DataAdapter'
+import type { ClinicId } from './types/session'
+
+export interface HomeState {
+  unit?: ClinicId | 'all' // none until another than the logged-in unit was chosen
+  sort: CaseFileSort
+  descending: boolean
   scrollY: number
-  focusId: string
+  count: number // rows loaded
+  openedId?: string // the row opened last
+  openedInView: boolean // it was on the screen when Home was left
 }
 
-let point: ReturnPoint | undefined
+const initial = (): HomeState => ({
+  unit: undefined,
+  sort: 'lastVisit',
+  descending: true,
+  scrollY: 0,
+  count: 0,
+  openedId: undefined,
+  openedInView: false,
+})
 
-export function setReturnPoint(next: ReturnPoint) {
-  point = next
+export const homeState = initial()
+
+/** The next visit to Home starts at the top, with nothing highlighted. Filter and sort stay. */
+export function homeAtTop() {
+  Object.assign(homeState, { scrollY: 0, count: 0, openedId: undefined, openedInView: false })
 }
 
-/** Also forgets it, so it is used once. */
-export function takeReturnPoint(): ReturnPoint | undefined {
-  const taken = point
-  point = undefined
-  return taken
-}
-
-// Stub for the tests of 05-04; Home does not use it yet.
-export const homeState = {}
-export function homeAtTop() {}
+/** Everything, for tests. */
 export function resetHomeState() {
-  takeReturnPoint()
+  Object.assign(homeState, initial())
 }

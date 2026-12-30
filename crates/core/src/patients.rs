@@ -42,13 +42,6 @@ pub struct PatientRecord {
 }
 
 #[derive(Serialize)]
-pub struct CodeLookup {
-    /// The code searched for. None when the text is not a code.
-    pub code: Option<String>,
-    pub patients: Vec<PatientRecord>,
-}
-
-#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PatientMatches {
     pub same_mobile: Vec<PatientRecord>,
@@ -563,35 +556,6 @@ impl ClinicCore {
             .ok_or(CoreError::Internal)
     }
 
-    /// Patients registered at this unit, newest first.
-    pub fn list_recent_patients(
-        &self,
-        offset: u32,
-        limit: u32,
-    ) -> Result<Vec<PatientRecord>, CoreError> {
-        let unit = self.new_row_meta()?.clinic_id;
-        // The code's number, as a number: an edit changes updated_at, and as text 10000 sorts low.
-        let sql = format!(
-            "{SELECT_PATIENT} AND p.clinic_id = ?1 \
-             ORDER BY CAST(substr(p.patient_code, 5) AS INTEGER) DESC, p.id LIMIT ?2 OFFSET ?3"
-        );
-        patients(&self.db(), &sql, params![unit, limit, offset])
-    }
-
-    /// The patients with the typed code: none, one, or more if two PCs gave the same code.
-    pub fn find_patient_by_code(&self, text: &str) -> Result<CodeLookup, CoreError> {
-        let prefix = unit_prefix(&self.new_row_meta()?.clinic_id)?;
-        let code = parse_code(text, prefix);
-        let patients = match &code {
-            Some(code) => {
-                let sql = format!("{SELECT_PATIENT} AND p.patient_code = ?1 ORDER BY p.id");
-                patients(&self.db(), &sql, [code])?
-            }
-            None => Vec::new(),
-        };
-        Ok(CodeLookup { code, patients })
-    }
-
     /// Patients of both units who match the typed text. Spaces, hyphens and plus signs do not
     /// matter in a number. Digits are a code at both units, the logged-in unit's first, and from
     /// 4 on also a part of a mobile number. A code with its prefix is that code only, and
@@ -1038,61 +1002,9 @@ mod tests {
         assert!(!core.get_patient("one").unwrap().duplicate_code);
     }
 
-    /// The ids of one page of the recent list.
-    fn listed(core: &ClinicCore, offset: u32, limit: u32) -> Vec<String> {
-        let page = core.list_recent_patients(offset, limit).unwrap();
-        page.into_iter().map(|p| p.id).collect()
-    }
-
-    #[test]
-    fn the_recent_list_is_this_units_patients_by_code_number() {
-        let (_folder, core) = pc("vasna");
-        insert(&core, "two", Some("VAS-0002"), false);
-        insert(&core, "many", Some("VAS-10000"), false);
-        insert(&core, "most", Some("VAS-9999"), false);
-        insert(&core, "trashed", Some("VAS-9998"), true);
-        insert(&core, "other", Some("VAD-0050"), false);
-        sql(
-            &core,
-            "UPDATE patients SET clinic_id = 'vadodara' WHERE id = 'other'",
-        );
-        assert_eq!(listed(&core, 0, 50), ["many", "most", "two"]);
-        // An edit changes updated_at, and must not move the patient.
-        sql(
-            &core,
-            "UPDATE patients SET updated_at = 'z' WHERE id = 'two'",
-        );
-        assert_eq!(listed(&core, 0, 50), ["many", "most", "two"]);
-    }
-
-    #[test]
-    fn patients_with_one_number_keep_one_order_by_id() {
-        let (_folder, core) = pc("vasna");
-        insert(&core, "b", Some("VAS-0001"), false);
-        insert(&core, "c", Some("VAS-0001"), false);
-        insert(&core, "a", Some("VAS-0001"), false);
-        assert_eq!(listed(&core, 0, 50), ["a", "b", "c"]);
-        assert!(core.list_recent_patients(0, 1).unwrap()[0].duplicate_code);
-    }
-
-    #[test]
-    fn two_pages_of_50_over_60_patients_miss_and_repeat_none() {
-        let (_folder, core) = pc("vasna");
-        for n in 0..60 {
-            // Every number is shared by two patients, across the page boundary.
-            let code = format!("VAS-{:04}", n / 2);
-            insert(&core, &format!("id-{n:02}"), Some(&code), false);
-        }
-        let (first, second) = (listed(&core, 0, 50), listed(&core, 50, 50));
-        assert_eq!((first.len(), second.len()), (50, 10));
-        let ids: std::collections::HashSet<_> = first.into_iter().chain(second).collect();
-        assert_eq!(ids.len(), 60);
-    }
-
     #[test]
     fn a_typed_code_is_read_in_any_case_with_or_without_prefix_spaces_and_zeros() {
-        let (_folder, core) = pc("vasna");
-        let read = |typed: &str| core.find_patient_by_code(typed).unwrap().code;
+        let read = |typed: &str| parse_code(typed, "VAS");
         for (typed, code) in [
             ("VAS-12", "VAS-0012"),
             ("vas 12", "VAS-0012"),
@@ -1108,32 +1020,7 @@ mod tests {
         for typed in ["", "   ", "VAS", "Ramesh", "12a", "9876543210"] {
             assert_eq!(read(typed), None, "{typed}");
         }
-        let (_folder, core) = pc("vadodara");
-        let found = core.find_patient_by_code("12").unwrap();
-        assert_eq!(found.code.as_deref(), Some("VAD-0012"));
-    }
-
-    #[test]
-    fn a_code_finds_the_patients_that_have_it_and_are_not_trashed() {
-        let (_folder, core) = pc("vasna");
-        insert(&core, "b", Some("VAS-0001"), false);
-        insert(&core, "a", Some("VAS-0001"), false);
-        insert(&core, "trashed", Some("VAS-0002"), true);
-        let ids = |typed: &str| -> Vec<(String, bool)> {
-            let found = core.find_patient_by_code(typed).unwrap();
-            found
-                .patients
-                .into_iter()
-                .map(|p| (p.id, p.duplicate_code))
-                .collect()
-        };
-        assert_eq!(ids("1"), [("a".into(), true), ("b".into(), true)]);
-        assert!(ids("2").is_empty());
-        assert!(ids("3").is_empty());
-        assert_eq!(
-            core.find_patient_by_code("3").unwrap().code.as_deref(),
-            Some("VAS-0003")
-        );
+        assert_eq!(parse_code("12", "VAD").as_deref(), Some("VAD-0012"));
     }
 
     #[test]
@@ -1143,8 +1030,6 @@ mod tests {
         drop(core);
         let core = start(&folder, &Fake::new());
         assert_eq!(code(core.get_patient(&id)), "internal");
-        assert_eq!(code(core.list_recent_patients(0, 50)), "internal");
-        assert_eq!(code(core.find_patient_by_code("1")), "internal");
         assert_eq!(code(core.search_patients("1")), "internal");
         let list = CaseFileQuery {
             unit: None,

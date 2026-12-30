@@ -9,6 +9,7 @@ import MatchPanel from '../components/MatchPanel.vue'
 import PatientCode from '../components/PatientCode.vue'
 import SegmentedControl from '../components/SegmentedControl.vue'
 import TextField from '../components/TextField.vue'
+import { homeAtTop } from '../home-state'
 import { istToday } from '../ist-date'
 import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
 import { currentAge } from '../patient'
@@ -142,6 +143,8 @@ async function save() {
   }
   // Outside the try: the patient exists now, so nothing may offer to save it again.
   done = true
+  // Home shows the new patient from the top; an edit keeps the place.
+  if (!id) homeAtTop()
   // Replace, so Back from the case file does not return to the filled form.
   await router.replace({ name: 'patient', params: { id: saved } })
 }

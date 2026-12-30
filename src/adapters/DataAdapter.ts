@@ -44,11 +44,6 @@ export interface PatientInput {
   address: string // '' means none
 }
 
-export interface CodeLookup {
-  code: string | null // the code searched for; null when the text is not a code
-  patients: Patient[]
-}
-
 export interface CaseFileRow extends Patient {
   lastVisit: string | null // UTC instant of the newest visit, at either unit
 }
@@ -125,10 +120,6 @@ export interface DataAdapter {
   registerPatient(input: PatientInput): Promise<string>
   /** Rejects if the patient is missing or trashed. */
   getPatient(id: string): Promise<Patient>
-  /** This unit's patients, newest first. */
-  listRecentPatients(offset: number, limit: number): Promise<Patient[]>
-  /** Reads a typed code, as Rust does, and returns the patients that have it. */
-  findPatientByCode(text: string): Promise<CodeLookup>
   /** Patients of both units who match the typed code, name or mobile number. */
   searchPatients(text: string): Promise<SearchResults>
   /** One page of all case files, sorted over all of them. */

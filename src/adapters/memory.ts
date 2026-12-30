@@ -6,7 +6,6 @@ import {
   newestVisitFirst,
   type CaseFileQuery,
   type CaseFileRow,
-  type CodeLookup,
   type DataAdapter,
   type Patient,
   type PatientInput,
@@ -206,24 +205,6 @@ export class MemoryAdapter implements DataAdapter {
     const patient = this.data.patients.find((p) => p.id === id)
     if (!patient) throw new AdapterError('internal')
     return { ...patient }
-  }
-
-  async listRecentPatients(offset: number, limit: number) {
-    this.check('listRecentPatients')
-    return this.data.patients
-      .filter((p) => p.clinicId === this.data.clinicId)
-      .sort(newestFirst)
-      .slice(offset, offset + limit)
-      .map((p) => ({ ...p }))
-  }
-
-  async findPatientByCode(text: string): Promise<CodeLookup> {
-    this.check('findPatientByCode')
-    const [, prefix, digits] = CODE_TEXT.exec(text) ?? []
-    if (digits === undefined) return { code: null, patients: [] }
-    const unit = prefix?.toUpperCase() ?? (this.data.clinicId === 'vasna' ? 'VAS' : 'VAD')
-    const code = `${unit}-${digits.padStart(4, '0')}`
-    return { code, patients: this.data.patients.filter((p) => p.patientCode === code).map((p) => ({ ...p })) }
   }
 
   // Codes, mobiles from 4 digits on, and names by word start. The spelling rules are only in Rust.

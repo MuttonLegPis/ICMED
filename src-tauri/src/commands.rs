@@ -3,9 +3,8 @@
 use std::{sync::Arc, thread, time::Duration};
 
 use icmed_core::{
-    CaseFileQuery, CaseFileRow, ClinicCore, CodeLookup, CoreError, PatientInput, PatientMatches,
-    PatientRecord, SearchResults, SessionState, SetupStarted, SyncStatus, TokenOutcome, VisitInput,
-    VisitRecord,
+    CaseFileQuery, CaseFileRow, ClinicCore, CoreError, PatientInput, PatientMatches, PatientRecord,
+    SearchResults, SessionState, SetupStarted, SyncStatus, TokenOutcome, VisitInput, VisitRecord,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -139,26 +138,6 @@ pub async fn get_patient(
     state: State<'_, AppState>,
 ) -> Result<PatientRecord, CommandError> {
     blocking(core(&state)?, move |core| core.get_patient(&id)).await
-}
-
-#[tauri::command]
-pub async fn list_recent_patients(
-    offset: u32,
-    limit: u32,
-    state: State<'_, AppState>,
-) -> Result<Vec<PatientRecord>, CommandError> {
-    blocking(core(&state)?, move |core| {
-        core.list_recent_patients(offset, limit)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn find_patient_by_code(
-    text: String,
-    state: State<'_, AppState>,
-) -> Result<CodeLookup, CommandError> {
-    blocking(core(&state)?, move |core| core.find_patient_by_code(&text)).await
 }
 
 #[tauri::command]

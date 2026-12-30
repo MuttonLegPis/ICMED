@@ -32,8 +32,6 @@ test('each method calls its command with camelCase arguments', async () => {
   const input = { fullName: 'A', gender: 'female', age: null, phone: '', address: '' }
   await adapter.registerPatient(input)
   await adapter.getPatient('p1')
-  await adapter.listRecentPatients(50, 100)
-  await adapter.findPatientByCode('vas 12')
   await adapter.searchPatients('vas 12')
   const query = { unit: null, sort: 'lastVisit', descending: true, offset: 0, limit: 50 } as const
   await adapter.listCaseFiles(query)
@@ -52,8 +50,6 @@ test('each method calls its command with camelCase arguments', async () => {
     ['begin_setup', { username: 'vasna', password: 'pw', onProgress: expect.anything() }],
     ['register_patient', { input }],
     ['get_patient', { id: 'p1' }],
-    ['list_recent_patients', { offset: 50, limit: 100 }],
-    ['find_patient_by_code', { text: 'vas 12' }],
     ['search_patients', { text: 'vas 12' }],
     ['list_case_files', { query }],
     ['find_patient_matches', { name: 'Asha Patel', phone: '98765' }],
