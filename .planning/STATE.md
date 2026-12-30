@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 06
 current_phase_name: Recovery, Printing and Clinic-Day Check
 status: executing
-stopped_at: Completed 06-11-PLAN.md
-last_updated: "2026-12-30T19:53:11.984Z"
+stopped_at: Completed 06-04-PLAN.md
+last_updated: "2026-12-30T19:58:28.400Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 06 execution started
-state_head: e4b17c5b0a6fb8e290381c749db822701149ac9a
+state_head: 25ab9e904a7c3213bc04bd08013c3bf9290badaa
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 49
-  completed_plans: 42
+  completed_plans: 43
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 06 (Recovery, Printing and Clinic-Day Check) — EXECUTING
-Plan: 6 of 12
+Plan: 7 of 12
 Status: In progress
 Last activity: 2026-12-31 — Phase 06 execution started
 
@@ -96,6 +96,7 @@ Progress: [████████░░] 83%
 | Phase 06 P02 | 5min | 2 tasks | 6 files |
 | Phase 06 P03 | 6 min | 2 tasks | 20 files |
 | Phase 06 P11 | 3 min | 1 tasks | 6 files |
+| Phase 6 P04 | 4min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -181,6 +182,8 @@ Recent decisions affecting current work:
 - [Phase 06]: The header's measured height is in --header-height; a long refused patient name is still cut with an ellipsis, as in Phase 4
 - [Phase 06]: If the read after a restore fails, Trash shows the load error instead of the old rows, so it can never claim to be empty
 - [Phase 06]: The note preview and the list spinner are shared pieces: NotePreview.vue and ListSpinner.vue
+- [Phase 6]: 06-04: a failed read while the case file is in Trash keeps the Trash notice and the actions stay off
+- [Phase 6]: 06-04: the line for a single deleted visit counts only a re-read that began after the visit was stored
 
 ### Pending Todos
 
@@ -215,6 +218,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T19:53:11.246Z
-Stopped at: Completed 06-11-PLAN.md
+Last session: 2026-12-30T19:58:27.647Z
+Stopped at: Completed 06-04-PLAN.md
 Resume file: None
