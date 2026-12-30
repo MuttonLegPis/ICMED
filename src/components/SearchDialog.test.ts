@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
+import { h, ref } from 'vue'
 import { AdapterError, adapterKey, type CaseFileRow, type SearchResults } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
 import SearchDialog from './SearchDialog.vue'
@@ -361,4 +362,85 @@ test('an answer after the pop-up is gone does nothing', async () => {
   await popup.answer(0, found('1'))
   expect(popup.opened()).toEqual([])
   expect(popup.asked()).toEqual(['a'])
+})
+
+test('the pop-up opens at the top of the window', () => {
+  expect(open().view.get('[role="dialog"]').classes()).toContain('top')
+})
+
+/** The pop-up under a parent that takes it away when it asks to close, as App does. */
+async function over(html: string) {
+  document.body.innerHTML = html
+  const place = document.body.firstElementChild as HTMLElement
+  const start = () => {
+    const shown = ref(true)
+    const provide = { [adapterKey as symbol]: new MemoryAdapter() }
+    const view = mount(
+      () => (shown.value ? h(SearchDialog, { clinicId: 'vasna', onClose: () => (shown.value = false) }) : null),
+      { attachTo: document.body, global: { provide } },
+    )
+    return {
+      async close(how: string) {
+        // The browser moves the selection when the field takes focus; jsdom does not.
+        getSelection()!.removeAllRanges()
+        if (how === 'Close') await view.get('button').trigger('click')
+        else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+      },
+    }
+  }
+  return { place, start }
+}
+
+const selection = () => {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()!
+  return { anchorNode, anchorOffset, focusNode, focusOffset }
+}
+
+test.each([
+  ['Escape', 3, 3],
+  ['Close', 3, 3],
+  ['Escape', 1, 6],
+  ['Close', 1, 6],
+])('%s gives a note box its focus and the selection %i to %i back', async (how, from, to) => {
+  const { place, start } = await over('<div contenteditable="true"><b>mild</b> fever</div>')
+  const text = place.lastChild!
+  place.focus()
+  getSelection()!.setBaseAndExtent(text, from, text, to)
+  const popup = start()
+  expect(document.activeElement).toBe(document.querySelector('[role="dialog"] input'))
+  await popup.close(how)
+  expect(document.activeElement).toBe(place)
+  expect(selection()).toEqual({ anchorNode: text, anchorOffset: from, focusNode: text, focusOffset: to })
+})
+
+test('an ordinary input gets the focus back, and its selection is left alone', async () => {
+  const { place, start } = await over('<input value="Asha">')
+  const input = place as HTMLInputElement
+  input.focus()
+  input.setSelectionRange(1, 3)
+  const popup = start()
+  const added = vi.spyOn(getSelection()!, 'addRange')
+  await popup.close('Escape')
+  expect(document.activeElement).toBe(input)
+  expect([input.selectionStart, input.selectionEnd]).toEqual([1, 3])
+  expect(added).not.toHaveBeenCalled()
+})
+
+test('a button gets the focus back', async () => {
+  const { place, start } = await over('<button>Search</button>')
+  place.focus()
+  await start().close('Close')
+  expect(document.activeElement).toBe(place)
+})
+
+test('a box removed while the pop-up was open gets nothing back', async () => {
+  const { place, start } = await over('<div contenteditable="true">fever</div>')
+  place.focus()
+  getSelection()!.setBaseAndExtent(place.firstChild!, 2, place.firstChild!, 2)
+  const popup = start()
+  place.remove()
+  await popup.close('Escape')
+  expect(getSelection()!.rangeCount).toBe(0)
 })

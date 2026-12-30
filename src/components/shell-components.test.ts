@@ -48,6 +48,13 @@ describe('AppDialog', () => {
     expect(box.get(`[id="${box.attributes('aria-labelledby')}"]`).text()).toBe('Reset this PC?')
   })
 
+  test('top aligns it at the top, and without it nothing changes', () => {
+    const classes = (top?: boolean) =>
+      mount(AppDialog, { props: { title: 'Find a patient', top } }).get('[role="dialog"]').classes()
+    expect(classes()).toEqual(['dialog'])
+    expect(classes(true)).toEqual(['dialog', 'top'])
+  })
+
   test('focuses inside and keeps Tab inside', () => {
     const { dialog } = open()
     const input = dialog.get('input').element
