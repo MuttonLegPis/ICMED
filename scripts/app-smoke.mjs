@@ -4,7 +4,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, renameSync } from 'node:fs'
+import { existsSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -319,9 +319,9 @@ async function setUp(socket, unit, name) {
 }
 
 // Asks the window to close, as the X button does, and expects the process to end with nothing pressed.
-async function closesByItself() {
-  const exited = once(app, 'exit', { signal: AbortSignal.timeout(10_000) })
-  execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' })
+async function closesByItself(target = app) {
+  const exited = once(target, 'exit', { signal: AbortSignal.timeout(10_000) })
+  execFileSync('taskkill', ['/PID', String(target.pid)], { stdio: 'ignore' })
   try {
     await exited
   } catch {
@@ -345,6 +345,8 @@ async function finishVisit(socket) {
 
 // Presses "Sync Now" and waits for the header to say that the cycle ended with everything sent.
 async function syncNow(socket) {
+  // The button appears with the first status.
+  await waitFor(socket, 'Sync Now')
   await press(socket, 'Sync Now')
   await waitFor(socket, 'Synced ·')
 }
@@ -368,9 +370,10 @@ function rowsIn(path) {
 
 const rowsOf = (id) => rowsIn(join(localAppData, id, 'clinic.db'))
 
-// The first copy's backup of today, named with India's date.
-const todaysBackup = () =>
-  join(localAppData, DEV_ID, 'backups', `clinic-${new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)}.db`)
+const indiaDay = (ms = Date.now()) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 10)
+
+// A copy's backup of today, named with India's date.
+const todaysBackup = (id = DEV_ID) => join(localAppData, id, 'backups', `clinic-${indiaDay()}.db`)
 const backedUp = (word) => existsSync(todaysBackup()) && rowsIn(todaysBackup()).visits.some((v) => v.complain?.includes(word))
 
 // The stored complaint of that same visit.
@@ -409,6 +412,200 @@ async function waitUntilSent() {
   await until('same records on the Worker', same, 75_000).catch((cause) => {
     throw new Error(`not on the Worker: ${JSON.stringify({ local, changes })}`, { cause })
   })
+}
+
+// Starts the second copy again after it ended, and logs in.
+async function reopenOther() {
+  other.ws.close()
+  other = await open(2)
+  await waitFor(other.ws, 'Log in to Vadodara')
+  await type(other.ws, 'input[type=password]', password)
+  await press(other.ws, 'Log in to Vadodara')
+  await waitFor(other.ws, 'Vadodara Unit')
+}
+
+// The patient with this code, the case file and its visits, as a database holds them.
+function recordsOf(path, code) {
+  const { patients, case_files, visits } = rowsIn(path)
+  const patient = patients.find((p) => p.patient_code === code)
+  const file = case_files.find((c) => c.patient_id === patient.id)
+  return { patient, file, visits: visits.filter((v) => v.case_file_id === file.id) }
+}
+
+const databaseOf = (id) => join(localAppData, id, 'clinic.db')
+const holds = (path, word) => rowsIn(path).visits.some((v) => v.complain?.includes(word))
+
+// Both databases hold the same rows, and nothing waits to be sent.
+function sameRows() {
+  const mine = rowsOf(DEV_ID)
+  return (
+    JSON.stringify(mine) === JSON.stringify(rowsOf(DEV2_ID)) &&
+    TABLES.every((table) => mine[table].every((row) => row.sync_status === 'synced'))
+  )
+}
+
+// The visit cards of a case file, newest first.
+const CARDS = `[...document.querySelectorAll('article')]`
+const buttonIn = (element, label) =>
+  `[...${element}.querySelectorAll('button')].find((b) => b.textContent.trim() === '${label}')`
+const DIALOG = `document.querySelector('[role=dialog]')`
+const cardCount = (socket, wanted) =>
+  until(`${wanted} visit cards`, async () => (await run(socket, `${CARDS}.length`)) === wanted)
+
+async function editCard(socket, at) {
+  const card = `${CARDS}.at(${at})`
+  await run(socket, `${card}.querySelector('h3 button[aria-expanded=false]')?.click()`)
+  await run(socket, `${buttonIn(card, 'Edit')}.click()`)
+  await waitFor(socket, 'Done')
+}
+
+// Not in All case files any more; `stays` is a patient that shows that the list was read.
+async function expectGone(socket, code, stays) {
+  if (!(await run(socket, `!!${CURRENT_TAB}`))) await back(socket)
+  // Away and back, so the list is read again.
+  await showTab(socket, TODAY)
+  await showTab(socket, FILES)
+  await run(socket, `document.querySelector('input[type=radio][value=all]').click()`)
+  await rowOf(socket, stays)
+  await expectFound(socket, `${code} in All case files`, `${ROWS}.some((cells) => cells[1] === '${code}')`, false)
+}
+
+// The Trash page has exactly one row for this patient.
+async function trashRow(socket, code) {
+  await press(socket, 'Trash')
+  const mine = await until(`Trash row of ${code}`, async () => {
+    if (!(await run(socket, `!!document.querySelector('h1') && document.querySelector('h1').textContent === 'Trash'`))) return
+    const found = (await run(socket, ROWS)).filter((cells) => cells[1] === code)
+    return found.length && found
+  })
+  if (mine.length !== 1) throw new Error(`Trash rows of ${code}: ${JSON.stringify(mine)}`)
+  await expectFound(socket, 'the columns of Trash', `[...document.querySelectorAll('thead th')].map((h) => h.textContent.trim())`, [
+    'Name',
+    'Code',
+    'Deleted',
+    'Note',
+    'Actions',
+  ])
+  return mine[0]
+}
+
+// Both offline: Vasna deletes the oldest visit and then the case file, Vadodara changes the newest visit.
+// The unit named `first` syncs first. The other one is closed meanwhile, so it cannot sync by itself before.
+async function trashAcrossUnits(code, name, word, first) {
+  const number = String(Number(code.slice(4)))
+  await openIn(ws, number, name)
+  await openIn(other.ws, number, name)
+  const count = recordsOf(databaseOf(DEV_ID), code).visits.length
+  if (count < 3) throw new Error(`${code} has only ${count} visits`)
+  await cardCount(ws, count)
+  await cardCount(other.ws, count)
+  await worker.stop()
+
+  const oldest = `${CARDS}.at(-1)`
+  await run(ws, `${oldest}.querySelector('h3 button[aria-expanded=false]')?.click()`)
+  await run(ws, `${buttonIn(oldest, 'Delete')}.click()`)
+  await waitFor(ws, 'Delete this visit?')
+  await run(ws, `${buttonIn(DIALOG, 'Delete')}.click()`)
+  await cardCount(ws, count - 1)
+  await press(ws, 'Delete case file')
+  await waitFor(ws, 'Delete this case file?')
+  await run(ws, `${buttonIn(DIALOG, 'Delete')}.click()`)
+  await until('Home', () => run(ws, `!!${CURRENT_TAB}`))
+
+  await editCard(other.ws, 0)
+  await typeInBox(other.ws, 'Complain', ` ${word} `)
+  await until(`${word} saved at Vadodara`, () => holds(databaseOf(DEV2_ID), word))
+
+  const vasnaFirst = first === 'vasna'
+  if (vasnaFirst) {
+    await finishVisit(other.ws)
+    await askToClose(other.app, other.ws)
+    await closeAnyway(other.app, other.ws)
+    if (!holds(todaysBackup(DEV2_ID), word)) throw new Error(`no ${word} in the backup after "Close anyway"`)
+  } else {
+    await askToClose(app, ws)
+    await closeAnyway(app, ws)
+    if (!recordsOf(todaysBackup(), code).file.deleted_at) throw new Error('no deletion in the backup after "Close anyway"')
+  }
+  console.log('  the backup written on "Close anyway" has the unsent change')
+
+  worker = await startLocalWorker({ persistTo: state, port: WORKER_PORT })
+  token = undefined
+  if (vasnaFirst) {
+    await syncNow(ws)
+    await waitUntilSent()
+    await reopenOther()
+    await syncNow(other.ws)
+    await syncNow(ws)
+  } else {
+    await syncNow(other.ws)
+    await until(`${word} on the Worker`, async () => (await pulled()).some((c) => c.row.complain?.includes(word)), 75_000)
+    await reopen()
+    await syncNow(ws)
+    await syncNow(other.ws)
+    // The case file and the writing card are still open at Vadodara.
+    await waitFor(other.ws, 'Moved to Trash at the other unit', 'Open Trash', 'What you type is still saved')
+    await expectFound(
+      other.ws,
+      'the buttons of a case file in Trash',
+      `['New visit', 'Print case file', 'Delete case file'].map((label) =>
+        [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === label).disabled)`,
+      [true, true, true],
+    )
+    console.log('  the open case file and writing card at Vadodara say "Moved to Trash at the other unit"')
+    await finishVisit(other.ws)
+    await syncNow(other.ws)
+    await syncNow(ws)
+  }
+  await until('the same rows in both databases', sameRows)
+  const trashed = recordsOf(databaseOf(DEV_ID), code)
+  const edited = trashed.visits.find((v) => v.complain?.includes(word))
+  if (![trashed.patient, trashed.file, ...trashed.visits].every((row) => row.deleted_at) || !edited) {
+    throw new Error(`after the deletion: ${JSON.stringify(trashed)}`)
+  }
+
+  const stays = code === 'VAS-0001' ? 'VAS-0002' : 'VAS-0001'
+  for (const socket of [ws, other.ws]) {
+    await expectGone(socket, code, stays)
+    const row = await trashRow(socket, code)
+    if (!row[0].endsWith('Case file') || !row[3].includes(word)) throw new Error(`Trash row: ${JSON.stringify(row)}`)
+  }
+  console.log(`  one Trash row at both, "Case file", note with "${word}"`)
+
+  await run(other.ws, `document.querySelector('[aria-label="Restore case file of ${name}"]').click()`)
+  await waitFor(other.ws, 'Restored the case file of')
+  await syncNow(other.ws)
+  await syncNow(ws)
+  await until('the same rows in both databases', sameRows)
+  const restored = recordsOf(databaseOf(DEV_ID), code)
+  const stillTrashed = restored.visits.filter((v) => v.deleted_at)
+  if (
+    restored.patient.deleted_at ||
+    restored.file.deleted_at ||
+    stillTrashed.length !== 1 ||
+    !restored.visits.some((v) => !v.deleted_at && v.complain?.includes(word))
+  ) {
+    throw new Error(`after Restore: ${JSON.stringify(restored)}`)
+  }
+  for (const socket of [ws, other.ws]) {
+    await openIn(socket, number, name, word)
+    await cardCount(socket, count - 1)
+    const row = await trashRow(socket, code)
+    if (!row[0].includes('Visit of')) throw new Error(`Trash after Restore: ${JSON.stringify(row)}`)
+  }
+  console.log(`  back at both with ${count - 1} visits; the visit deleted first is still in Trash at both`)
+}
+
+// The pages of the print sheet, as Chromium would put them on A4, with its header and footer switched on.
+async function printedPages() {
+  const { data } = await send(ws, 'Page.printToPDF', { displayHeaderFooter: true, preferCSSPageSize: true })
+  const pdf = join(state, 'case-file.pdf')
+  writeFileSync(pdf, Buffer.from(data, 'base64'))
+  // Git for Windows brings it, but not on the PATH of every shell.
+  const pdftotext = join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../bin/pdftotext.exe')
+  return execFileSync(pdftotext, ['-enc', 'UTF-8', '-layout', pdf, '-'], { encoding: 'utf8' })
+    .split('\f')
+    .filter((page) => page.trim())
 }
 
 try {
@@ -739,8 +936,7 @@ try {
   if (summary !== wanted || note.complain !== NOTE || note.treatment || note.footnote) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
   // Ordered by date, so the visit dated back comes first.
   const [dated, formatted] = visits.filter((v) => v.case_file_id === formattedFile.id)
-  const indiaDay = new Date(Date.parse(dated.visit_date) + 5.5 * 3_600_000).toISOString().slice(0, 10)
-  if (indiaDay !== PAST_DAY || formatted.treatment !== treatment) {
+  if (indiaDay(Date.parse(dated.visit_date)) !== PAST_DAY || formatted.treatment !== treatment) {
     throw new Error(`after Repeat and a changed date: ${JSON.stringify({ dated, formatted })}`)
   }
   const tags = [formatted.complain, formatted.treatment, formatted.footnote].join('').match(/<[^>]*>/g) ?? []
@@ -924,6 +1120,85 @@ try {
   await waitFor(ws, 'Changes from the other unit')
   await press(ws, 'Refresh')
   await waitFor(ws, NOTE)
+
+  step('12. both offline: a case file deleted at Vasna is edited at Vadodara; Vasna syncs first; Trash and Restore at both')
+  await trashAcrossUnits('VAS-0001', 'Edited Patient', 'trashword', 'vasna')
+
+  step('13. the same for the other patient, with Vadodara syncing first')
+  await trashAcrossUnits('VAS-0002', 'Patient Test', 'otherword', 'vadodara')
+
+  step('14. a clinic header saved at Vasna stays at Vasna, and nothing waits to be sent')
+  await press(ws, 'Settings')
+  await waitFor(ws, 'Clinic header', 'Save settings')
+  await typeInField(ws, 'Clinic name', 'Invented Clinic')
+  await typeInField(ws, 'Address', '12 Invented Road\nSecond line\nThird line')
+  await typeInField(ws, 'Phone', '98000 00000')
+  await press(ws, 'Save settings')
+  await until('Saved', () => run(ws, `document.querySelector('form [role=status]')?.textContent === 'Saved'`))
+  if (!sameRows()) throw new Error('something waits to be sent after saving the header')
+  await syncNow(ws)
+  await syncNow(other.ws)
+  await press(other.ws, 'Settings')
+  await waitFor(other.ws, 'Clinic header', 'Save settings')
+  await expectFound(other.ws, 'the header at Vadodara', `[...document.querySelectorAll('form input, form textarea')].map((f) => f.value)`, ['', '', ''])
+
+  step('15. print a case file of several pages: one print, and the pages hold the header, name and Treatment only')
+  // The visit deleted in step 13 comes back, so that three Treatments are printed.
+  await press(ws, 'Trash')
+  await until('its Restore button', () =>
+    run(ws, `!!document.querySelector('[aria-label^="Restore visit of"][aria-label$="for Patient Test"]')`))
+  await run(ws, `document.querySelector('[aria-label^="Restore visit of"][aria-label$="for Patient Test"]').click()`)
+  await waitFor(ws, 'Restored the visit of')
+  await openFile('2', 'Patient Test')
+  await cardCount(ws, 3)
+  // The oldest visit, dated 15 January.
+  const advice = Array.from({ length: 150 }, (_, i) => `Line ${String(i + 1).padStart(3, '0')} of the advice`)
+  await editCard(ws, -1)
+  await typeInBox(ws, 'Treatment', `\n${advice.join('\n')}\n`)
+  await finishVisit(ws)
+  await run(ws, `window.printed = 0; window.print = () => { window.printed += 1 }`)
+  await press(ws, 'Print case file')
+  await until('the print', () => run(ws, 'window.printed > 0'))
+  await expectFound(ws, 'prints asked for', 'window.printed', 1)
+  const sheets = await printedPages()
+  const paper = sheets.join('\n')
+  const having = (text) => sheets.flatMap((page, i) => (page.includes(text) ? [i + 1] : []))
+  const [clinicOn, nameOn] = [having('Invented Clinic'), having('Patient Test')]
+  const missing = advice.filter((line) => !paper.includes(line))
+  console.log(`  ${sheets.length} pages; clinic name on page ${clinicOn}; patient name on pages ${nameOn}; ${advice.length - missing.length} of ${advice.length} lines`)
+  if (sheets.length < 3 || clinicOn.join() !== '1' || nameOn.length !== sheets.length || missing.length) {
+    throw new Error(`unexpected pages: ${JSON.stringify(sheets)}`)
+  }
+  // Oldest first: the visit of 15 January, then today's Vasna and Vadodara visits.
+  const order = ['15 January 2026', advice[0], advice.at(-1), 'itemZ', 'Invented Vadodara treatment:'].map((text) => paper.indexOf(text))
+  if (order.some((at, i) => at < 0 || at < order[i - 1])) throw new Error(`Treatments out of order: ${order}`)
+  const title = await run(ws, 'document.title')
+  const unwanted = ['Complain', 'Footnote', 'Known', 'otherword', FOOTNOTE, 'invented0', title, 'localhost', 'http'].filter((text) => paper.includes(text))
+  const browserText = paper.match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|^\s*\d+(\s*\/\s*\d+)?\s*$/m)
+  const dateLast = sheets.filter((page) => /day, \d{1,2} \w+ \d{4}\s*$/.test(page))
+  if (!title || unwanted.length || browserText || dateLast.length) {
+    throw new Error(`on paper: ${JSON.stringify({ title, unwanted, browserText: browserText?.[0], dateLast })}`)
+  }
+  console.log('  three Treatments in date order; no complaint, footnote, window title, address, browser date or page number')
+
+  step('16. Ctrl+P with a visit being written prints that visit alone; on Home it prints nothing')
+  await editCard(ws, 1)
+  await run(ws, 'window.printed = 0')
+  await pressCtrl(ws, 'p')
+  await until('the print', () => run(ws, 'window.printed > 0'))
+  await expectFound(ws, 'the sheet after Ctrl+P', `((sheet) => [
+    window.printed,
+    sheet.querySelectorAll('section').length,
+    ['itemZ', 'of the advice', 'Invented Vadodara'].map((text) => sheet.textContent.includes(text)),
+  ])(document.querySelector('.print-sheet'))`, [1, 1, [true, false, false]])
+  await finishVisit(ws)
+  await back(ws)
+  await pressCtrl(ws, 'p')
+  // The search pop-up shows that the keys before it were handled.
+  await pressCtrl(ws, 'k')
+  await until('search pop-up', () => run(ws, `!!${DIALOG}`))
+  await expectFound(ws, 'prints after Ctrl+P on Home', 'window.printed', 1)
+  console.log('  1 print from the card, none from Home')
 } finally {
   step('stop both apps and the Worker')
   ws?.close()
