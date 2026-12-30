@@ -819,6 +819,69 @@ try {
     return cells[5] === 'Vasna, Vadodara' && cells
   })
   if (!seen[6].startsWith(VADODARA_TREATMENT.slice(0, 40))) throw new Error(`treatment: ${JSON.stringify(seen)}`)
+
+  // Last, because these write visits that the steps above would count. The keys are sent by script:
+  // what WebView2 does with a real press is in docs/windows-checklist.md.
+  const dialogOpen = `!!document.querySelector('[role=dialog]')`
+
+  step('8. Ctrl+N on Home opens New patient; Ctrl+S saves nothing without a name; Ctrl+N keeps the typed one')
+  await pressCtrl(ws, 'n')
+  await waitFor(ws, 'Save patient')
+  await pressCtrl(ws, 's')
+  await waitFor(ws, 'Enter the name.')
+  await typeInField(ws, 'Name', 'Unsaved Person')
+  await pressCtrl(ws, 'n')
+  await expectFound(ws, 'Ctrl+N on New patient', `[document.activeElement.value, ${dialogOpen}]`, ['Unsaved Person', false])
+  await press(ws, 'Back to patients')
+  await waitFor(ws, 'Discard what you typed?')
+  await press(ws, 'Discard')
+  await until('Home', () => run(ws, `!!${CURRENT_TAB}`))
+
+  step('9. Ctrl+K and Escape leave the caret in the note, Ctrl+S says Saved, and the last word stays with its patient')
+  await openFile('1', NOTE)
+  await pressCtrl(ws, 'n')
+  await waitFor(ws, 'There is already a visit today')
+  await press(ws, 'Add second visit')
+  await waitFor(ws, 'Complain', 'Done')
+  await typeKeys(ws, 'abef')
+  const left = { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 }
+  for (let i = 0; i < 2; i++) {
+    await send(ws, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...left })
+    await send(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', ...left })
+  }
+  await pressCtrl(ws, 'k')
+  await until('search pop-up', () => run(ws, dialogOpen))
+  const escape = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }
+  await send(ws, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', ...escape })
+  await send(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', ...escape })
+  await until('closed pop-up', async () => !(await run(ws, dialogOpen)))
+  await typeKeys(ws, 'cd')
+  await expectFound(ws, 'typing after Escape', `${boxOf('Complain')}.textContent`, 'abcdef')
+  await pressCtrl(ws, 's')
+  // Only Ctrl+S fills this line; the automatic saves stay silent.
+  await until('Saved from Ctrl+S', () => run(ws, `document.querySelector('article [role=status]')?.textContent === 'Saved'`))
+  await expectFound(ws, 'after Ctrl+S', `[${dialogOpen}, document.activeElement === ${boxOf('Complain')}]`, [false, true])
+  await typeKeys(ws, ' leavingword')
+  await pressCtrl(ws, 'k')
+  await typeInField(ws, 'Name, patient code or mobile number', '2')
+  await until('search result', () => run(ws, `!!document.querySelector('[role=dialog] li')`))
+  await pressEnter(ws)
+  await waitFor(ws, 'Back to patients', 'Patient Test', 'slant')
+  await until('the last word under the first patient', () => {
+    const { patients, case_files, visits } = rowsOf(DEV_ID)
+    const holders = visits
+      .filter((v) => v.complain?.includes('leavingword'))
+      .map((v) => patients.find((p) => p.id === case_files.find((c) => c.id === v.case_file_id).patient_id).patient_code)
+    return holders.join() === 'VAS-0001'
+  })
+
+  step("10. Ctrl+N in a case file asks about today's visit, and the app still has one window")
+  await pressCtrl(ws, 'n')
+  await waitFor(ws, 'There is already a visit today')
+  await press(ws, "Don't open a visit")
+  const targets = await (await fetch(`http://${new URL(ws.url).host}/json/list`, { signal: AbortSignal.timeout(2000) })).json()
+  const pages = targets.filter((target) => target.type === 'page')
+  if (pages.length !== 1) throw new Error(`windows: ${JSON.stringify(pages.map((page) => page.url))}`)
 } finally {
   step('stop both apps and the Worker')
   ws?.close()

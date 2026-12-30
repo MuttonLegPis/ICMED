@@ -47,6 +47,7 @@ there, for example on a USB stick. Nothing is uploaded anywhere for this.
 - [x] Turn the internet on and try again. Expected: "Downloading records", then "Save your recovery code" with a code in four groups of four.
 - [x] Press **Print code**. Expected: the printed page has only the recovery code, the unit, the date and "Keep this away from the clinic PC".
 - [x] Tick the box and press **Finish setup**. Expected: the header shows the unit, and the page shows "No patients yet".
+- [ ] From the next installer on, the same step shows another text. Expected: the header shows the unit, and the page shows "No visits today".
 
 ## 4. Where the records are
 
@@ -189,8 +190,8 @@ $env:ICMED_DEV_COPY = "2"
 .\target\debug\icmed.exe
 ```
 
-Home lists the patients registered at that PC's unit. To see one registered at the other unit, choose **All** above
-the list, or open it with **Search**.
+To find a patient registered on the other PC, press **Search** or Ctrl+K. **All case files** with the filter on the
+other unit lists that patient too.
 
 - [ ] On PC A register a patient and write a visit with bold, italics, underline and bullets. Press nothing. Expected: within about a minute PC B opens it by its code, formatting intact.
 - [ ] Switch the network off on PC B. Expected: "Offline — Saving locally". Register a patient and write a visit there. Switch the network on. Expected: "Synced", and PC A has both, without a press.
@@ -208,3 +209,21 @@ When you are done, close the app on both PCs and delete the copied `icmed.exe` f
 setting before any other development work, because this exe talks to staging:** in a new Git Bash window run
 `source scripts/dev-env.sh` and `npm run app:build`. Then run the two commands of step 2 again, so the test records
 are not sent to the server on this PC.
+
+## 13. Finding patients and shortcuts
+
+Do this section in the development build that section 11 sets up, with a real keyboard and invented patients only,
+**never in the installed app**.
+
+- [ ] Press Ctrl+K, Ctrl+N and Ctrl+S with the cursor in a note box, in **Visit date**, in **Address** and on the login screen. Expected: only what the app does, and no new window, save page or browser search. If something else opens, write down which key and where.
+- [ ] Put the cursor in the middle of a word in a note, press Ctrl+K, then Escape, and type on. Expected: the letters go on in that place.
+- [ ] In a note, press Ctrl+B, type, press Ctrl+B again; do the same with Ctrl+I and Ctrl+U. Expected: they still format.
+- [ ] Switch the Gujarati keyboard on and press the same three keys. Then search a Gujarati name by its first letters. Expected: the keys do the same as in English, and the patient is found.
+- [ ] Make the window as small as it goes and set Windows Scale to 125%, then 150%. On **Today's visits** choose **All**, with a long patient name and a long treatment. Expected: the header stays on one line with Search, the state and the sync button visible, names wrap, only the treatment is cut, and nothing scrolls sideways. Set the scale back.
+- [ ] At the same sizes, look at both Home lists and the search pop-up as the doctor would. Expected: it is clear at a glance which tab and unit are shown, which row was opened last, and why a patient with no visit stands where it does.
+- [ ] With more patients than fit in the window, open a file from far down in **All case files** and press **Back to patients**. Expected: the same place, with the row marked.
+- [ ] Search by part of a name, by a spelling variant and by four digits of a mobile number. Expected: the right patient each time, without a wait.
+
+One check is on the clinic PCs, in the installed app, once this version is there. Only look things up; write nothing.
+
+- [ ] On each clinic PC, search for a patient and switch between **Today's visits** and **All case files**. Expected: results and both lists appear without noticeable delay.
