@@ -4,7 +4,7 @@ use std::{
     collections::BTreeMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering::SeqCst},
+        atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
         mpsc::{Receiver, Sender, channel},
     },
     thread,
@@ -14,8 +14,8 @@ use std::{
 use serde_json::{Value, json};
 
 use crate::{
-    ClinicCore, LoginOk, PatientInput, Secret, ServerApi, ServerError, ServerUser, TokenOutcome,
-    VisitInput, VisitRecord,
+    ClinicCore, LoginOk, PatientInput, Secret, ServerApi, ServerError, ServerUser, SyncState,
+    SyncStatus, TokenOutcome, VisitInput, VisitRecord,
     auth::service::tests::{Folder, PASSWORD, code},
     db::count_pending,
     db::{meta_get, meta_key},
@@ -51,6 +51,10 @@ pub(crate) struct Cloud {
     /// Every pull says there is more, and its cursor stays.
     stuck_cursor: AtomicBool,
     internet: AtomicBool,
+    /// How often the internet was asked for.
+    asked: AtomicUsize,
+    /// The named call ("login", "push" or "pull") fails like this.
+    fault: Mutex<Option<(&'static str, ServerError)>>,
 }
 
 impl Cloud {
@@ -63,8 +67,20 @@ impl Cloud {
         (arrived, release)
     }
 
+    fn set_fault(&self, fault: Option<(&'static str, ServerError)>) {
+        *self.fault.lock().unwrap() = fault;
+    }
+
+    fn fail(&self, call: &str) -> Result<(), ServerError> {
+        match *self.fault.lock().unwrap() {
+            Some((failing, error)) if failing == call => Err(error),
+            _ => Ok(()),
+        }
+    }
+
     /// How a sync call with a token fails, if it does.
-    fn check(&self) -> Result<(), ServerError> {
+    fn check(&self, call: &str) -> Result<(), ServerError> {
+        self.fail(call)?;
         if self.silent.load(SeqCst) {
             return Err(ServerError::Unreachable);
         }
@@ -94,6 +110,7 @@ impl ServerApi for Cloud {
         if self.silent.load(SeqCst) {
             return Err(ServerError::Unreachable);
         }
+        self.fail("login")?;
         if password != PASSWORD || self.refuse_logins.load(SeqCst) {
             return Err(ServerError::InvalidCredentials);
         }
@@ -118,7 +135,7 @@ impl ServerApi for Cloud {
             log.push((text(&value["table"]), text(&value["row"]["id"])));
         }
         self.pushes.lock().unwrap().push(log);
-        self.check()?;
+        self.check("push")?;
         let hold = self.hold.lock().unwrap().take();
         if let Some((arrive, released)) = hold {
             arrive.send(()).unwrap();
@@ -151,7 +168,7 @@ impl ServerApi for Cloud {
 
     fn pull(&self, _token: &str, since: i64) -> Result<PullPage, ServerError> {
         self.sinces.lock().unwrap().push(since);
-        self.check()?;
+        self.check("pull")?;
         if self.stuck_cursor.load(SeqCst) {
             let page =
                 json!({"changes": [], "cursor": since, "has_more": true, "server_time": "t"});
@@ -176,6 +193,7 @@ impl ServerApi for Cloud {
     }
 
     fn internet_works(&self) -> bool {
+        self.asked.fetch_add(1, SeqCst);
         self.internet.load(SeqCst)
     }
 }
@@ -514,4 +532,227 @@ fn a_refused_token_is_replaced_and_a_refused_login_ends_the_password() {
         assert_eq!(core.sync_once(), TokenOutcome::PasswordRejected);
         assert_eq!(core.sync_once(), TokenOutcome::NotApplicable);
     }
+}
+
+fn status(core: &ClinicCore) -> SyncStatus {
+    core.sync_status().ok().expect("a status")
+}
+
+fn state(core: &ClinicCore) -> SyncState {
+    status(core).state
+}
+
+/// A new session on a PC that is set up, so the next cycle has to log in.
+fn log_in_again(core: &ClinicCore) {
+    core.login_with_password(PASSWORD).unwrap();
+}
+
+/// A PC whose next cycle makes this call, after a good cycle.
+fn about_to(call: &str) -> (Arc<Cloud>, Folder, ClinicCore) {
+    let cloud = Arc::new(Cloud::default());
+    let (folder, core) = pc(&cloud, "vasna");
+    cycle(&core);
+    match call {
+        "login" => log_in_again(&core),
+        "push" => {
+            register(&core, "Test Patient");
+        }
+        _ => {}
+    }
+    (cloud, folder, core)
+}
+
+#[test]
+fn sync_status_without_a_password_is_not_syncing() {
+    let cloud = Arc::new(Cloud::default());
+    let folder = Folder::new();
+    let core = ClinicCore::new(folder.db(), cloud.clone()).unwrap();
+    let recovery = core.begin_setup("vasna", PASSWORD, &|_| {}).unwrap();
+    core.finish_setup().unwrap();
+    // Whether the last cycle was good or found no internet.
+    for silent in [false, true] {
+        log_in_again(&core);
+        cloud.silent.store(silent, SeqCst);
+        core.sync_once();
+        core.login_with_recovery_code(&recovery.recovery_code)
+            .unwrap();
+        assert_eq!(state(&core), SyncState::NotSyncing, "silent: {silent}");
+        assert_eq!(core.sync_once(), TokenOutcome::NotApplicable);
+        assert_eq!(state(&core), SyncState::NotSyncing, "silent: {silent}");
+    }
+    cloud.silent.store(false, SeqCst);
+    log_in_again(&core);
+    cloud.refuse_logins.store(true, SeqCst);
+    assert_eq!(core.sync_once(), TokenOutcome::PasswordRejected);
+    assert_eq!(state(&core), SyncState::NotSyncing);
+}
+
+#[test]
+fn sync_status_no_answer_and_no_internet_is_offline() {
+    for call in ["login", "push", "pull"] {
+        let (cloud, _folder, core) = about_to(call);
+        cloud.set_fault(Some((call, ServerError::Unreachable)));
+        core.sync_once();
+        assert_eq!(state(&core), SyncState::Offline, "{call}");
+    }
+}
+
+#[test]
+fn sync_status_no_answer_while_the_internet_works_is_not_syncing() {
+    for call in ["login", "push", "pull"] {
+        let (cloud, _folder, core) = about_to(call);
+        cloud.internet.store(true, SeqCst);
+        cloud.set_fault(Some((call, ServerError::Unreachable)));
+        core.sync_once();
+        assert_eq!(state(&core), SyncState::NotSyncing, "{call}");
+    }
+}
+
+#[test]
+fn sync_status_a_bad_answer_is_not_syncing() {
+    for (call, error) in [
+        ("login", ServerError::Failed),
+        ("login", ServerError::LockedOut),
+        ("push", ServerError::Failed),
+        ("push", ServerError::Unauthorized),
+        // Also a page that cannot be read.
+        ("pull", ServerError::Failed),
+        ("pull", ServerError::Unauthorized),
+    ] {
+        let (cloud, _folder, core) = about_to(call);
+        cloud.set_fault(Some((call, error)));
+        core.sync_once();
+        assert_eq!(state(&core), SyncState::NotSyncing, "{call}: {error:?}");
+    }
+
+    let (cloud, _folder, core) = about_to("pull");
+    cloud.stuck_cursor.store(true, SeqCst);
+    cycle(&core);
+    assert_eq!(state(&core), SyncState::NotSyncing, "a cursor that stays");
+
+    // A unit the database does not know.
+    let (cloud, _folder, core) = about_to("pull");
+    let row = json!({"table": "patients", "row": {"id": "p", "clinic_id": "surat",
+        "updated_at": "2026-12-27T10:00:00.000Z", "deleted_at": null, "trash_group_id": null,
+        "patient_code": null, "full_name": "A", "phone": null, "age": null,
+        "age_recorded_on": null, "gender": "female", "address": null}});
+    cloud
+        .rows
+        .lock()
+        .unwrap()
+        .insert(("patients".into(), "p".into()), (1, row));
+    cycle(&core);
+    assert_eq!(
+        state(&core),
+        SyncState::NotSyncing,
+        "a row that cannot be stored"
+    );
+}
+
+#[test]
+fn sync_status_is_syncing_until_a_cycle_has_ended_and_no_row_waits() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    assert_eq!(state(&core), SyncState::Syncing, "no cycle yet");
+    cycle(&core);
+    assert_eq!(state(&core), SyncState::Synced);
+    register(&core, "Test Patient");
+    let now = status(&core);
+    assert_eq!(
+        (now.state, now.waiting, now.unsent),
+        (SyncState::Syncing, 2, 2)
+    );
+    cycle(&core);
+    let now = status(&core);
+    assert_eq!(
+        (now.state, now.waiting, now.unsent),
+        (SyncState::Synced, 0, 0)
+    );
+}
+
+#[test]
+fn sync_status_asks_for_the_internet_only_after_no_answer_and_only_once() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    register(&core, "Test Patient");
+    cycle(&core);
+    cloud.set_fault(Some(("pull", ServerError::Failed)));
+    cycle(&core);
+    status(&core);
+    assert_eq!(cloud.asked.load(SeqCst), 0);
+    cloud.set_fault(None);
+    cloud.silent.store(true, SeqCst);
+    cycle(&core);
+    status(&core);
+    status(&core);
+    assert_eq!(cloud.asked.load(SeqCst), 1);
+}
+
+#[test]
+fn sync_status_counts_the_seconds_since_the_last_good_cycle() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    assert_eq!(status(&core).seconds_since_sync, None);
+    cloud.silent.store(true, SeqCst);
+    cycle(&core);
+    assert_eq!(status(&core).seconds_since_sync, None);
+    cloud.silent.store(false, SeqCst);
+    cycle(&core);
+    assert_eq!(status(&core).seconds_since_sync, Some(0));
+    thread::sleep(Duration::from_millis(1100));
+    cloud.silent.store(true, SeqCst);
+    cycle(&core);
+    assert!(status(&core).seconds_since_sync >= Some(1));
+}
+
+#[test]
+fn sync_status_a_good_cycle_clears_a_bad_one() {
+    for internet in [false, true] {
+        let cloud = Arc::new(Cloud::default());
+        let (_folder, core) = pc(&cloud, "vasna");
+        cloud.internet.store(internet, SeqCst);
+        cloud.silent.store(true, SeqCst);
+        cycle(&core);
+        assert_ne!(state(&core), SyncState::Synced);
+        cloud.silent.store(false, SeqCst);
+        cycle(&core);
+        assert_eq!(state(&core), SyncState::Synced, "internet: {internet}");
+    }
+}
+
+#[test]
+fn sync_status_revision_rises_when_rows_from_the_server_are_stored() {
+    let (_cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    assert_eq!(status(&vasna).revision, 0);
+    cycle(&vasna);
+    assert_eq!(status(&vasna).revision, 0, "an empty page");
+    let (patient, id) = written(&vadodara, "start");
+    cycle(&vadodara);
+    cycle(&vasna);
+    assert_eq!(status(&vasna).revision, 1, "a page with rows");
+    cycle(&vasna);
+    assert_eq!(status(&vasna).revision, 1, "an empty page");
+
+    save(&vasna, &patient, &id, "older edit");
+    save(&vadodara, &patient, &id, "newer edit");
+    cycle(&vadodara);
+    // Past everything, so only the rejection can bring the server's row.
+    vasna
+        .db()
+        .execute(
+            "UPDATE app_meta SET value = '1000' WHERE key = 'pull_cursor'",
+            [],
+        )
+        .unwrap();
+    cycle(&vasna);
+    assert_eq!(status(&vasna).revision, 2, "a rejected row");
+}
+
+#[test]
+fn sync_status_of_a_locked_app_is_an_error() {
+    let cloud = Arc::new(Cloud::default());
+    let (folder, core) = pc(&cloud, "vasna");
+    drop(core);
+    let core = ClinicCore::new(folder.db(), cloud.clone()).unwrap();
+    assert_eq!(code(core.sync_status()), "internal");
 }

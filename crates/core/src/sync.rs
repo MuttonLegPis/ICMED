@@ -1,4 +1,5 @@
 use rusqlite::{Connection, ToSql, params, params_from_iter, types::ValueRef};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -11,7 +12,47 @@ use crate::{
 const BATCH_ROWS: usize = 10;
 const BATCH_BYTES: usize = 512 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncState {
+    Synced,
+    Syncing,
+    Offline,
+    NotSyncing,
+}
+
+/// How sync stands. No Debug: it will hold patient names.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStatus {
+    pub state: SyncState,
+    /// Unsent rows without the refused ones.
+    pub waiting: u64,
+    /// Every row the server has not accepted.
+    pub unsent: u64,
+    /// Since the last good cycle, by the monotonic clock: the PC's clock may be wrong.
+    pub seconds_since_sync: Option<u64>,
+    /// Names of patients with a record the server refused.
+    pub refused: Vec<String>,
+    pub clock_wrong: bool,
+    /// Rises when rows from the server were stored.
+    pub revision: u64,
+}
+
 impl ClinicCore {
+    /// Fails on a locked app: the status will hold patient names.
+    pub fn sync_status(&self) -> Result<SyncStatus, CoreError> {
+        Ok(SyncStatus {
+            state: SyncState::Syncing,
+            waiting: 0,
+            unsent: 0,
+            seconds_since_sync: None,
+            refused: Vec::new(),
+            clock_wrong: false,
+            revision: 0,
+        })
+    }
+
     /// One cycle: sends the rows that are pending now, then pulls what is new. A cycle that
     /// is already running is waited for. Gives what the token step gave.
     pub fn sync_once(&self) -> TokenOutcome {
