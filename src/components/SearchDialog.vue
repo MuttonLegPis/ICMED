@@ -34,6 +34,10 @@ const status = computed(() => {
   return n ? `${n} ${n === 1 ? 'patient' : 'patients'} found` : NO_RESULT
 })
 
+const field = ref<InstanceType<typeof TextField>>()
+// For a second Ctrl+K.
+defineExpose({ select: () => field.value?.select() })
+
 function show(asked: string, found?: SearchResults, error = false) {
   answered = asked
   results.value = found
@@ -114,6 +118,7 @@ function pressEnter(event: KeyboardEvent) {
 <template>
   <AppDialog title="Find a patient" top @close="emit('close')">
     <TextField
+      ref="field"
       v-model="text"
       label="Name, patient code or mobile number"
       :helper="`12 finds ${UNIT_NAMES[clinicId]} patient ${example}.`"

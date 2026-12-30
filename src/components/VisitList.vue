@@ -108,8 +108,6 @@ function show(fresh: Visit[]) {
   failed.value = false
 }
 
-defineExpose({ differs, show })
-
 /** Puts that visit in the writing card. No other card may be open. */
 async function write(id: string) {
   writing.value = id
@@ -137,7 +135,8 @@ const asking = ref<string>()
 
 const newVisit = () =>
   once(async () => {
-    if (!unit.value) return
+    // Not before the visits are in: Ctrl+N can ask at any time.
+    if (!unit.value || !visits.value) return
     // A new visit that is still not stored after a save is untouched, so it is the one to write in.
     if (writing.value && writing.value === unstored) {
       if (!(await editor!.flush())) return
@@ -149,6 +148,8 @@ const newVisit = () =>
     if (same) asking.value = same.id
     else await add()
   })
+
+defineExpose({ differs, show, newVisit })
 
 function editToday() {
   const id = asking.value!
@@ -193,7 +194,15 @@ const done = () =>
   <section>
     <div class="title">
       <h2 ref="heading" tabindex="-1">Visits</h2>
-      <AppButton v-if="visits" ref="newButton" @click="newVisit">New visit</AppButton>
+      <AppButton
+        v-if="visits"
+        ref="newButton"
+        title="New visit (Ctrl+N)"
+        aria-keyshortcuts="Control+N"
+        @click="newVisit"
+      >
+        New visit
+      </AppButton>
     </div>
     <div v-if="failed" ref="failedBlock" class="failed">
       <p role="alert">Could not load visits.</p>

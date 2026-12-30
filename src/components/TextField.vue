@@ -22,7 +22,11 @@ const describedBy = computed(
 )
 
 const focus = () => input.value?.focus()
-defineExpose({ focus })
+function select() {
+  focus()
+  input.value?.select()
+}
+defineExpose({ focus, select })
 // The autofocus attribute only works on page load, not on a screen shown later.
 onMounted(() => {
   if (props.autofocus) focus()

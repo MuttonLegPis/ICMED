@@ -9,6 +9,7 @@ import RefreshNotice from '../components/RefreshNotice.vue'
 import VisitList from '../components/VisitList.vue'
 import { formatIstDate } from '../ist-date'
 import { useSession } from '../session'
+import { useShortcut } from '../shortcuts'
 import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES } from '../types/session'
 
@@ -30,6 +31,8 @@ const list = ref<InstanceType<typeof VisitList>>()
 const notice = ref<'changed' | 'failed'>()
 const { status } = useSyncStatus()
 let reads = 0
+
+useShortcut('new', () => list.value?.newVisit())
 
 function read() {
   reads++

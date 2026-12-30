@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAdapter } from '../adapters/DataAdapter'
 import { changes } from '../messages'
-import { searchOpen } from '../shortcuts'
+import { saving, searchOpen } from '../shortcuts'
 import AppButton from './AppButton.vue'
 import NoticeBanner from './NoticeBanner.vue'
 import PasswordDialog from './PasswordDialog.vue'
@@ -117,7 +117,17 @@ const refused = computed(() => {
   <header>
     <span class="unit">{{ UNIT_NAMES[clinicId] }} Unit</span>
     <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it. -->
-    <AppButton class="search" variant="secondary" @mousedown.prevent @click="searchOpen = true">Search</AppButton>
+    <AppButton
+      class="search"
+      variant="secondary"
+      title="Search (Ctrl+K)"
+      aria-keyshortcuts="Control+K"
+      :disabled="saving"
+      @mousedown.prevent
+      @click="searchOpen = true"
+    >
+      Search
+    </AppButton>
     <div class="sync">
       <span class="live" role="status">
         <span v-if="refused" class="refused">

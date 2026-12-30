@@ -8,7 +8,7 @@ import AppDialog from './components/AppDialog.vue'
 import SearchDialog from './components/SearchDialog.vue'
 import { notSentTitle, sendingTitle } from './messages'
 import { useSession } from './session'
-import { searchOpen } from './shortcuts'
+import { runShortcut, saving, searchOpen } from './shortcuts'
 import type { SessionState } from './types/session'
 
 const SCREENS: Record<SessionState['kind'], string> = {
@@ -44,6 +44,31 @@ async function openPatient(patient: CaseFileRow) {
   if (route.name === 'patient' && route.params.id === patient.id) return
   await router.push({ name: 'patient', params: { id: patient.id } })
 }
+
+const search = ref<InstanceType<typeof SearchDialog>>()
+
+// The one listener for Ctrl+K, Ctrl+N and Ctrl+S. By the place of the key, so any keyboard layout works.
+function onShortcut(event: KeyboardEvent) {
+  const { code } = event
+  // Alt also excludes AltGr, which Windows sends with Ctrl.
+  if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+  if (code !== 'KeyK' && code !== 'KeyN' && code !== 'KeyS') return
+  // On every screen: the webview must not search, open a window or save the page.
+  event.preventDefault()
+  if (event.repeat || !unit.value || saving.value) return
+  if (searchOpen.value) {
+    if (code === 'KeyK') search.value?.select()
+    return
+  }
+  // Only AppDialog has this role.
+  if (document.querySelector('[role="dialog"]')) return
+  if (code === 'KeyK') searchOpen.value = true
+  else if (code === 'KeyS') runShortcut('save')
+  else if (route.name === 'home' || route.name === 'patient-edit') router.push({ name: 'patient-new' })
+  else runShortcut('new')
+}
+onMounted(() => window.addEventListener('keydown', onShortcut))
+onUnmounted(() => window.removeEventListener('keydown', onShortcut))
 
 let stop: (() => void) | undefined
 onMounted(async () => {
@@ -140,7 +165,7 @@ onUnmounted(() => unlisten?.())
     <!-- Keyed, or the router would show one patient's screen for the next. -->
     <component :is="Component" :key="current.path" />
   </RouterView>
-  <SearchDialog v-if="searchOpen && unit" :clinic-id="unit" @open="openPatient" @close="searchOpen = false" />
+  <SearchDialog v-if="searchOpen && unit" ref="search" :clinic-id="unit" @open="openPatient" @close="searchOpen = false" />
   <!-- After the screen and the search, so that it lies above any dialog there. -->
   <AppDialog v-if="answer" :title="title" @close="answer(false)">
     <p>Your changes are saved on this PC. They stay here until they are sent.</p>

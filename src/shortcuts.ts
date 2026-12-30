@@ -1,4 +1,24 @@
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 
 /** True while the search pop-up is asked for. App.vue shows it, only while the session is unlocked. */
 export const searchOpen = ref(false)
+
+/** True while a patient form shows "Saving…": no key and no Search then. */
+export const saving = ref(false)
+
+type Key = 'new' | 'save'
+const actions: Partial<Record<Key, () => void>> = {}
+
+/** Registers what the screen does on Ctrl+N or Ctrl+S, from mount until unmount. */
+export function useShortcut(key: Key, run: () => void) {
+  onMounted(() => (actions[key] = run))
+  // A new screen can mount before the old one has unmounted.
+  onUnmounted(() => {
+    if (actions[key] === run) delete actions[key]
+  })
+}
+
+/** Runs it, if the open screen has one. */
+export function runShortcut(key: Key) {
+  actions[key]?.()
+}

@@ -311,7 +311,13 @@ onUnmounted(() => {
             {{ label }}
           </button>
         </nav>
-        <AppButton @click="router.push({ name: 'patient-new' })">New patient</AppButton>
+        <AppButton
+          title="New patient (Ctrl+N)"
+          aria-keyshortcuts="Control+N"
+          @click="router.push({ name: 'patient-new' })"
+        >
+          New patient
+        </AppButton>
       </div>
       <section>
         <div class="controls">

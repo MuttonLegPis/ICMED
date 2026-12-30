@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
@@ -14,6 +14,7 @@ import { istToday } from '../ist-date'
 import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
 import { currentAge } from '../patient'
 import { useSession } from '../session'
+import { saving } from '../shortcuts'
 
 const GENDERS = { male: 'Male', female: 'Female', other: 'Other' }
 
@@ -37,6 +38,10 @@ const matchPanel = ref<InstanceType<typeof MatchPanel>>()
 const genderErrorId = useId()
 const busy = ref(false)
 const error = ref('')
+
+// At once, so that no key gets in between the press and "Saving…".
+watch(busy, (value) => (saving.value = value), { flush: 'sync' })
+onUnmounted(() => (saving.value = false))
 
 // A changed field may be right now; save() checks everything again.
 for (const key of ['name', 'gender', 'age'] as const) {
