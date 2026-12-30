@@ -377,7 +377,7 @@ export class MemoryAdapter implements DataAdapter {
         const own = visits.filter((v) => v.patientId === id).sort(newestVisitFirst)
         const whole = trash[patientKey(id)]
         if (whole) {
-          const newest = own.find((v) => trash[v.id]?.groupId === whole.groupId)
+          const newest = own.find((v) => !trash[v.id] || trash[v.id].groupId === whole.groupId) ?? own[0]
           return [{ id, ...whole, ...who, visitDate: null, note: newest ? note(newest) : null }]
         }
         return own.flatMap((v) =>

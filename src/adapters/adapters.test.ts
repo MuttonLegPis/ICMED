@@ -262,6 +262,24 @@ describe('MemoryAdapter Trash', () => {
     expect((await adapter.listTrash()).map((row) => row.id)).toEqual(['earlier'])
   })
 
+  test('a case file row has a note whenever the case file has a visit', async () => {
+    const adapter = new MemoryAdapter()
+    const patientId = await adapter.registerPatient({ fullName: 'Asha', gender: 'female', age: null, phone: '', address: '' })
+    const input = { patientId, date: istToday(), treatment: '', footnote: '' }
+    await adapter.saveVisit({ id: 'live', ...input, complain: 'unaware' })
+    await adapter.saveVisit({ id: 'earlier', ...input, complain: 'trashed earlier' })
+    await adapter.deleteVisit('earlier')
+    await adapter.deleteCaseFile(patientId)
+    expect((await adapter.listTrash())[0].note?.complain).toBe('unaware')
+
+    // As pulled from the other unit, which did not know of the delete.
+    const data = adapter.saved
+    delete data.trash.live
+    expect((await new MemoryAdapter(data).listTrash())[0].note?.complain).toBe('unaware')
+    data.visits = data.visits.filter((v) => v.id === 'earlier')
+    expect((await new MemoryAdapter(data).listTrash())[0].note?.complain).toBe('trashed earlier')
+  })
+
   test('a case file without visits goes to Trash and comes back', async () => {
     const adapter = new MemoryAdapter()
     const id = await adapter.registerPatient({ fullName: 'Asha', gender: 'female', age: null, phone: '', address: '' })

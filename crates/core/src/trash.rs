@@ -54,7 +54,8 @@ const RESTORE: [&str; 3] = [
 ];
 
 // A visit of a patient who is trashed, or has not arrived from the other unit, is left out: a
-// trashed patient is one row for the whole case file, with the newest visit of its group.
+// trashed patient is one row for the whole case file. It shows the newest visit a restore brings
+// back (its group, and any still live), else one trashed earlier, so "no visits" is never untrue.
 // shortcut: reads every visit and patient; an index on deleted_at needs a migration, so add one
 // only if the page is slow.
 const LIST: &str = "\
@@ -74,8 +75,9 @@ const LIST: &str = "\
       coalesce(n.treatment, ''), coalesce(n.footnote, '') \
     FROM patients p LEFT JOIN visits n ON n.id = \
       (SELECT v.id FROM visits v JOIN case_files c ON c.id = v.case_file_id \
-       WHERE c.patient_id = p.id AND v.trash_group_id = p.trash_group_id \
-         AND v.deleted_at IS NOT NULL ORDER BY v.visit_date DESC, v.id DESC LIMIT 1) \
+       WHERE c.patient_id = p.id \
+       ORDER BY (v.deleted_at IS NULL OR v.trash_group_id = p.trash_group_id) DESC, \
+         v.visit_date DESC, v.id DESC LIMIT 1) \
     WHERE p.deleted_at IS NOT NULL AND p.trash_group_id IS NOT NULL \
     ORDER BY deleted_at DESC, id";
 
@@ -101,7 +103,7 @@ pub struct TrashRow {
     /// None: a whole case file.
     pub visit_date: Option<String>,
     pub deleted_at: String,
-    /// Of the visit, or of the newest visit of the group. None: no visits.
+    /// Of the visit, or of the newest one of the case file (see `LIST`). None: no visits.
     pub note: Option<TrashNote>,
 }
 
@@ -638,6 +640,36 @@ mod tests {
         assert!(!row.duplicate_code);
         assert_eq!(row.visit_date, None);
         assert_eq!(row.note.unwrap().complain, "02");
+    }
+
+    #[test]
+    fn a_case_file_row_has_a_note_whenever_the_case_file_has_a_visit() {
+        let (_folder, core) = pc("vasna");
+        let id = patient(&core, "Asha");
+        let (earlier, unaware) = (visit(&core, &id), visit(&core, &id));
+        core.delete_visit(&earlier.id).unwrap();
+        core.delete_case_file(&id).unwrap();
+        set(&core, &unaware.id, "complain = 'in the group'");
+        let note = || {
+            core.list_trash()
+                .unwrap()
+                .remove(0)
+                .note
+                .map(|n| n.complain)
+        };
+        assert_eq!(note().as_deref(), Some("in the group"));
+
+        // As pulled from the other unit, which did not know of the delete: live, and older by date.
+        let pulled = "deleted_at = NULL, trash_group_id = NULL, complain = 'unaware', \
+                      visit_date = '2000-01-01T05:00:00.000Z'";
+        set(&core, &unaware.id, pulled);
+        assert_eq!(note().as_deref(), Some("unaware"));
+
+        sql(
+            &core,
+            &format!("DELETE FROM visits WHERE id = '{}'", unaware.id),
+        );
+        assert_eq!(note().as_deref(), Some("<b>cough</b>"), "trashed earlier");
     }
 
     #[test]
