@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 05
 current_phase_name: Finding and Navigating
 status: executing
-stopped_at: "Paused at 05-05 task 1/3 (not started): run /gsd-execute-phase 5"
-last_updated: "2026-12-30T15:08:40.039Z"
+stopped_at: Completed 05-05-PLAN.md
+last_updated: "2026-12-30T16:27:44.936Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 05 execution started
-state_head: eaa3b1628d655f75030e8025ed0e472a321ad46e
+state_head: 987214c610162276eeaa51ac838fe60989813226
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 37
-  completed_plans: 34
+  completed_plans: 35
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 05 (Finding and Navigating) — EXECUTING
-Plan: 5 of 7
+Plan: 6 of 7
 Status: In progress
 Last activity: 2026-12-30 — Phase 05 execution started
 
@@ -87,6 +87,7 @@ Progress: [███████░░░] 67%
 | Phase 05 P02 | 1 min | 2 tasks | 4 files |
 | Phase 05 P03 | 19 min | 2 tasks | 11 files |
 | Phase 05 P04 | 11 min | 2 tasks | 18 files |
+| Phase 05 P05 | 10 min | 3 tasks | 17 files |
 
 ## Accumulated Context
 
@@ -155,6 +156,9 @@ Recent decisions affecting current work:
 - [Phase 05]: The next page of All case files starts after the rows read, not the rows kept, so rows that sync added are never asked for twice
 - [Phase 05]: homeState also holds openedInView: the opened row is scrolled into view only if it was on the screen when Home was left
 - [Phase 05]: A failed new sort or filter scrolls its message into view, so it cannot pass for a list that found nobody
+- [Phase 05]: When India's day changes, yesterday's rows are removed before the new read, so a failed read shows the error with no rows
+- [Phase 05]: An answer for Today that arrives after midnight is discarded and asked for again
+- [Phase 05]: The core reads today's visits without joining patients and skips a row whose patient is trashed or not arrived
 
 ### Pending Todos
 
@@ -189,6 +193,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T15:08:39.536Z
-Stopped at: Paused at 05-05 task 1/3 (not started): run /gsd-execute-phase 5
+Last session: 2026-12-30T16:27:44.417Z
+Stopped at: Completed 05-05-PLAN.md
 Resume file: None
