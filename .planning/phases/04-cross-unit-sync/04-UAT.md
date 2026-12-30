@@ -108,9 +108,9 @@ blocked: 0
 ## Gaps
 
 - gap_id: G-04-13
-  truth: "A long patient name is cut with an ellipsis and does not wrap at 125% and 150% scale"
-  status: failed
-  reason: "User reported: all works but the patients name wraps if it is long"
+  truth: "A long patient name wraps onto more lines at 125% and 150% scale and never pushes Refresh or Edit patient away"
+  status: resolved
+  reason: "User reported: all works but the patients name wraps if it is long. Resolved: the name is now meant to wrap (commit 7e72d46); the ellipsis rule was rejected by the user."
   severity: minor
   test: 13
   artifacts: []

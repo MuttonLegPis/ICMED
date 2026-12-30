@@ -197,7 +197,7 @@ Content: muted "Changes from the other unit" and secondary button "Refresh", 8px
 | New and Edit patient | No notice. The form keeps what it has | none |
 | Code lookup results, possible-match panel | No notice. The next search is fresh | none |
 
-- In the patient bar a long patient name is cut with an ellipsis (full name in `title`); the Refresh notice and "Edit patient" are never cut and the bar stays one row.
+- In the patient bar a long patient name wraps onto more lines (full name in `title`); the Refresh notice and "Edit patient" are never cut or pushed away.
 - Until Refresh is pressed, the list, the patient bar and any empty state stay exactly as they were.
 - Refresh updates in place: scroll position and open cards stay, new visits appear collapsed in date order, the writing card and an unstored new card are kept. The notice goes and focus moves to the patient name (case file) or the "Recent patients" heading (Home), without scrolling.
 - "New visit" and "Edit" first do the same update, so the writing card, footnote banner and Repeat never start from old text (DEFAULT).
@@ -281,7 +281,7 @@ Element ids: E1 header status, E2 Sync Now / Enter password, E3 record-not-synce
 - E6 error: "Could not refresh. Try again." with the button still there; "New visit" and "Edit" do not open a card.
 - E6 populated: after Refresh, new visits appear collapsed in date order; scroll position and open cards stay.
 - E6 overflow: the page scrolls vertically; the sticky header and patient bar stay in place.
-- E6 long text: in the patient bar a long patient name is cut with an ellipsis; the Refresh notice and "Edit patient" are never cut.
+- E6 long text: in the patient bar a long patient name wraps onto more lines; the Refresh notice and "Edit patient" are never cut or pushed away.
 - E7 loading: the dialog title reads "Sending {n} changes…" for up to 5 seconds.
 - E7 error: a failed or slow send changes the title to "{n} changes not sent. Close anyway?"; nothing is lost.
 - E7 long text: the title uses the singular or plural count and the body wraps inside the dialog.

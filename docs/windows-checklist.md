@@ -201,7 +201,7 @@ code**.
 - [ ] Write a visit and close the window at once. Expected: it closes by itself.
 - [ ] Switch the network off, write a visit and close the window. Expected: "1 change not sent. Close anyway?" (after at most 5 seconds). Choose **Close anyway**, open the app again and close it on the login screen. Expected: it closes without a question.
 - [ ] Let PC B sleep for some minutes while you write a visit on PC A, then wake it. Expected: PC B syncs again by itself and has the visit.
-- [ ] Set Windows Scale to 125%, then 150%, and scroll a case file while writing. Expected: the header stays on one line, the patient bar and the buttons under it stay below the header, a long patient name is cut with "…" and never pushes **Refresh** or **Edit patient** away, and nothing scrolls sideways. Set the scale back.
+- [ ] Set Windows Scale to 125%, then 150%, and scroll a case file while writing. Expected: the header stays on one line, the patient bar and the buttons under it stay below the header, a long patient name wraps onto more lines and never pushes **Refresh** or **Edit patient** away, and nothing scrolls sideways. Set the scale back.
 - [ ] Read each header state, each banner, the password dialog and the close question as the doctor would. Expected: each is clear at a glance, "Offline" and "Not syncing" look different, and texts wrap and are never cut.
 
 When you are done, close the app on both PCs and delete the copied `icmed.exe` from PC B. **Build again without the
