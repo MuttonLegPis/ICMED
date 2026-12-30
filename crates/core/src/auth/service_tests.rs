@@ -128,6 +128,10 @@ impl ServerApi for Fake {
     fn push(&self, _token: &str, _changes: &[Change]) -> Result<PushResult, ServerError> {
         Err(ServerError::Failed)
     }
+
+    fn internet_works(&self) -> bool {
+        false
+    }
 }
 
 /// A temporary data folder. Declare it first, so the database closes before it is removed.
@@ -531,9 +535,16 @@ fn a_network_fault_while_fetching_a_token_invalidates_nothing() {
         ServerError::LockedOut,
     ] {
         server.fail_logins(Some(error));
-        assert_eq!(core.obtain_token(), TokenOutcome::RetryLater, "{error}");
+        assert_eq!(core.obtain_token(), TokenOutcome::RetryLater(error));
         assert_eq!(core.session_state(), unlocked(None));
     }
+    // The other unit's account gives this PC no token.
+    server.fail_logins(None);
+    *server.clinic_id.lock().unwrap() = "vadodara";
+    assert_eq!(
+        core.obtain_token(),
+        TokenOutcome::RetryLater(ServerError::Failed)
+    );
     let core = restart(&folder, &server, core);
     assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
 }
@@ -556,6 +567,18 @@ fn a_token_answer_for_an_earlier_session_is_dropped() {
     assert_eq!(core.session_state(), unlocked(None));
     let core = restart(&folder, &server, core);
     assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+}
+
+#[test]
+fn only_the_refused_token_is_forgotten() {
+    let (_folder, _server, core, _) = next_start();
+    core.login_with_password(PASSWORD).unwrap();
+    assert_eq!(core.obtain_token(), TokenOutcome::Ready);
+    let held = |core: &ClinicCore| core.token().map(|token| token.expose().to_owned());
+    core.forget_token(&Secret::new("an earlier token"));
+    assert_eq!(held(&core).as_deref(), Some("token-1"));
+    core.forget_token(&Secret::new("token-1"));
+    assert_eq!(held(&core), None);
 }
 
 #[test]

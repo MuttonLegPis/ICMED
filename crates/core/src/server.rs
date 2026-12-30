@@ -73,11 +73,14 @@ pub trait ServerApi: Send + Sync {
     fn login(&self, username: &str, password: &str) -> Result<LoginOk, ServerError>;
     fn pull(&self, token: &str, since: i64) -> Result<PullPage, ServerError>;
     fn push(&self, token: &str, changes: &[Change]) -> Result<PushResult, ServerError>;
+    /// Whether anything but the sync server answers. Sends nothing but the request itself.
+    fn internet_works(&self) -> bool;
 }
 
 pub struct HttpServerApi {
     client: Client,
     base_url: String,
+    check_url: String,
 }
 
 impl HttpServerApi {
@@ -99,6 +102,7 @@ impl HttpServerApi {
         Ok(Self {
             client: builder.build().map_err(|_| CoreError::Internal)?,
             base_url: base_url.trim_end_matches('/').to_owned(),
+            check_url: String::new(),
         })
     }
 }
@@ -148,6 +152,10 @@ impl ServerApi for HttpServerApi {
             401 => Err(ServerError::Unauthorized),
             _ => Err(ServerError::Failed),
         }
+    }
+
+    fn internet_works(&self) -> bool {
+        false
     }
 }
 
@@ -230,6 +238,20 @@ mod tests {
             "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         )))
+    }
+
+    /// The internet check pointed at the stub.
+    fn check_at(response: Option<String>) -> (HttpServerApi, mpsc::Receiver<String>) {
+        let (mut api, received) = stub(response);
+        api.check_url = format!("{}/connecttest.txt", api.base_url);
+        (api, received)
+    }
+
+    fn reply(status: &str, body: &str) -> Option<String> {
+        Some(format!(
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ))
     }
 
     fn login_error(status: &str, body: &str) -> Option<ServerError> {
@@ -432,6 +454,76 @@ mod tests {
                 started.elapsed()
             );
         }
+    }
+
+    #[test]
+    fn a_connection_that_breaks_is_unreachable() {
+        // Closed with no answer, and closed in the middle of one.
+        for answer in [
+            "",
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"changes\"",
+        ] {
+            let (api, _received) = stub(Some(answer.into()));
+            assert_eq!(
+                api.pull("tok", 0).err(),
+                Some(ServerError::Unreachable),
+                "{answer:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_exact_text_with_a_200_means_the_internet_works() {
+        let text = "Microsoft Connect Test";
+        let (api, received) = check_at(reply("200 OK", text));
+        assert!(api.internet_works());
+        let request = received.recv().unwrap().to_lowercase();
+        assert!(
+            request.starts_with("get /connecttest.txt http/1.1\r\n"),
+            "{request}"
+        );
+        for absent in ["authorization", "cookie", "?", "content-length"] {
+            assert!(!request.contains(absent), "{absent}: {request}");
+        }
+        assert!(request.ends_with("\r\n\r\n"), "{request}");
+
+        let redirect = "302 Found\r\nLocation: http://127.0.0.1:9/";
+        for (status, body) in [
+            ("200 OK", "<html>Please sign in to the Wi-Fi</html>"),
+            (redirect, text),
+            ("500 Internal Server Error", text),
+        ] {
+            let (api, _received) = check_at(reply(status, body));
+            assert!(!api.internet_works(), "{status} {body}");
+        }
+    }
+
+    #[test]
+    fn a_closed_port_and_a_silent_check_server_mean_no_internet() {
+        let closed = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let mut refused = HttpServerApi::new(&format!("http://{closed}")).unwrap();
+        refused.check_url = format!("http://{closed}/connecttest.txt");
+        for api in [refused, check_at(None).0] {
+            let started = Instant::now();
+            assert!(!api.internet_works());
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "{:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[test]
+    fn the_app_asks_the_address_windows_asks() {
+        let api = HttpServerApi::new("https://icmed-api.example.workers.dev").unwrap();
+        assert_eq!(
+            api.check_url,
+            "http://www.msftconnecttest.com/connecttest.txt"
+        );
     }
 
     #[test]

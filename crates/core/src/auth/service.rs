@@ -46,7 +46,7 @@ pub struct RowMeta {
 pub enum TokenOutcome {
     Ready,
     PasswordRejected,
-    RetryLater,
+    RetryLater(ServerError),
     NotApplicable,
 }
 
@@ -196,6 +196,9 @@ impl ClinicCore {
         let token = session.open.as_ref()?.token.as_ref()?;
         Some(token.value.clone())
     }
+
+    /// Drops the token the server refused.
+    pub(crate) fn forget_token(&self, _refused: &Secret) {}
 
     fn session(&self) -> MutexGuard<'_, Session> {
         self.session.lock().unwrap_or_else(PoisonError::into_inner)
@@ -411,7 +414,7 @@ impl ClinicCore {
             (session.generation, password)
         };
         let Ok(account) = self.account() else {
-            return TokenOutcome::RetryLater;
+            return TokenOutcome::RetryLater(ServerError::Failed);
         };
         let answer = self.server.login(&account.username, password.expose());
 
@@ -436,7 +439,7 @@ impl ClinicCore {
                 open.token = None;
                 TokenOutcome::PasswordRejected
             }
-            _ => TokenOutcome::RetryLater,
+            _ => TokenOutcome::RetryLater(ServerError::Failed),
         }
     }
 

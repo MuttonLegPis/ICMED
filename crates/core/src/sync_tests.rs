@@ -4,6 +4,7 @@ use std::{
     collections::BTreeMap,
     sync::{
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering::SeqCst},
         mpsc::{Receiver, Sender, channel},
     },
     thread,
@@ -17,6 +18,7 @@ use crate::{
     VisitInput, VisitRecord,
     auth::service::tests::{Folder, PASSWORD, code},
     db::count_pending,
+    db::{meta_get, meta_key},
     model::{Change, PullPage, PushResult, RowRef},
     time::ist_today,
 };
@@ -32,12 +34,23 @@ pub(crate) struct Cloud {
     rows: Mutex<BTreeMap<(String, String), (i64, Value)>>,
     seq: Mutex<i64>,
     logins: Mutex<usize>,
-    /// The number of rows of each push.
-    pushes: Mutex<Vec<usize>>,
+    /// The (table, id) of each row of each push.
+    pushes: Mutex<Vec<Vec<(String, String)>>>,
     /// The cursor each pull asked from.
     sinces: Mutex<Vec<i64>>,
     /// The next push reports that it has arrived, and is stored once it is let go.
     hold: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    /// The next push is stored, and its answer never arrives.
+    lose_answer: AtomicBool,
+    /// Nothing answers.
+    silent: AtomicBool,
+    /// The token is no longer good.
+    revoked: AtomicBool,
+    /// Every login is refused.
+    refuse_logins: AtomicBool,
+    /// Every pull says there is more, and its cursor stays.
+    stuck_cursor: AtomicBool,
+    internet: AtomicBool,
 }
 
 impl Cloud {
@@ -48,6 +61,21 @@ impl Cloud {
         let (release, released) = channel();
         *self.hold.lock().unwrap() = Some((arrive, released));
         (arrived, release)
+    }
+
+    /// How a sync call with a token fails, if it does.
+    fn check(&self) -> Result<(), ServerError> {
+        if self.silent.load(SeqCst) {
+            return Err(ServerError::Unreachable);
+        }
+        if self.revoked.load(SeqCst) {
+            return Err(ServerError::Unauthorized);
+        }
+        Ok(())
+    }
+
+    fn push_sizes(&self) -> Vec<usize> {
+        self.pushes.lock().unwrap().iter().map(Vec::len).collect()
     }
 
     /// The number of logins, pushes and pulls so far.
@@ -63,7 +91,10 @@ impl Cloud {
 impl ServerApi for Cloud {
     fn login(&self, username: &str, password: &str) -> Result<LoginOk, ServerError> {
         *self.logins.lock().unwrap() += 1;
-        if password != PASSWORD {
+        if self.silent.load(SeqCst) {
+            return Err(ServerError::Unreachable);
+        }
+        if password != PASSWORD || self.refuse_logins.load(SeqCst) {
             return Err(ServerError::InvalidCredentials);
         }
         Ok(LoginOk {
@@ -80,7 +111,14 @@ impl ServerApi for Cloud {
     }
 
     fn push(&self, _token: &str, changes: &[Change]) -> Result<PushResult, ServerError> {
-        self.pushes.lock().unwrap().push(changes.len());
+        let mut log = Vec::new();
+        for change in changes {
+            let value = serde_json::to_value(change).unwrap();
+            let text = |v: &Value| v.as_str().unwrap().to_owned();
+            log.push((text(&value["table"]), text(&value["row"]["id"])));
+        }
+        self.pushes.lock().unwrap().push(log);
+        self.check()?;
         let hold = self.hold.lock().unwrap().take();
         if let Some((arrive, released)) = hold {
             arrive.send(()).unwrap();
@@ -105,11 +143,20 @@ impl ServerApi for Cloud {
                 rejected.push(serde_json::from_value(rows[&key].1.clone()).unwrap());
             }
         }
+        if self.lose_answer.swap(false, SeqCst) {
+            return Err(ServerError::Unreachable);
+        }
         Ok(PushResult { accepted, rejected })
     }
 
     fn pull(&self, _token: &str, since: i64) -> Result<PullPage, ServerError> {
         self.sinces.lock().unwrap().push(since);
+        self.check()?;
+        if self.stuck_cursor.load(SeqCst) {
+            let page =
+                json!({"changes": [], "cursor": since, "has_more": true, "server_time": "t"});
+            return Ok(serde_json::from_value(page).unwrap());
+        }
         let mut newer: Vec<(i64, Value)> = self.rows.lock().unwrap().values().cloned().collect();
         newer.retain(|(seq, _)| *seq > since);
         newer.sort_by_key(|(seq, _)| *seq);
@@ -126,6 +173,10 @@ impl ServerApi for Cloud {
         let page =
             json!({"changes": changes, "cursor": cursor, "has_more": has_more, "server_time": "t"});
         Ok(serde_json::from_value(page).unwrap())
+    }
+
+    fn internet_works(&self) -> bool {
+        self.internet.load(SeqCst)
     }
 }
 
@@ -261,4 +312,206 @@ fn a_locked_app_contacts_nobody() {
     assert_eq!(cloud.calls(), before);
     assert_eq!(code(core.new_row_meta()), "internal");
     assert_eq!(pending(&core), 2);
+}
+
+fn stored_cursor(core: &ClinicCore) -> i64 {
+    let cursor = meta_get(&core.db(), meta_key::PULL_CURSOR).unwrap();
+    cursor.expect("a cursor").parse().unwrap()
+}
+
+fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+#[test]
+fn pushes_hold_10_rows_parents_first_and_oldest_edit_first() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let patients: Vec<String> = (0..8)
+        .map(|i| register(&core, &format!("Patient {i}")))
+        .collect();
+    let visits: Vec<String> = (0..9).map(|_| new_id()).collect();
+    for id in &visits {
+        save(&core, &patients[0], id, "note");
+    }
+    // Edited again, so it is now the newest.
+    save(&core, &patients[0], &visits[0], "note, edited");
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [10, 10, 5]);
+    let sent: Vec<(String, String)> = cloud.pushes.lock().unwrap().concat();
+    let tables: Vec<&str> = sent.iter().map(|(table, _)| table.as_str()).collect();
+    assert_eq!(
+        tables,
+        [
+            ["patients"; 8].as_slice(),
+            &["case_files"; 8],
+            &["visits"; 9]
+        ]
+        .concat()
+    );
+    let mut wanted = visits[1..].to_vec();
+    wanted.push(visits[0].clone());
+    let last: Vec<String> = sent[16..].iter().map(|(_, id)| id.clone()).collect();
+    assert_eq!(last, wanted);
+    assert_eq!(pending(&core), 0);
+}
+
+#[test]
+fn an_eleventh_row_makes_a_second_push() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let patient = register(&core, "Test Patient");
+    for i in 0..4 {
+        register(&core, &format!("Patient {i}"));
+    }
+    save(&core, &patient, &new_id(), "note");
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [10, 1]);
+}
+
+#[test]
+fn a_push_is_cut_at_512_kb_and_a_larger_row_goes_alone() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let patient = register(&core, "Test Patient");
+    // Three full boxes: 300 KB of plain letters, or 600 KB of two-byte ones.
+    let large = |letter: &str| {
+        let text = letter.repeat(100_000);
+        core.save_visit(&VisitInput {
+            id: new_id(),
+            patient_id: patient.clone(),
+            date: ist_today(),
+            complain: text.clone(),
+            treatment: text.clone(),
+            footnote: text,
+        })
+        .unwrap();
+        thread::sleep(Duration::from_millis(2));
+    };
+    for _ in 0..3 {
+        large("a");
+    }
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [3, 1, 1]);
+
+    cloud.pushes.lock().unwrap().clear();
+    large("é");
+    register(&core, "Another");
+    cycle(&core);
+    assert_eq!(cloud.push_sizes(), [2, 1]);
+    assert_eq!(pending(&core), 0);
+}
+
+#[test]
+fn rows_whose_answer_was_lost_are_sent_again_and_exist_once() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let (patient, _) = written(&vasna, FORMATTED);
+    cloud.lose_answer.store(true, SeqCst);
+    cycle(&vasna);
+    assert_eq!(pending(&vasna), 3);
+    assert_eq!(cloud.rows.lock().unwrap().len(), 3);
+    cycle(&vasna);
+    assert_eq!(cloud.push_sizes(), [3, 3]);
+    assert_eq!(pending(&vasna), 0);
+    assert_eq!(cloud.rows.lock().unwrap().len(), 3);
+    cycle(&vadodara);
+    assert_eq!(visit(&vadodara, &patient).complain, FORMATTED);
+}
+
+#[test]
+fn a_silent_server_leaves_everything_unsent_and_the_token_held() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    written(&core, "note");
+    cloud.silent.store(true, SeqCst);
+    cycle(&core);
+    assert_eq!(pending(&core), 3);
+    cloud.silent.store(false, SeqCst);
+    let logins = cloud.calls().0;
+    cycle(&core);
+    assert_eq!(cloud.calls().0, logins);
+    assert_eq!(pending(&core), 0);
+}
+
+#[test]
+fn with_nothing_to_send_a_cycle_only_pulls_and_keeps_the_cursor() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    written(&core, "note");
+    cycle(&core);
+    let cursor = stored_cursor(&core);
+    let (logins, pushes, pulls) = cloud.calls();
+    cycle(&core);
+    assert_eq!(cloud.calls(), (logins, pushes, pulls + 1));
+    assert_eq!(stored_cursor(&core), cursor);
+}
+
+#[test]
+fn each_pull_starts_from_the_last_stored_page() {
+    let cloud = Arc::new(Cloud::default());
+    let (_a, vasna) = pc(&cloud, "vasna");
+    written(&vasna, "note");
+    cycle(&vasna);
+    let (_b, vadodara) = pc(&cloud, "vadodara");
+    let at_setup = stored_cursor(&vadodara);
+    assert_eq!(at_setup, 3);
+    for i in 0..3 {
+        register(&vasna, &format!("Patient {i}"));
+    }
+    cycle(&vasna);
+    cloud.sinces.lock().unwrap().clear();
+    cycle(&vadodara);
+    cycle(&vadodara);
+    // Six new rows in pages of 4, and then nothing.
+    assert_eq!(*cloud.sinces.lock().unwrap(), [at_setup, 7, 9]);
+
+    cloud.sinces.lock().unwrap().clear();
+    cloud.stuck_cursor.store(true, SeqCst);
+    cycle(&vadodara);
+    assert_eq!(*cloud.sinces.lock().unwrap(), [9]);
+    assert_eq!(stored_cursor(&vadodara), 9);
+}
+
+#[test]
+fn two_cycles_started_together_run_one_after_the_other() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    written(&core, "note");
+    cloud.sinces.lock().unwrap().clear();
+    let (arrived, release) = cloud.hold_next_push();
+    thread::scope(|scope| {
+        let first = scope.spawn(|| cycle(&core));
+        arrived.recv_timeout(PATIENCE).expect("a push");
+        let calls = cloud.calls();
+        let second = scope.spawn(|| cycle(&core));
+        thread::sleep(Duration::from_millis(300));
+        assert!(!second.is_finished());
+        assert_eq!(cloud.calls(), calls, "the second waits for the first");
+        release.send(()).unwrap();
+        first.join().unwrap();
+        second.join().unwrap();
+    });
+    assert_eq!(cloud.push_sizes(), [3]);
+    assert_eq!(*cloud.sinces.lock().unwrap(), [0, 3]);
+}
+
+#[test]
+fn a_refused_token_is_replaced_and_a_refused_login_ends_the_password() {
+    // A 401 on the push, then one on the pull.
+    for unsent in [true, false] {
+        let cloud = Arc::new(Cloud::default());
+        let (_folder, core) = pc(&cloud, "vasna");
+        if unsent {
+            register(&core, "Test Patient");
+        }
+        cloud.revoked.store(true, SeqCst);
+        let logins = cloud.calls().0;
+        cycle(&core);
+        assert_eq!(cloud.calls().0, logins, "unsent: {unsent}");
+        cycle(&core);
+        assert_eq!(cloud.calls().0, logins + 1, "unsent: {unsent}");
+        cloud.refuse_logins.store(true, SeqCst);
+        assert_eq!(core.sync_once(), TokenOutcome::PasswordRejected);
+        assert_eq!(core.sync_once(), TokenOutcome::NotApplicable);
+    }
 }
