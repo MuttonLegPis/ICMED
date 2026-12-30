@@ -81,6 +81,15 @@ describe('POST /sync/push', () => {
     expect(await stored('patients', first.row.id)).toMatchObject({ clinic_id: 'vasna', full_name: 'Edited' })
   })
 
+  test('a new row naming the other unit is refused and nothing is written', async () => {
+    const foreign = patient({ clinic_id: 'vadodara' })
+    const res = await push(auth, [patient(), foreign])
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'forbidden_clinic' })
+    expect(await stored('patients', foreign.row.id)).toBeNull()
+    expect(await seqs()).toEqual([])
+  })
+
   test('two pushes sent at once leave no duplicate seq', async () => {
     const batch = () => Array.from({ length: PUSH_MAX_ROWS }, () => visit())
     await Promise.all([accepted(batch()), accepted(batch())])

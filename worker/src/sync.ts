@@ -20,7 +20,7 @@ export function pullSql(table: Table) {
   return `SELECT ${columns(table).join(', ')}, seq FROM ${table} WHERE seq > ? ORDER BY seq LIMIT ${PULL_MAX_ROWS}`
 }
 
-export const syncRoutes = new Hono<{ Bindings: Env }>()
+export const syncRoutes = new Hono<{ Bindings: Env; Variables: { clinicId: string } }>()
 
 syncRoutes.post(
   '/push',
@@ -30,6 +30,20 @@ syncRoutes.post(
     if (!body.success) return c.json({ error: 'invalid_request' }, 400)
     const changes: { table: Table; row: Row & { id: string } }[] = body.data.changes
     const db = c.env.DB
+
+    // A new row must belong to the caller's unit. An edit to a row that already exists is allowed and keeps its clinic_id.
+    const foreign = changes.filter(({ row }) => row.clinic_id !== c.get('clinicId'))
+    if (foreign.length) {
+      const found = await db.batch<{ id: string }>(
+        TABLES.map((table) =>
+          db
+            .prepare(`SELECT id FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`)
+            .bind(JSON.stringify(foreign.filter((change) => change.table === table).map((change) => change.row.id))),
+        ),
+      )
+      const known = new Set(found.flatMap((result, i) => result.results.map((row) => `${TABLES[i]} ${row.id}`)))
+      if (foreign.some(({ table, row }) => !known.has(`${table} ${row.id}`))) return c.json({ error: 'forbidden_clinic' }, 403)
+    }
 
     // One batch is one transaction: a row never gets written without its new seq.
     const statements = changes.flatMap(({ table, row }) => [
