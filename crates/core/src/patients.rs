@@ -281,7 +281,8 @@ impl ClinicCore {
     }
 
     /// Changes a patient's details, never the code or the unit. With `keep_age` the stored age
-    /// and its date stay, and `input.age` is not read.
+    /// and its date stay, and `input.age` is not read. A save that changes no value writes
+    /// nothing, so it can never beat the other unit's edit.
     pub fn update_patient(
         &self,
         id: &str,
@@ -291,7 +292,9 @@ impl ClinicCore {
         // Only for the session check: a locked app changes nothing.
         self.new_row_meta()?;
         let patient = clean(input, input.age.filter(|_| !keep_age))?;
-        let changed = self.db().execute(
+        let db = self.db();
+        // IS NOT, because these values can be null.
+        let changed = db.execute(
             concat!(
                 "UPDATE patients SET full_name = ?2, phone = ?3, gender = ?4, address = ?5, \
                  age = CASE WHEN ?6 THEN age ELSE ?7 END, \
@@ -299,7 +302,10 @@ impl ClinicCore {
                  updated_at = ",
                 newer_stamp!("?9", "updated_at"),
                 ", sync_status = 'pending' \
-                 WHERE id = ?1 AND deleted_at IS NULL"
+                 WHERE id = ?1 AND deleted_at IS NULL \
+                 AND (full_name IS NOT ?2 OR phone IS NOT ?3 OR gender IS NOT ?4 \
+                      OR address IS NOT ?5 \
+                      OR (NOT ?6 AND (age IS NOT ?7 OR age_recorded_on IS NOT ?8)))"
             ),
             params![
                 id,
@@ -313,7 +319,14 @@ impl ClinicCore {
                 now_utc(),
             ],
         )?;
-        if changed == 0 {
+        // No row changed: nothing differs, or there is no such patient to edit.
+        if changed == 0
+            && !db.query_row(
+                "SELECT EXISTS (SELECT 1 FROM patients WHERE id = ?1 AND deleted_at IS NULL)",
+                [id],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
             return Err(CoreError::Internal);
         }
         Ok(())
@@ -1015,10 +1028,7 @@ mod tests {
         for (age, state) in ages {
             sql(&core, &state);
             let before = stored(&core);
-            let edited = PatientInput {
-                age,
-                ..unchanged()
-            };
+            let edited = PatientInput { age, ..unchanged() };
             core.update_patient(&id, &edited, false).unwrap();
             assert_eq!(stored(&core), before, "{age:?}");
         }

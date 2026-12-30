@@ -51,10 +51,11 @@ let done = false
 // Set while the discard dialog waits for an answer.
 const answer = ref<(leave: boolean) => void>()
 
+const changed = () => Object.entries(opened).some(([key, value]) => form[key as keyof typeof opened] !== value)
+
 onBeforeRouteLeave(() => {
-  const changed = Object.entries(opened).some(([key, value]) => form[key as keyof typeof opened] !== value)
   // A locked app must not be held on this screen.
-  if (!changed || done || session.value?.kind !== 'unlocked') return true
+  if (!changed() || done || session.value?.kind !== 'unlocked') return true
   return new Promise<boolean>((resolve) => (answer.value = resolve))
 })
 
@@ -122,7 +123,8 @@ async function save() {
   let saved: string
   try {
     if (id) {
-      await adapter.updatePatient(id, input, keepAge)
+      // An unchanged form is not written: it may be older than the other unit's edit.
+      if (changed()) await adapter.updatePatient(id, input, keepAge)
       saved = id
     } else {
       saved = await adapter.registerPatient(input)
