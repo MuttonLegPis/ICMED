@@ -215,6 +215,17 @@ pub async fn delete_visit(id: String, state: State<'_, AppState>) -> Result<(), 
 }
 
 #[tauri::command]
+pub async fn delete_case_file(
+    patient_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    blocking(core(&state)?, move |core| {
+        core.delete_case_file(&patient_id)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn restore(group_id: String, state: State<'_, AppState>) -> Result<(), CommandError> {
     blocking(core(&state)?, move |core| core.restore(&group_id)).await
 }

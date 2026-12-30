@@ -69,6 +69,7 @@ pub fn run() {
             commands::list_todays_visits,
             commands::save_visit,
             commands::delete_visit,
+            commands::delete_case_file,
             commands::restore,
             commands::list_trash,
             commands::get_sync_status,

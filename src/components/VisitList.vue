@@ -154,7 +154,10 @@ const newVisit = () =>
     asking.value = same.id
   })
 
-defineExpose({ differs, show, newVisit })
+/** Saves what the writing card holds and leaves it open. False when it could not. */
+const save = async () => !writing.value || (await editor!.finish())
+
+defineExpose({ differs, show, newVisit, save })
 
 function editToday() {
   const id = asking.value!
@@ -189,7 +192,7 @@ const deleting = ref<Visit>()
 const askDelete = (visit: Visit) =>
   once(async () => {
     // Typed text is saved first. The writing card stays open, and without a save there is no question.
-    if (writing.value && !(await editor!.finish())) return
+    if (!(await save())) return
     // Ctrl+K during the save: the question would lie under the search pop-up.
     searchOpen.value = false
     await nextTick()

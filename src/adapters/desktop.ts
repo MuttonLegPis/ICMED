@@ -79,6 +79,7 @@ export class DesktopSqliteAdapter implements DataAdapter {
   listVisits = (patientId: string) => call<Visit[]>('list_visits', { patientId })
   saveVisit = (input: VisitInput) => call<Visit>('save_visit', { input })
   deleteVisit = (id: string) => call<void>('delete_visit', { id })
+  deleteCaseFile = (patientId: string) => call<void>('delete_case_file', { patientId })
   restore = (groupId: string) => call<void>('restore', { groupId })
   listTrash = () => call<TrashRow[]>('list_trash')
   getSyncStatus = () => call<SyncStatus>('get_sync_status')

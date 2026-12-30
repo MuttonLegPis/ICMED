@@ -551,11 +551,24 @@ impl ClinicCore {
         Ok(())
     }
 
-    /// One patient that is not trashed.
+    /// One patient that is not trashed. A trashed one fails with `InTrash`.
     pub fn get_patient(&self, id: &str) -> Result<PatientRecord, CoreError> {
         // Only for the session check: a locked app answers nothing.
         self.new_row_meta()?;
-        patient_by_id(&self.db(), id)?.ok_or(CoreError::Internal)
+        let db = self.db();
+        if let Some(patient) = patient_by_id(&db, id)? {
+            return Ok(patient);
+        }
+        let trashed = db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM patients WHERE id = ?1 AND deleted_at IS NOT NULL)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )?;
+        Err(if trashed {
+            CoreError::InTrash
+        } else {
+            CoreError::Internal
+        })
     }
 
     /// Patients of both units who match the typed text. Spaces, hyphens and plus signs do not

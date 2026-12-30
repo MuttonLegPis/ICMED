@@ -25,7 +25,7 @@ export interface MemoryData {
   setupComplete: boolean
   patients: Patient[]
   visits: (Visit & { patientId: string })[]
-  /** Which records are in Trash, by their id. */
+  /** Which records are in Trash: visits by their id, patients by patientKey. */
   trash: Record<string, { groupId: string; deletedAt: string }>
 }
 
@@ -52,6 +52,9 @@ function startsWords(typed: string[], name: string) {
       return at >= 0 && left.splice(at, 1).length > 0
     })
 }
+
+// A patient and a visit made by a test may have the same id.
+const patientKey = (id: string) => `patient:${id}`
 
 const codeNumber = (p: Patient) => Number(p.patientCode?.slice(4) ?? 0)
 const newestFirst = (a: Patient, b: Patient) => codeNumber(b) - codeNumber(a) || a.id.localeCompare(b.id)
@@ -209,6 +212,7 @@ export class MemoryAdapter implements DataAdapter {
     this.check('getPatient')
     const patient = this.data.patients.find((p) => p.id === id)
     if (!patient) throw new AdapterError('internal')
+    if (this.data.trash[patientKey(id)]) throw new AdapterError('in_trash')
     return { ...patient }
   }
 
@@ -217,7 +221,7 @@ export class MemoryAdapter implements DataAdapter {
     this.check('searchPatients')
     const compact = text.replace(/[\s+-]/g, '')
     const [, prefix, digits] = CODE_TEXT.exec(compact) ?? []
-    const rows = this.data.patients
+    const rows = this.livePatients()
       .map((p) => ({ ...p, lastVisit: this.lastVisit(p.id) }))
       .sort(
         (a, b) =>
@@ -251,7 +255,7 @@ export class MemoryAdapter implements DataAdapter {
       lastVisit: (a: CaseFileRow, b: CaseFileRow) => day(a).localeCompare(day(b)),
       unit: (a: CaseFileRow, b: CaseFileRow) => a.clinicId.localeCompare(b.clinicId),
     }[sort]
-    return this.data.patients
+    return this.livePatients()
       .filter((p) => unit === null || p.clinicId === unit)
       .map((p) => ({ ...p, lastVisit: this.lastVisit(p.id) }))
       .sort(
@@ -284,6 +288,10 @@ export class MemoryAdapter implements DataAdapter {
     return [...rows.values()]
   }
 
+  private livePatients() {
+    return this.data.patients.filter((p) => !this.data.trash[patientKey(p.id)])
+  }
+
   private liveVisits() {
     return this.data.visits.filter((v) => !this.data.trash[v.id])
   }
@@ -297,7 +305,7 @@ export class MemoryAdapter implements DataAdapter {
   async findPatientMatches(name: string, phone: string): Promise<PatientMatches> {
     this.check('findPatientMatches')
     const sorted = (text: string) => words(text).sort().join(' ')
-    const newest = this.data.patients.map((p) => ({ ...p })).sort(newestFirst)
+    const newest = this.livePatients().map((p) => ({ ...p })).sort(newestFirst)
     const number = mobile(phone)
     const sameMobile = number.length === 10 ? newest.filter((p) => mobile(p.phone) === number) : []
     const typed = sorted(name)
@@ -339,6 +347,14 @@ export class MemoryAdapter implements DataAdapter {
     }
   }
 
+  async deleteCaseFile(patientId: string) {
+    this.check('deleteCaseFile')
+    if (!this.livePatients().some((p) => p.id === patientId)) return
+    const entry = { groupId: crypto.randomUUID(), deletedAt: new Date().toISOString() }
+    const visits = this.liveVisits().filter((v) => v.patientId === patientId)
+    for (const key of [patientKey(patientId), ...visits.map((v) => v.id)]) this.data.trash[key] = entry
+  }
+
   async restore(groupId: string) {
     this.check('restore')
     for (const [id, entry] of Object.entries(this.data.trash)) {
@@ -348,14 +364,20 @@ export class MemoryAdapter implements DataAdapter {
 
   async listTrash() {
     this.check('listTrash')
-    return this.data.visits
-      .flatMap(({ id, patientId, visitDate, complain, treatment, footnote }): TrashRow[] => {
-        const entry = this.data.trash[id]
-        const patient = this.data.patients.find((p) => p.id === patientId)
-        if (!entry || !patient) return []
-        const { fullName, patientCode, duplicateCode } = patient
-        const note = { complain, treatment, footnote }
-        return [{ id, ...entry, fullName, patientCode, duplicateCode, visitDate, note }]
+    const { patients, visits, trash } = this.data
+    const note = ({ complain, treatment, footnote }: Visit) => ({ complain, treatment, footnote })
+    return patients
+      .flatMap(({ id, fullName, patientCode, duplicateCode }): TrashRow[] => {
+        const who = { fullName, patientCode, duplicateCode }
+        const own = visits.filter((v) => v.patientId === id).sort(newestVisitFirst)
+        const whole = trash[patientKey(id)]
+        if (whole) {
+          const newest = own.find((v) => trash[v.id]?.groupId === whole.groupId)
+          return [{ id, ...whole, ...who, visitDate: null, note: newest ? note(newest) : null }]
+        }
+        return own.flatMap((v) =>
+          trash[v.id] ? [{ id: v.id, ...trash[v.id], ...who, visitDate: v.visitDate, note: note(v) }] : [],
+        )
       })
       .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.id.localeCompare(b.id))
   }

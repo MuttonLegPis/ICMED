@@ -8,12 +8,30 @@ use crate::{ClinicCore, CoreError, time::newer_stamp};
 
 // A delete or restore is stamped 1 ms after the stored value, not with the present time: the stamp
 // keeps saying how new the text is, so text typed at the other PC before the delete is not lost.
-// `deleted_at IS NULL` makes a second delete change nothing.
-const DELETE_VISIT: &str = concat!(
-    "UPDATE visits SET deleted_at = ?2, trash_group_id = ?3, sync_status = 'pending', updated_at = ",
-    newer_stamp!("updated_at", "updated_at"),
-    " WHERE id = ?1 AND deleted_at IS NULL"
-);
+// Only live rows: a second delete changes nothing, and what was trashed earlier keeps its group.
+macro_rules! delete {
+    ($table:literal, $which:literal) => {
+        concat!(
+            "UPDATE ",
+            $table,
+            " SET deleted_at = ?2, trash_group_id = ?3, sync_status = 'pending', updated_at = ",
+            newer_stamp!("updated_at", "updated_at"),
+            " WHERE ",
+            $which,
+            " AND deleted_at IS NULL"
+        )
+    };
+}
+const DELETE_VISIT: &str = delete!("visits", "id = ?1");
+const DELETE_PATIENT: &str = delete!("patients", "id = ?1");
+/// The rest of a case file, after its patient.
+const DELETE_CASE_FILE: [&str; 2] = [
+    delete!("case_files", "patient_id = ?1"),
+    delete!(
+        "visits",
+        "case_file_id IN (SELECT id FROM case_files WHERE patient_id = ?1)"
+    ),
+];
 
 // The group id stays: it is how a restore is told apart from an edit that did not know of the delete.
 // shortcut: a record restored, deleted and restored again before any sync ends in Trash once more,
@@ -35,19 +53,31 @@ const RESTORE: [&str; 3] = [
     restore!("visits"),
 ];
 
-// A visit of a patient who is trashed, or has not arrived from the other unit, is left out.
+// A visit of a patient who is trashed, or has not arrived from the other unit, is left out: a
+// trashed patient is one row for the whole case file, with the newest visit of its group.
 // shortcut: reads every visit and patient; an index on deleted_at needs a migration, so add one
 // only if the page is slow.
 const LIST: &str = "\
-    SELECT v.id, v.trash_group_id, p.full_name, p.patient_code, \
+    SELECT v.id AS id, v.trash_group_id, p.full_name, p.patient_code, \
       EXISTS (SELECT 1 FROM patients o WHERE o.patient_code = p.patient_code \
               AND o.id <> p.id AND o.deleted_at IS NULL) AS duplicate_code, \
-      v.visit_date, v.deleted_at, coalesce(v.complain, '') AS complain, \
+      v.visit_date, v.deleted_at AS deleted_at, 1 AS has_note, coalesce(v.complain, '') AS complain, \
       coalesce(v.treatment, '') AS treatment, coalesce(v.footnote, '') AS footnote \
     FROM visits v JOIN case_files c ON c.id = v.case_file_id \
       JOIN patients p ON p.id = c.patient_id \
     WHERE v.deleted_at IS NOT NULL AND p.deleted_at IS NULL \
-    ORDER BY v.deleted_at DESC, v.id";
+    UNION ALL \
+    SELECT p.id, p.trash_group_id, p.full_name, p.patient_code, \
+      EXISTS (SELECT 1 FROM patients o WHERE o.patient_code = p.patient_code \
+              AND o.id <> p.id AND o.deleted_at IS NULL), \
+      NULL, p.deleted_at, n.id IS NOT NULL, coalesce(n.complain, ''), \
+      coalesce(n.treatment, ''), coalesce(n.footnote, '') \
+    FROM patients p LEFT JOIN visits n ON n.id = \
+      (SELECT v.id FROM visits v JOIN case_files c ON c.id = v.case_file_id \
+       WHERE c.patient_id = p.id AND v.trash_group_id = p.trash_group_id \
+         AND v.deleted_at IS NOT NULL ORDER BY v.visit_date DESC, v.id DESC LIMIT 1) \
+    WHERE p.deleted_at IS NOT NULL AND p.trash_group_id IS NOT NULL \
+    ORDER BY deleted_at DESC, id";
 
 /// The text of a trashed visit. HTML, "" means none. No Debug: it holds patient details.
 #[derive(Serialize)]
@@ -84,11 +114,15 @@ fn entry(row: &Row) -> rusqlite::Result<TrashRow> {
         duplicate_code: row.get("duplicate_code")?,
         visit_date: row.get("visit_date")?,
         deleted_at: row.get("deleted_at")?,
-        note: Some(TrashNote {
-            complain: row.get("complain")?,
-            treatment: row.get("treatment")?,
-            footnote: row.get("footnote")?,
-        }),
+        note: if row.get("has_note")? {
+            Some(TrashNote {
+                complain: row.get("complain")?,
+                treatment: row.get("treatment")?,
+                footnote: row.get("footnote")?,
+            })
+        } else {
+            None
+        },
     })
 }
 
@@ -99,6 +133,24 @@ impl ClinicCore {
         let meta = self.new_row_meta()?;
         self.db()
             .execute(DELETE_VISIT, params![id, meta.updated_at, meta.id])?;
+        Ok(())
+    }
+
+    /// Moves a patient, the case file and every live visit of both units to Trash as one group.
+    /// An unknown or already trashed patient changes nothing.
+    pub fn delete_case_file(&self, patient_id: &str) -> Result<(), CoreError> {
+        let meta = self.new_row_meta()?;
+        let group = params![patient_id, meta.updated_at, meta.id];
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        // No patient moved: dropping the transaction leaves the rest as it is.
+        if tx.execute(DELETE_PATIENT, group)? == 0 {
+            return Ok(());
+        }
+        for sql in DELETE_CASE_FILE {
+            tx.execute(sql, group)?;
+        }
+        tx.commit()?;
         Ok(())
     }
 

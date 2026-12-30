@@ -5,7 +5,7 @@ export const ADAPTER_ERROR_CODES = [
   'invalid_credentials', 'server_unreachable', 'server_error', 'locked_out',
   'download_failed', 'wrong_password', 'wrong_password_offline',
   'password_changed_offline', 'wrong_recovery_code', 'wrong_secret',
-  'wrong_confirmation', 'pending_changes', 'internal',
+  'wrong_confirmation', 'pending_changes', 'in_trash', 'internal',
 ] as const
 
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number]
@@ -144,7 +144,7 @@ export interface DataAdapter {
   onCloseRequested(mayClose: () => Promise<boolean>): Promise<() => void>
   /** Resolves to the new patient's id. */
   registerPatient(input: PatientInput): Promise<string>
-  /** Rejects if the patient is missing or trashed. */
+  /** Rejects if the patient is missing, with in_trash if trashed. */
   getPatient(id: string): Promise<Patient>
   /** Patients of both units who match the typed code, name or mobile number. */
   searchPatients(text: string): Promise<SearchResults>
@@ -162,6 +162,8 @@ export interface DataAdapter {
   saveVisit(input: VisitInput): Promise<Visit>
   /** Moves a visit to Trash. One that already is there counts as done. */
   deleteVisit(id: string): Promise<void>
+  /** Moves a patient, the case file and its visits to Trash together. One already there counts as done. */
+  deleteCaseFile(patientId: string): Promise<void>
   /** Brings back what was trashed together. A live group counts as done. */
   restore(groupId: string): Promise<void>
   /** Both units' Trash, newest deletion first, then by id. */

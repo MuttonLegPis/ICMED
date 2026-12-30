@@ -32,6 +32,7 @@ const MESSAGES: Record<AdapterErrorCode, string> = {
   wrong_confirmation: 'Type RESET to confirm.',
   pending_changes:
     'Cannot reset. {n} changes on this PC have not been uploaded yet. Connect to the internet and log in with the password first.',
+  in_trash: 'This case file is in Trash.',
   internal: 'The app had a problem. Close it and open it again.',
 }
 

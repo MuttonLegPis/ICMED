@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAdapter, type Patient } from '../adapters/DataAdapter'
+import { AdapterError, useAdapter, type Patient } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
+import DeleteDialog from '../components/DeleteDialog.vue'
 import PatientDetails from '../components/PatientDetails.vue'
 import RefreshNotice from '../components/RefreshNotice.vue'
 import VisitList from '../components/VisitList.vue'
+import { homeState } from '../home-state'
 import { formatIstDate } from '../ist-date'
 import { useSession } from '../session'
-import { useShortcut } from '../shortcuts'
+import { searchOpen, useShortcut } from '../shortcuts'
 import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES } from '../types/session'
 
@@ -20,7 +22,7 @@ const { session } = useSession()
 const unit = computed(() => (session.value?.kind === 'unlocked' ? session.value.clinicId : null))
 
 const patient = ref<Patient>()
-const failed = ref(false)
+const failed = ref<'unread' | 'trashed'>()
 const heading = ref<HTMLElement>()
 const bar = ref<HTMLElement>()
 let observer: ResizeObserver | undefined
@@ -79,6 +81,25 @@ async function pressRefresh() {
   heading.value?.focus({ preventScroll: true })
 }
 
+const deleting = ref(false) // the question about the whole case file is open
+
+async function askDelete() {
+  // Typed text is saved first, and without a save there is no question.
+  if (!(await list.value!.save()) || !shown) return
+  // Ctrl+K during the save: the question would lie under the search pop-up.
+  searchOpen.value = false
+  await nextTick()
+  deleting.value = true
+}
+
+async function deleted() {
+  deleting.value = false
+  await nextTick()
+  // Its row is gone, so Home focuses the active tab.
+  homeState.openedId = undefined
+  router.replace({ name: 'home' })
+}
+
 onMounted(async () => {
   // So nothing scrolled to or focused ends up behind the sticky bar.
   observer = new ResizeObserver(() => {
@@ -87,8 +108,8 @@ onMounted(async () => {
   if (bar.value) observer.observe(bar.value)
   try {
     patient.value = await adapter.getPatient(String(route.params.id))
-  } catch {
-    failed.value = true
+  } catch (error) {
+    failed.value = error instanceof AdapterError && error.code === 'in_trash' ? 'trashed' : 'unread'
   }
   await nextTick()
   heading.value?.focus()
@@ -112,7 +133,9 @@ onUnmounted(() => {
             <h1 ref="heading" class="name" tabindex="-1" :title="patient.fullName">{{ patient.fullName }}</h1>
             <PatientDetails :patient="patient" />
           </template>
-          <h1 v-else-if="failed" ref="heading" tabindex="-1">This case file could not be opened.</h1>
+          <h1 v-else-if="failed" ref="heading" tabindex="-1">
+            {{ failed === 'trashed' ? 'This case file is in Trash.' : 'This case file could not be opened.' }}
+          </h1>
         </div>
         <RefreshNotice v-if="notice" :failed="notice === 'failed'" @refresh="pressRefresh" />
         <AppButton
@@ -121,6 +144,9 @@ onUnmounted(() => {
           @click="router.push({ name: 'patient-edit', params: { id: patient.id } })"
         >
           Edit patient
+        </AppButton>
+        <AppButton v-if="failed === 'trashed'" variant="secondary" @click="router.push({ name: 'trash' })">
+          Open Trash
         </AppButton>
       </div>
     </div>
@@ -137,6 +163,15 @@ onUnmounted(() => {
           Another patient also has code {{ patient.patientCode }}.
         </p>
         <VisitList ref="list" :patient="patient" :refresh="refresh" @unread="notice = 'failed'" />
+        <AppButton class="delete" variant="secondary" @click="askDelete">Delete case file</AppButton>
+        <DeleteDialog
+          v-if="deleting"
+          title="Delete this case file?"
+          :text="`${patient.fullName}${patient.patientCode ? ` (${patient.patientCode})` : ''}: the case file and all its visits will move to Trash. You can restore them from there.`"
+          :action="() => adapter.deleteCaseFile(patient!.id)"
+          @close="deleting = false"
+          @deleted="deleted"
+        />
       </template>
     </main>
   </template>
@@ -195,6 +230,12 @@ main {
   flex-direction: column;
   gap: var(--space-lg);
   padding: var(--space-xl) var(--space-lg) var(--space-3xl);
+}
+
+/* With the gap of main, 48px below the last card. */
+.delete {
+  align-self: flex-start;
+  margin-top: var(--space-lg);
 }
 
 .label {
