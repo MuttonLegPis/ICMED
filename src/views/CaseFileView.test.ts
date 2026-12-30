@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 import { AdapterError, adapterKey, type Patient } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
+import { homeState, resetHomeState } from '../home-state'
 import { createAppRouter } from '../router'
 import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
@@ -14,6 +15,7 @@ const mounted: { unmount(): void }[] = []
 beforeEach(() => {
   setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
   setStatus(null)
+  resetHomeState()
 })
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
@@ -386,4 +388,132 @@ test('a long name wraps in the bar, with the whole name in the title', async () 
   const { view } = await open(withPatients(patient({ fullName })))
   expect(view.get('h1').classes()).toContain('name')
   expect(view.get('h1').attributes('title')).toBe(fullName)
+})
+
+const deleteButton = (view: View) => view.findAll('button').find((b) => b.text() === 'Delete case file')
+const dialog = (view: View) => view.find('[role="dialog"]')
+
+/** Home, then the case file, as the doctor gets there. */
+async function openFromHome(adapter: MemoryAdapter) {
+  const router = createAppRouter()
+  await router.push({ name: 'home' })
+  await router.push({ name: 'patient', params: { id: 'a' } })
+  const view = mount(RouterView, {
+    attachTo: document.body,
+    global: { plugins: [router], provide: { [adapterKey as symbol]: adapter } },
+  })
+  mounted.push(view)
+  await flushPromises()
+  return { view, router }
+}
+
+test('Delete case file stands below the visits, once the patient has loaded', async () => {
+  const adapter = twoVisits()
+  let answer!: (p: Patient) => void
+  vi.spyOn(adapter, 'getPatient').mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+  const { view } = await open(adapter)
+  expect(deleteButton(view)).toBeUndefined()
+  answer(patient())
+  await flushPromises()
+  const main = view.get('main').element
+  expect(main.lastElementChild).toBe(deleteButton(view)!.element)
+})
+
+test.each([
+  ['no visits', () => withPatients(patient())],
+  ['visits that could not be read', () => new MemoryAdapter({ patients: [patient()], errors: { listVisits: new AdapterError('internal') } })],
+])('Delete case file is offered with %s', async (_, adapter) => {
+  const { view } = await open(adapter())
+  expect(deleteButton(view)).toBeDefined()
+})
+
+test('the question names the patient and the code, with Cancel in focus, and Cancel deletes nothing', async () => {
+  const adapter = twoVisits()
+  const remove = vi.spyOn(adapter, 'deleteCaseFile')
+  const { view, router } = await open(adapter)
+  await click(view, 'Delete case file')
+  expect(dialog(view).get('h2').text()).toBe('Delete this case file?')
+  expect(dialog(view).get('p').text()).toBe(
+    'Asha Patel (VAS-0012): the case file and all its visits will move to Trash. You can restore them from there.',
+  )
+  expect(dialog(view).find('input').exists()).toBe(false)
+  expect(document.activeElement?.textContent?.trim()).toBe('Cancel')
+  await click(view, 'Cancel')
+  expect(dialog(view).exists()).toBe(false)
+  expect(remove).not.toHaveBeenCalled()
+  expect(router.currentRoute.value.name).toBe('patient')
+})
+
+test('typed text is saved before the question opens', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  await editVisit(view, 3)
+  const box = view.get('[role="textbox"]')
+  box.element.innerHTML = 'Typed'
+  await box.trigger('input')
+  await click(view, 'Delete case file')
+  expect(adapter.saved.visits[0].complain).toBe('Typed')
+  expect(dialog(view).exists()).toBe(true)
+})
+
+test('text that cannot be saved opens no question', async () => {
+  const adapter = twoVisits()
+  const { view } = await open(adapter)
+  await editVisit(view, 3)
+  vi.spyOn(adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+  const box = view.get('[role="textbox"]')
+  box.element.innerHTML = 'Typed'
+  await box.trigger('input')
+  await click(view, 'Delete case file')
+  expect(dialog(view).exists()).toBe(false)
+  expect(view.text()).toContain('The visit was not saved.')
+})
+
+test('after Delete, Home replaces the page as it was left, with the active tab in focus', async () => {
+  Object.assign(homeState, { tab: 'files', unit: 'all', sort: 'name', descending: false, scrollY: 120, openedId: 'a' })
+  const adapter = twoVisits()
+  const remove = vi.spyOn(adapter, 'deleteCaseFile')
+  const save = vi.spyOn(adapter, 'saveVisit')
+  const scroll = vi.spyOn(window, 'scrollTo')
+  const { view, router } = await openFromHome(adapter)
+  await editVisit(view, 3)
+  await click(view, 'Delete case file')
+  await click(view, 'Delete')
+  expect(remove).toHaveBeenCalledExactlyOnceWith('a')
+  expect(save).not.toHaveBeenCalled()
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(homeState).toMatchObject({ tab: 'files', unit: 'all', sort: 'name', descending: false })
+  expect(scroll).toHaveBeenLastCalledWith(0, 120)
+  expect(document.activeElement?.textContent?.trim()).toBe('All case files')
+  router.back()
+  await flushPromises()
+  expect(router.currentRoute.value.name).not.toBe('patient')
+})
+
+test('a delete that fails keeps the question and the page', async () => {
+  const adapter = new MemoryAdapter({ patients: [patient()], errors: { deleteCaseFile: new AdapterError('internal') } })
+  const { view, router } = await open(adapter)
+  await click(view, 'Delete case file')
+  await click(view, 'Delete')
+  expect(dialog(view).get('[role="alert"]').text()).toBe('Could not delete. Try again.')
+  expect(router.currentRoute.value.name).toBe('patient')
+})
+
+test('a case file in Trash says so and offers Open Trash', async () => {
+  const adapter = twoVisits()
+  await adapter.deleteCaseFile('a')
+  const { view, router } = await open(adapter)
+  expect(view.get('h1').text()).toBe('This case file is in Trash.')
+  expect(document.activeElement).toBe(view.get('h1').element)
+  expect(back(view).exists()).toBe(true)
+  expect(deleteButton(view)).toBeUndefined()
+  expect(edit(view)).toBeUndefined()
+  await click(view, 'Open Trash')
+  expect(router.currentRoute.value.name).toBe('trash')
+})
+
+test('a case file that cannot be read offers no Open Trash', async () => {
+  const adapter = new MemoryAdapter({ errors: { getPatient: new AdapterError('internal') } })
+  const { view } = await open(adapter)
+  expect(view.text()).not.toContain('Open Trash')
 })

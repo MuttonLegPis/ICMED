@@ -373,6 +373,7 @@ mod tests {
         let core = start(&folder, &Fake::new());
 
         assert_eq!(code(core.delete_visit(&live.id)), "internal");
+        assert_eq!(code(core.delete_case_file(&id)), "internal");
         assert_eq!(code(core.restore(&group)), "internal");
         assert_eq!(code(core.list_trash().map(|_| ())), "internal");
         assert_eq!(dump(&core, &[]), before);
@@ -452,6 +453,152 @@ mod tests {
                 .all(|row| row.contains("(\"deleted_at\", Null)"))
         );
         assert_eq!(visits(&core, &id), [gone.id]);
+    }
+
+    fn set(core: &ClinicCore, visit_id: &str, assignments: &str) {
+        sql(
+            core,
+            &format!("UPDATE visits SET {assignments} WHERE id = '{visit_id}'"),
+        );
+    }
+
+    fn case_file_of(core: &ClinicCore, patient_id: &str) -> String {
+        core.db()
+            .query_row(
+                "SELECT id FROM case_files WHERE patient_id = ?1",
+                [patient_id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn a_deleted_case_file_is_one_group_but_for_a_visit_trashed_earlier() {
+        let (_folder, core) = pc("vasna");
+        let (id, other) = (patient(&core, "Asha"), patient(&core, "Bina"));
+        let (earlier, here, there) = (visit(&core, &id), visit(&core, &id), visit(&core, &id));
+        let others = visit(&core, &other);
+        set(&core, &there.id, "clinic_id = 'vadodara'");
+        core.delete_visit(&earlier.id).unwrap();
+        sent(&core);
+        let old = state(&core, "visits", &earlier.id);
+        let text = dump(&core, &WRITTEN);
+
+        core.delete_case_file(&id).unwrap();
+
+        let case_file = case_file_of(&core, &id);
+        let (deleted_at, group, updated_at, sync) = state(&core, "patients", &id);
+        assert!(deleted_at.is_some() && group.is_some() && group != old.1);
+        assert_eq!((updated_at.as_str(), sync.as_str()), (NEXT, "pending"));
+        let whole = (deleted_at, group, updated_at, sync);
+        assert_eq!(state(&core, "case_files", &case_file), whole);
+        assert_eq!(state(&core, "visits", &here.id), whole);
+        assert_eq!(state(&core, "visits", &there.id), whole);
+        assert_eq!(state(&core, "visits", &earlier.id), old);
+        assert_eq!(state(&core, "patients", &other).0, None);
+        assert_eq!(state(&core, "visits", &others.id).0, None);
+        assert_eq!(dump(&core, &WRITTEN), text);
+
+        let before = dump(&core, &[]);
+        core.delete_case_file(&id).unwrap();
+        core.delete_case_file("unknown").unwrap();
+        assert_eq!(dump(&core, &[]), before);
+
+        core.restore(whole.1.as_deref().unwrap()).unwrap();
+        assert_eq!(state(&core, "patients", &id).0, None);
+        assert_eq!(state(&core, "case_files", &case_file).0, None);
+        let mut back = visits(&core, &id);
+        back.sort();
+        let mut wanted = [here.id, there.id];
+        wanted.sort();
+        assert_eq!(back, wanted);
+        assert_eq!(trashed(&core), [earlier.id.as_str()]);
+        assert_eq!(state(&core, "visits", &earlier.id), old);
+    }
+
+    #[test]
+    fn an_interrupted_delete_of_a_case_file_changes_nothing() {
+        let (_folder, core) = pc("vasna");
+        let id = patient(&core, "Asha");
+        visit(&core, &id);
+        sql(
+            &core,
+            "CREATE TRIGGER fail BEFORE UPDATE ON visits \
+             BEGIN SELECT RAISE(ABORT, 'interrupted'); END",
+        );
+        let before = dump(&core, &[]);
+        assert!(core.delete_case_file(&id).is_err());
+        assert_eq!(dump(&core, &[]), before);
+    }
+
+    #[test]
+    fn a_trashed_patient_leaves_every_read_and_the_code_is_not_used_again() {
+        let (_folder, core) = pc("vasna");
+        let id = patient(&core, "Asha");
+        visit(&core, &id);
+
+        core.delete_case_file(&id).unwrap();
+
+        assert_eq!(code(core.get_patient(&id)), "in_trash");
+        assert_eq!(code(core.get_patient("unknown")), "internal");
+        assert!(core.search_patients("asha").unwrap().patients.is_empty());
+        assert!(core.search_patients("1").unwrap().patients.is_empty());
+        assert!(core.list_todays_visits(None).unwrap().is_empty());
+        let query = CaseFileQuery {
+            unit: None,
+            sort: CaseFileSort::Name,
+            descending: false,
+            offset: 0,
+            limit: 10,
+        };
+        assert!(core.list_case_files(&query).unwrap().is_empty());
+        let matches = core.find_patient_matches("Asha", "").unwrap();
+        assert!(matches.similar_name.is_empty() && matches.same_mobile.is_empty());
+        let next = patient(&core, "Bina");
+        assert_eq!(
+            core.get_patient(&next).unwrap().patient_code.as_deref(),
+            Some("VAS-0002")
+        );
+    }
+
+    #[test]
+    fn a_case_file_is_one_row_with_the_note_of_its_newest_visit_of_the_group() {
+        let (_folder, core) = pc("vasna");
+        let id = patient(&core, "Asha");
+        let (older, newer, newest) = (visit(&core, &id), visit(&core, &id), visit(&core, &id));
+        for (visit_id, day) in [(&older.id, "01"), (&newer.id, "02"), (&newest.id, "03")] {
+            let assignments =
+                format!("visit_date = '2026-12-{day}T05:00:00.000Z', complain = '{day}'");
+            set(&core, visit_id, &assignments);
+        }
+        core.delete_visit(&newest.id).unwrap();
+
+        core.delete_case_file(&id).unwrap();
+
+        let mut rows = core.list_trash().unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = rows.remove(0);
+        let (deleted_at, group, ..) = state(&core, "patients", &id);
+        assert_eq!((row.id.as_str(), Some(row.group_id)), (id.as_str(), group));
+        assert_eq!(Some(row.deleted_at), deleted_at);
+        assert_eq!(row.full_name, "Asha");
+        assert_eq!(row.patient_code.as_deref(), Some("VAS-0001"));
+        assert!(!row.duplicate_code);
+        assert_eq!(row.visit_date, None);
+        assert_eq!(row.note.unwrap().complain, "02");
+    }
+
+    #[test]
+    fn a_case_file_without_visits_is_deleted_listed_and_restored() {
+        let (_folder, core) = pc("vasna");
+        let id = patient(&core, "Asha");
+        core.delete_case_file(&id).unwrap();
+        let row = core.list_trash().unwrap().remove(0);
+        assert_eq!(row.id, id);
+        assert!(row.note.is_none());
+        core.restore(&row.group_id).unwrap();
+        assert!(trashed(&core).is_empty());
+        assert_eq!(core.get_patient(&id).unwrap().full_name, "Asha");
     }
 
     #[test]

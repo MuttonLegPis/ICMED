@@ -221,6 +221,56 @@ describe('MemoryAdapter Trash', () => {
     expect((await adapter.listTrash()).map((row) => row.id)).toEqual(['a'])
     vi.useRealTimers()
   })
+
+  test('a deleted case file leaves every read, is one row, and comes back whole', async () => {
+    const adapter = new MemoryAdapter()
+    const person = { fullName: 'Asha', gender: 'female', age: null, phone: '9876543210', address: '' }
+    const patientId = await adapter.registerPatient(person)
+    const input = { patientId, date: istToday(), complain: '', treatment: '', footnote: '' }
+    await adapter.saveVisit({ id: 'earlier', ...input })
+    const kept = await adapter.saveVisit({ id: 'kept', ...input, complain: 'Cough' })
+    await adapter.deleteVisit('earlier')
+
+    await adapter.deleteCaseFile(patientId)
+    const rows = await adapter.listTrash()
+    await adapter.deleteCaseFile(patientId)
+    await adapter.deleteCaseFile('unknown')
+
+    expect(await adapter.listTrash()).toEqual(rows)
+    expect(rows).toEqual([
+      expect.objectContaining({
+        id: patientId,
+        fullName: 'Asha',
+        visitDate: null,
+        note: { complain: 'Cough', treatment: '', footnote: '' },
+      }),
+    ])
+    await rejectsWith(adapter.getPatient(patientId), 'in_trash')
+    await rejectsWith(adapter.getPatient('unknown'), 'internal')
+    expect((await adapter.searchPatients('asha')).patients).toEqual([])
+    expect(await adapter.listTodaysVisits(null)).toEqual([])
+    const query = { unit: null, sort: 'name', descending: false, offset: 0, limit: 10 } as const
+    expect(await adapter.listCaseFiles(query)).toEqual([])
+    const matches = await adapter.findPatientMatches('Asha', '9876543210')
+    expect([...matches.sameMobile, ...matches.similarName]).toEqual([])
+    const next = await adapter.registerPatient({ ...person, fullName: 'Bina' })
+    expect((await adapter.getPatient(next)).patientCode).toBe('VAS-0002')
+
+    await adapter.restore(rows[0].groupId)
+    expect(await adapter.listVisits(patientId)).toEqual([kept])
+    expect((await adapter.getPatient(patientId)).fullName).toBe('Asha')
+    expect((await adapter.listTrash()).map((row) => row.id)).toEqual(['earlier'])
+  })
+
+  test('a case file without visits goes to Trash and comes back', async () => {
+    const adapter = new MemoryAdapter()
+    const id = await adapter.registerPatient({ fullName: 'Asha', gender: 'female', age: null, phone: '', address: '' })
+    await adapter.deleteCaseFile(id)
+    const [row] = await adapter.listTrash()
+    expect(row).toMatchObject({ id, visitDate: null, note: null })
+    await adapter.restore(row.groupId)
+    expect((await adapter.getPatient(id)).fullName).toBe('Asha')
+  })
 })
 
 describe('createAdapter', () => {

@@ -979,9 +979,8 @@ mod tests {
     fn an_unknown_or_trashed_patient_cannot_be_read() {
         let (_folder, core) = pc("vasna");
         insert(&core, "trashed", Some("VAS-0001"), true);
-        for id in ["nobody", "trashed"] {
-            assert_eq!(code(core.get_patient(id)), "internal", "{id}");
-        }
+        assert_eq!(code(core.get_patient("nobody")), "internal");
+        assert_eq!(code(core.get_patient("trashed")), "in_trash");
     }
 
     #[test]

@@ -42,6 +42,7 @@ test('each method calls its command with camelCase arguments', async () => {
   await adapter.listVisits('p1')
   await adapter.saveVisit(visit)
   await adapter.deleteVisit('v1')
+  await adapter.deleteCaseFile('p1')
   await adapter.restore('g1')
   await adapter.listTrash()
   expect(calls).toEqual([
@@ -62,6 +63,7 @@ test('each method calls its command with camelCase arguments', async () => {
     ['list_visits', { patientId: 'p1' }],
     ['save_visit', { input: visit }],
     ['delete_visit', { id: 'v1' }],
+    ['delete_case_file', { patientId: 'p1' }],
     ['restore', { groupId: 'g1' }],
     ['list_trash', {}],
   ])
