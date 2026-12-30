@@ -1,0 +1,100 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-30T15:08:39.311Z",
+  "session_id": "8b5677a9-8727-40f5-b5b8-92b032d4af82",
+  "role": null,
+  "role_id": null,
+  "phase": "05",
+  "phase_name": "Finding and Navigating",
+  "phase_dir": ".planning/phases/05-finding-and-navigating",
+  "plan": 5,
+  "task": 1,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {
+      "id": "05-01",
+      "name": "Search by code from any screen",
+      "status": "done",
+      "commit": "d6d2e0b"
+    },
+    {
+      "id": "05-02",
+      "name": "Search pop-up by keyboard",
+      "status": "done",
+      "commit": "bc38cde"
+    },
+    {
+      "id": "05-03",
+      "name": "Name, spelling, mobile search and sorted list in the core",
+      "status": "done",
+      "commit": "784cc05"
+    },
+    {
+      "id": "05-04",
+      "name": "All case files on Home",
+      "status": "done",
+      "commit": "eaa3b16"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": "05-05/1",
+      "name": "Today's visits from the core, one row per patient",
+      "status": "not_started"
+    },
+    {
+      "id": "05-05/2",
+      "name": "Home opens on Today's visits",
+      "status": "not_started"
+    },
+    {
+      "id": "05-05/3",
+      "name": "Both lists in the real windows of both clinics",
+      "status": "not_started"
+    },
+    {
+      "id": "05-06",
+      "name": "Ctrl+K, Ctrl+N, Ctrl+S",
+      "status": "not_started"
+    },
+    {
+      "id": "05-07",
+      "name": "Whole phase in the real window, and the checklist",
+      "status": "not_started"
+    },
+    {
+      "id": "gates",
+      "name": "Code review, regression gate, phase verification",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [],
+  "decisions": [
+    {
+      "decision": "Plans run one at a time on main",
+      "rationale": "HEAD is about 300 commits ahead of origin/HEAD, so worktrees would fork from old code",
+      "phase": "05"
+    },
+    {
+      "decision": "open_db uses a 64 MB page cache",
+      "rationale": "Needed for list speed at 100,000 patients (05-03)",
+      "phase": "05"
+    }
+  ],
+  "uncommitted_files": [
+    " D \"ICMED Masterplan.md\"",
+    " D icmed_phase1.md",
+    "?? .graphifyignore",
+    "?? .planning/state.json",
+    "?? .planning/ui-reviews/",
+    "?? \"New plans.txt\"",
+    "?? \"docs/ICMED Masterplan.md\"",
+    "?? docs/icmed_phase1.md",
+    "?? graphify-out/"
+  ],
+  "next_action": "Run /gsd-execute-phase 5. It skips plans 01-04 (they have summaries) and starts 05-05 from Task 1.",
+  "context_notes": "The user stopped the 05-05 executor; the reason is unknown. It left no commits and no source changes. The uncommitted files listed predate this session and are the user's own."
+}
