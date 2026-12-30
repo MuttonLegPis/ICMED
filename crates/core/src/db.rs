@@ -5,7 +5,10 @@ use rusqlite_migration::{M, Migrations};
 
 use crate::CoreError;
 
-const STEPS: &[M] = &[M::up(include_str!("../migrations/0001_initial.sql"))];
+const STEPS: &[M] = &[
+    M::up(include_str!("../migrations/0001_initial.sql")),
+    M::up(include_str!("../migrations/0002_last_visit.sql")),
+];
 const MIGRATIONS: Migrations = Migrations::from_slice(STEPS);
 
 /// Keys of the `app_meta` table.

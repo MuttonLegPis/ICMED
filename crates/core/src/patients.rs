@@ -1,6 +1,6 @@
 //! Patients and their case files. The unit and the code are decided here, never by the page.
 
-use std::cmp::Reverse;
+use std::{cmp::Reverse, collections::HashMap};
 
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
@@ -229,6 +229,174 @@ fn tier(typed: &[String], stored: &[String]) -> Option<u8> {
     same_or_part(&keys(typed), &keys(stored)).then_some(2)
 }
 
+/// A patient's id with the UTC instant of their last visit.
+type Found = (String, Option<String>);
+
+/// Every patient that is not trashed, as `ranked` reads them.
+const CANDIDATES: &str = "\
+    SELECT p.id, p.patient_code, p.full_name FROM patients p WHERE p.deleted_at IS NULL";
+
+/// The patients of `sql`, which starts with `CANDIDATES`, that `rank` accepts: the lowest rank
+/// first, then the newest last visit by India date (the registration date when there is none),
+/// then VAD before VAS and the code's number as a number.
+fn ranked(
+    db: &Connection,
+    sql: &str,
+    params: impl Params,
+    mut rank: impl FnMut(&Row) -> rusqlite::Result<Option<u8>>,
+) -> Result<Vec<Found>, CoreError> {
+    let mut query = db.prepare(sql)?;
+    let mut rows = query.query(params)?;
+    let mut matches = Vec::new();
+    while let Some(row) = rows.next()? {
+        let Some(rank) = rank(row)? else { continue };
+        let code: Option<String> = row.get(1)?;
+        let code = code.as_deref().and_then(|code| code.split_once('-'));
+        let code = code.map(|(unit, number)| (unit.to_string(), number.parse::<u64>().ok()));
+        matches.push((rank, code, row.get::<_, String>(0)?));
+    }
+    let ids: Vec<&str> = matches.iter().map(|(.., id)| id.as_str()).collect();
+    let visits = last_visits(db, &ids)?;
+    let mut matches: Vec<_> = matches
+        .into_iter()
+        .zip(visits)
+        .map(|((rank, code, id), (instant, day))| (rank, Reverse(day), code, id, instant))
+        .collect();
+    matches.sort();
+    Ok(matches
+        .into_iter()
+        .map(|(.., id, instant)| (id, instant))
+        .collect())
+}
+
+/// Above this many patients their last visits are read in one pass over all case files.
+const ONE_BY_ONE: usize = 5_000;
+
+/// A patient's last visit as a UTC instant, and the day they are ordered by: that visit's date in
+/// India (330 minutes on), or the registration date when there is none.
+type LastVisit = (Option<String>, Option<String>);
+
+/// The last visit of each of these patients, in the same order.
+fn last_visits(db: &Connection, ids: &[&str]) -> Result<Vec<LastVisit>, CoreError> {
+    let mut visits = vec![LastVisit::default(); ids.len()];
+    // Each look for one patient jumps about the file, so for a letter that matches half of them
+    // one pass is many times faster, and for a few it is many times slower.
+    if ids.len() <= ONE_BY_ONE {
+        let mut query = db.prepare(
+            "SELECT max(v.visit_date), \
+                    coalesce(date(max(v.visit_date), '+330 minutes'), c.opened_date) \
+             FROM case_files c LEFT JOIN visits v \
+                  ON v.case_file_id = c.id AND v.deleted_at IS NULL \
+             WHERE c.patient_id = ?1 GROUP BY c.id",
+        )?;
+        for (id, visit) in ids.iter().zip(&mut visits) {
+            // A patient whose case file has not arrived gives no row.
+            if let Some(row) = query.query([id])?.next()? {
+                *visit = (row.get(0)?, row.get(1)?);
+            }
+        }
+    } else {
+        let mut query = db.prepare(
+            "SELECT case_file_id, max(visit_date), date(max(visit_date), '+330 minutes') \
+             FROM visits WHERE deleted_at IS NULL GROUP BY case_file_id",
+        )?;
+        let mut rows = query.query([])?;
+        let mut newest: HashMap<String, LastVisit> = HashMap::new();
+        while let Some(row) = rows.next()? {
+            newest.insert(row.get(0)?, (row.get(1)?, row.get(2)?));
+        }
+        let wanted: HashMap<&str, usize> = ids.iter().copied().zip(0..).collect();
+        let mut query = db.prepare("SELECT patient_id, id, opened_date FROM case_files")?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            let patient = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+            let Some(&at) = wanted.get(patient) else {
+                continue;
+            };
+            let case_file = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
+            let (instant, day) = newest.remove(case_file).unwrap_or_default();
+            visits[at] = (instant, day.or(row.get(2)?));
+        }
+    }
+    Ok(visits)
+}
+
+/// The full rows of these patients, in this order.
+fn case_file_rows(
+    db: &Connection,
+    found: impl IntoIterator<Item = Found>,
+) -> Result<Vec<CaseFileRow>, CoreError> {
+    let mut query = db.prepare(&format!("{SELECT_PATIENT} AND p.id = ?1"))?;
+    found
+        .into_iter()
+        .map(|(id, last_visit)| {
+            Ok(CaseFileRow {
+                patient: query.query_row([id], record)?,
+                last_visit,
+            })
+        })
+        .collect()
+}
+
+/// A typed word of a search, with its spelling key when it has 3 characters or more.
+type TypedWord = (String, Option<String>);
+
+/// True when each of `typed` words can take a different one of `stored` words that `fits` it.
+/// Taking the first that fits is wrong: typed "sh shah" against "Shah Shilpa", "sh" must leave
+/// "Shah". Trying every choice takes factorial time on a name of repeated words, with the database
+/// locked, so an earlier word is moved on instead (augmenting paths).
+fn all_take(typed: usize, stored: usize, fits: &dyn Fn(usize, usize) -> bool) -> bool {
+    fn take(
+        word: usize,
+        fits: &dyn Fn(usize, usize) -> bool,
+        held: &mut [Option<usize>],
+        seen: &mut [bool],
+    ) -> bool {
+        (0..held.len()).any(|other| {
+            if seen[other] || !fits(word, other) {
+                return false;
+            }
+            seen[other] = true;
+            let free = held[other].is_none_or(|holder| take(holder, fits, held, seen));
+            if free {
+                held[other] = Some(word);
+            }
+            free
+        })
+    }
+    let mut held = vec![None; stored];
+    typed <= stored && (0..typed).all(|word| take(word, fits, &mut held, &mut vec![false; stored]))
+}
+
+/// How well a stored name fits a search: 0 every typed word is a whole word of it, 1 a word's
+/// start, 2 some only spelled alike. `keys` keeps each word's key for the length of one search.
+fn name_rank(typed: &[TypedWord], name: &str, keys: &mut HashMap<String, String>) -> Option<u8> {
+    let stored = words(name);
+    (0..3).find(|&rank| {
+        // Only the last rank needs keys, and most names are settled before it.
+        if rank == 2 {
+            for word in &stored {
+                if !keys.contains_key(word) {
+                    keys.insert(word.clone(), word_key(word));
+                }
+            }
+        }
+        all_take(typed.len(), stored.len(), &|i, j| {
+            let (word, key) = &typed[i];
+            match rank {
+                0 => stored[j] == *word,
+                1 => stored[j].starts_with(word),
+                _ => {
+                    stored[j].starts_with(word)
+                        || key
+                            .as_ref()
+                            .is_some_and(|key| keys.get(&stored[j]) == Some(key))
+                }
+            }
+        })
+    })
+}
+
 /// The form's values as they are stored.
 struct Cleaned<'a> {
     name: String,
@@ -404,41 +572,68 @@ impl ClinicCore {
         Ok(CodeLookup { code, patients })
     }
 
-    /// Patients of both units who match the typed text, the logged-in unit's code first. So far
-    /// only a code is read. Spaces, hyphens and plus signs do not matter.
+    /// Patients of both units who match the typed text. Spaces, hyphens and plus signs do not
+    /// matter in a number. Digits are a code at both units, the logged-in unit's first, and from
+    /// 4 on also a part of a mobile number. A code with its prefix is that code only, and
+    /// anything else is words of a name.
     pub fn search_patients(&self, text: &str) -> Result<SearchResults, CoreError> {
         let unit = unit_prefix(&self.new_row_meta()?.clinic_id)?;
         let compact: String = text
             .chars()
             .filter(|c| !c.is_whitespace() && *c != '-' && *c != '+')
             .collect();
+        let digits = compact.bytes().all(|b| b.is_ascii_digit());
         let mut codes: Vec<String> = parse_code(&compact, unit).into_iter().collect();
-        // Digits alone mean that number at both units.
-        if compact.bytes().all(|b| b.is_ascii_digit()) {
+        if digits {
             let other = if unit == "VAS" { "VAD" } else { "VAS" };
             codes.extend(parse_code(&compact, other));
         }
 
         let db = self.db();
-        let sql = format!("{SELECT_PATIENT} AND p.patient_code = ?1 ORDER BY p.id");
-        let mut found = Vec::new();
-        for code in codes {
-            found.extend(patients(&db, &sql, [code])?);
+        let mut found: Vec<Found> = Vec::new();
+        let sql = format!(
+            "SELECT p.id, {LAST_VISIT} FROM patients p \
+             LEFT JOIN case_files c ON c.patient_id = p.id \
+             WHERE p.patient_code = ?1 AND p.deleted_at IS NULL ORDER BY p.id"
+        );
+        let mut by_code = db.prepare(&sql)?;
+        for code in &codes {
+            for row in by_code.query_map([code], |r| Ok((r.get(0)?, r.get(1)?)))? {
+                found.push(row?);
+            }
         }
+        if digits {
+            if compact.len() >= 4
+                && let Some(number) = normalize_mobile(&compact)
+            {
+                let sql = format!(
+                    "{CANDIDATES} AND instr(replace(replace(replace(p.phone, ' ', ''), '-', ''), \
+                     '+', ''), ?1) > 0"
+                );
+                let mut mobiles = ranked(&db, &sql, [number], |_| Ok(Some(0)))?;
+                mobiles.retain(|(id, _)| found.iter().all(|(other, _)| other != id));
+                found.append(&mut mobiles);
+            }
+        } else if codes.is_empty() {
+            let typed: Vec<TypedWord> = words(text)
+                .into_iter()
+                .map(|word| {
+                    let key = (word.chars().count() >= 3).then(|| word_key(&word));
+                    (word, key)
+                })
+                .collect();
+            if !typed.is_empty() {
+                let mut keys = HashMap::new();
+                found = ranked(&db, CANDIDATES, [], |row| {
+                    Ok(name_rank(&typed, &row.get::<_, String>(2)?, &mut keys))
+                })?;
+            }
+        }
+
         let more = found.len().saturating_sub(6);
-        let sql = format!("SELECT {LAST_VISIT} FROM case_files c WHERE c.patient_id = ?1");
-        let rows = found.into_iter().take(6).map(|patient| {
-            let last_visit = db
-                .query_row(&sql, [&patient.id], |r| r.get(0))
-                .optional()?
-                .flatten();
-            Ok(CaseFileRow {
-                patient,
-                last_visit,
-            })
-        });
+        found.truncate(6);
         Ok(SearchResults {
-            patients: rows.collect::<Result<_, CoreError>>()?,
+            patients: case_file_rows(&db, found)?,
             more,
         })
     }
@@ -1661,7 +1856,7 @@ mod tests {
         for blank in ["", "   ", "-", " + - "] {
             assert_eq!(counts(blank), (0, 0), "{blank}");
         }
-        for hostile in ["' OR 1=1 --", "%", "_", "a%", "\"", ".,!"] {
+        for hostile in ["' OR 1=1 --", "%", "_", "%_", "\"", ".,!"] {
             assert_eq!(counts(hostile), (0, 0), "{hostile}");
         }
     }
@@ -1705,16 +1900,62 @@ mod tests {
         assert_eq!(keys(&json["patients"][0]), patient);
     }
 
+    #[test]
+    fn many_matches_are_ordered_as_a_few_are() {
+        let (_folder, core) = pc("vasna");
+        sql(
+            &core,
+            &format!(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {ONE_BY_ONE}) \
+                 INSERT INTO patients (id, clinic_id, updated_at, patient_code, full_name, gender) \
+                 SELECT 'id-' || i, 'vasna', 't', printf('VAS-%04d', i), 'Asha', 'female' FROM n"
+            ),
+        );
+        visit(&core, "id-40", "2026-12-02T05:00:00.000Z");
+        visit(&core, "id-50", "2026-12-01T05:00:00.000Z");
+        visit(&core, "id-60", "2026-12-09T05:00:00.000Z");
+        sql(
+            &core,
+            "UPDATE visits SET deleted_at = 't' WHERE case_file_id = 'c-id-60'",
+        );
+        case_file(&core, "id-70", "2026-12-05");
+        let top = || {
+            let found = core.search_patients("asha").unwrap();
+            let rows: Vec<_> = found
+                .patients
+                .into_iter()
+                .map(|p| (p.patient.id, p.last_visit))
+                .collect();
+            (rows, found.more)
+        };
+        let (few, more) = top();
+        let ids: Vec<&str> = few.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["id-70", "id-40", "id-50", "id-1", "id-2", "id-3"]);
+        assert_eq!(few[1].1.as_deref(), Some("2026-12-02T05:00:00.000Z"));
+        assert_eq!(more, ONE_BY_ONE - 6);
+        // One more, last in the order, has all of them read in one pass.
+        insert(&core, "zz", None, false);
+        sql(
+            &core,
+            "UPDATE patients SET full_name = 'Asha Z', patient_code = 'VAS-99999' WHERE id = 'zz'",
+        );
+        assert_eq!(top(), (few, more + 1));
+    }
+
     /// Small and fixed, so every run times the same invented records.
     struct Invented(u64);
 
     impl Invented {
-        fn below(&mut self, limit: u64) -> u64 {
+        fn next(&mut self) -> u64 {
             self.0 = self
                 .0
                 .wrapping_mul(6_364_136_223_846_793_005)
                 .wrapping_add(1);
-            (self.0 >> 33) % limit
+            self.0
+        }
+
+        fn below(&mut self, limit: u64) -> u64 {
+            (self.next() >> 33) % limit
         }
 
         fn of<'a>(&mut self, words: &[&'a str]) -> &'a str {
@@ -1765,8 +2006,10 @@ mod tests {
                      treatment) VALUES (?1, ?2, 't', 'c-' || ?3, ?4, '<div>Rest</div>')",
                 )
                 .unwrap();
+            // Ids as long and as scattered as real ones: they decide the size of the indexes.
+            let mut ids = Vec::new();
             for n in 0..100_000u32 {
-                let id = format!("id-{n:06}");
+                let id = Uuid::from_u64_pair(invented.next(), invented.next()).to_string();
                 let (unit, prefix) = [("vasna", "VAS"), ("vadodara", "VAD")][n as usize % 2];
                 let name = format!(
                     "{} {} {}",
@@ -1780,9 +2023,10 @@ mod tests {
                     .execute(params![id, unit, code, name, phone])
                     .unwrap();
                 case_file.execute([&id, unit]).unwrap();
+                ids.push(id);
             }
             for n in 0..300_000u32 {
-                let owner = format!("id-{:06}", invented.below(100_000));
+                let owner = &ids[invented.below(100_000) as usize];
                 let at = format!(
                     "202{}-{:02}-{:02}T{:02}:00:00.000Z",
                     3 + invented.below(4),
