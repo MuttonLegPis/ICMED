@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
-import { useAdapter, type CaseFileRow, type SearchResults } from '../adapters/DataAdapter'
+import { computed, onUnmounted, ref, useId, watch } from 'vue'
+import { useAdapter, type CaseFileRow, type Patient, type SearchResults } from '../adapters/DataAdapter'
 import { formatShortDate } from '../ist-date'
 import { UNIT_NAMES, type ClinicId } from '../types/session'
 import AppButton from './AppButton.vue'
@@ -17,8 +17,12 @@ const adapter = useAdapter()
 const text = ref('')
 const results = ref<SearchResults>() // undefined while there is nothing to show
 const failed = ref(false)
-// The text the results belong to.
-let answered = ''
+const rows = computed(() => results.value?.patients ?? [])
+const at = ref(0) // the highlighted row
+const listId = useId()
+const optionId = (patient: Patient) => `${listId}-${patient.id}`
+// The text that the results, or the failure, belong to.
+let answered: string | undefined = ''
 let running = false
 let enter = false // Enter was pressed before its answer was in
 let shown = true
@@ -30,9 +34,16 @@ const status = computed(() => {
   return n ? `${n} ${n === 1 ? 'patient' : 'patients'} found` : NO_RESULT
 })
 
-function openFirst() {
-  const first = results.value?.patients[0]
-  if (first) emit('open', first)
+function show(asked: string, found?: SearchResults, error = false) {
+  answered = asked
+  results.value = found
+  failed.value = error
+  at.value = 0
+}
+
+function openHighlighted() {
+  const patient = rows.value[at.value]
+  if (patient) emit('open', patient)
 }
 
 // One request at a time: each waits for the database lock that autosave needs too.
@@ -50,24 +61,34 @@ async function search() {
         error = true
       }
     }
-    answered = asked
     if (!shown || asked !== text.value) continue // an answer for older text is ignored
-    results.value = found
-    failed.value = error
-    if (enter) openFirst()
+    show(asked, found, error)
+    if (enter) openHighlighted()
   }
   running = false
 }
 
-watch(text, () => {
+watch(text, (now) => {
   enter = false
+  if (!now.trim()) show(now) // at once, without waiting for the answer in flight
+  else if (failed.value) answered = undefined // so a failed text is asked again
   void search()
 })
 onUnmounted(() => (shown = false))
 
+function move(event: KeyboardEvent, by: number) {
+  if (event.isComposing) return
+  event.preventDefault()
+  at.value = Math.max(0, Math.min(rows.value.length - 1, at.value + by))
+  // Six long names may not fit a short window, and Enter must not open a row out of sight.
+  const patient = rows.value[at.value]
+  if (patient) document.getElementById(optionId(patient))?.scrollIntoView({ block: 'nearest' })
+}
+
 function pressEnter(event: KeyboardEvent) {
   if (event.isComposing) return
-  if (answered === text.value) openFirst()
+  event.preventDefault()
+  if (answered === text.value) openHighlighted()
   else enter = true
 }
 </script>
@@ -84,14 +105,27 @@ function pressEnter(event: KeyboardEvent) {
       autocomplete="off"
       spellcheck="false"
       maxlength="200"
-      @keydown.enter.prevent="pressEnter"
+      role="combobox"
+      aria-autocomplete="list"
+      :aria-expanded="rows.length > 0"
+      :aria-controls="listId"
+      :aria-activedescendant="rows[at] && optionId(rows[at])"
+      @keydown.down="move($event, 1)"
+      @keydown.up="move($event, -1)"
+      @keydown.enter="pressEnter"
     />
-    <p v-if="results && !results.patients.length" class="muted">{{ NO_RESULT }}</p>
-    <ul v-else-if="results">
+    <p v-if="results && !rows.length" class="muted">{{ NO_RESULT }}</p>
+    <!-- Always in the page, so that aria-controls names it. -->
+    <ul v-show="rows.length" :id="listId" role="listbox" aria-label="Patients">
+      <!-- Not buttons, and a press keeps the focus in the field. -->
       <li
-        v-for="(patient, at) in results.patients"
+        v-for="(patient, index) in rows"
+        :id="optionId(patient)"
         :key="patient.id"
-        :class="{ highlighted: at === 0 }"
+        role="option"
+        :aria-selected="index === at"
+        :class="{ highlighted: index === at }"
+        @mousedown.prevent
         @click="emit('open', patient)"
       >
         <p class="name">{{ patient.fullName }}</p>
@@ -132,6 +166,7 @@ li {
 }
 
 .name {
+  margin-bottom: var(--space-xs);
   font-weight: var(--label-weight);
 }
 
