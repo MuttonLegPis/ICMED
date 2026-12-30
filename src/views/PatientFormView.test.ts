@@ -352,7 +352,7 @@ async function typeName(view: View, name: string) {
   await wait()
 }
 
-const status = (view: View) => view.get('[role="status"]').text()
+const status = (view: View) => view.get('main [role="status"]').text()
 // The copy of the count above Save, for when the panel has wrapped below the form.
 const countAboveSave = (view: View) => view.find('form [aria-hidden="true"]')
 
@@ -637,7 +637,8 @@ test('the edit form never checks for existing patients', async () => {
   const { view } = await startEdit({}, adapter)
   await typeName(view, 'Asha Shah')
   expect(find).not.toHaveBeenCalled()
-  expect(view.find('[role="status"]').exists()).toBe(false)
+  expect(view.find('main [role="status"]').exists()).toBe(false)
+  expect(view.get('header').text()).toContain('Synced · just now')
   expect(countAboveSave(view).exists()).toBe(false)
 })
 
