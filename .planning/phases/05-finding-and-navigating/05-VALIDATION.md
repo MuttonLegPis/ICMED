@@ -34,7 +34,28 @@ created: "2026-12-30"
 | all | Real window: search, open, Back; Ctrl+S in a note | smoke | `npm run app:build && node scripts/app-smoke.mjs` | update |
 
 ## Per-Task Map
-Filled once plans exist. The exact commands and their failure signs are in each plan's `<verify>`.
+The exact commands and their failure signs are in each plan's `<verify>`.
+
+| Task | Wave | Requirement | Threat Ref | Automated check |
+|------|------|-------------|------------|-----------------|
+| 05-01 T1 | 1 | search (D-01, D-03, D-04) | T-05-01, T-05-04, T-05-05 | `cargo test patients::`, App, AppHeader and adapter tests, app smoke test |
+| 05-01 T2 | 1 | search | T-05-01 | App tests |
+| 05-02 T1 | 2 | search (D-04) | T-05-06 to T-05-08 | SearchDialog tests |
+| 05-02 T2 | 2 | search (D-01) | - | SearchDialog and shell-components tests |
+| 05-03 T1 | 2 | search (D-02, D-03, criterion 4) | T-05-02, T-05-03 | core tests, timing test in a release build |
+| 05-03 T2 | 2 | browser (D-09, D-10, criteria 2, 3) | T-05-09, T-05-12 | `cargo test patients::`, timing test, adapter tests |
+| 05-04 T1 | 3 | browser (D-08 to D-10) | T-05-11 | HomeView, PatientFormView and App tests |
+| 05-04 T2 | 3 | browser (D-01, D-08, D-11) | T-05-10 | HomeView tests, full suite, removal check |
+| 05-05 T1 | 4 | today (D-05 to D-07, criterion 3) | T-05-14 | `cargo test visits::`, adapter tests |
+| 05-05 T2 | 4 | today, browser (D-06 to D-08, D-11, criterion 1) | T-05-13, T-05-15 | HomeView and ist-date tests |
+| 05-05 T3 | 4 | today, browser (criteria 1 to 3) | T-05-13 | app smoke test |
+| 05-06 T1 | 5 | shortcuts (D-01, D-12, criterion 5) | T-05-16, T-05-17 | shortcuts and AppHeader tests |
+| 05-06 T2 | 5 | shortcuts (D-13, D-14, criterion 5) | T-05-16, T-05-18 | shortcuts and VisitEditor tests |
+| 05-07 T1 | 6 | all, criteria 1 to 5 | T-05-19 | full suite, timing test, app smoke test; real keys and scaling by hand |
+
+The app smoke test takes minutes, so it runs only in 05-01 T1 (the tracer), 05-05 T3 and 05-07 T1. Waves 2 and 3 change the window too, but 05-05 changes the same steps of the script again, so wave 4 covers them; wave 6 covers wave 5.
+
+The three Wave 0 gaps below are closed by 05-02 T1 (`SearchDialog.test.ts`), 05-06 T1 (`shortcuts.test.ts`), 05-03 T1 (timing test), and by 05-01 T1, 05-03 T2 and 05-05 T1 (memory adapter), each before anything needs them.
 
 ## Sampling Rate
 - **Per task commit:** the quick command for the file touched; `npm run typecheck` for page changes.
