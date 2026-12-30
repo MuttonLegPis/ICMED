@@ -125,3 +125,119 @@ describe('reading the status', () => {
     expect(read).toHaveBeenCalledOnce()
   })
 })
+
+const button = (header: Header) => header.get('button')
+
+async function press(header: Header) {
+  await button(header).trigger('click')
+}
+
+describe('Sync Now', () => {
+  const synced = () => new MemoryAdapter().syncStatus
+
+  test('is a secondary button after the state', async () => {
+    const header = await show(adapterWith())
+    expect(button(header).text()).toBe('Sync Now')
+    expect(button(header).classes()).toContain('secondary')
+    expect(header.get('.sync').element.lastElementChild).toBe(button(header).element)
+    expect(button(header).attributes('disabled')).toBeUndefined()
+  })
+
+  test('shows Syncing at once, for one second when the answer is immediate, and keeps focus', async () => {
+    const adapter = adapterWith({ state: 'offline', waiting: 2 })
+    const header = await show(adapter)
+    const cycle = vi.spyOn(adapter, 'syncNow').mockImplementation(async () => (adapter.syncStatus = synced()))
+    ;(button(header).element as HTMLButtonElement).focus()
+    await press(header)
+    expect(state(header).text()).toBe('Syncing 2 changes…')
+    expect(live(header).text()).toBe('')
+    expect(button(header).attributes('disabled')).toBeUndefined()
+
+    await press(header)
+    expect(cycle).toHaveBeenCalledOnce()
+
+    await wait(999)
+    expect(state(header).classes()).toContain('syncing')
+    await wait(1)
+    expect(state(header).text()).toBe('Synced · just now')
+    expect(document.activeElement).toBe(button(header).element)
+  })
+
+  test('shows Syncing until an answer that takes 3 seconds, with the waiting count of the latest poll', async () => {
+    const adapter = adapterWith({ state: 'offline', waiting: 2 })
+    const header = await show(adapter)
+    let answer!: (s: SyncStatus) => void
+    vi.spyOn(adapter, 'syncNow').mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await press(header)
+    adapter.syncStatus = { ...adapter.syncStatus, waiting: 1 }
+    await wait(3000)
+    expect(state(header).text()).toBe('Syncing 1 change…')
+
+    adapter.syncStatus = synced()
+    answer(adapter.syncStatus)
+    await flushPromises()
+    expect(state(header).text()).toBe('Synced · just now')
+  })
+
+  test('a failed cycle leaves the last status, and can be pressed again', async () => {
+    const adapter = adapterWith({ state: 'offline' })
+    const header = await show(adapter)
+    const cycle = vi.spyOn(adapter, 'syncNow').mockRejectedValue(new AdapterError('internal'))
+    await press(header)
+    expect(state(header).text()).toBe('Syncing…')
+    await wait(1000)
+    expect(state(header).text()).toBe('Offline — Saving locally')
+    await press(header)
+    expect(cycle).toHaveBeenCalledTimes(2)
+  })
+
+  test('an answer after unmount does nothing', async () => {
+    const adapter = adapterWith({ state: 'offline' })
+    const header = await show(adapter)
+    vi.spyOn(adapter, 'syncNow').mockResolvedValue(synced())
+    await press(header)
+    header.unmount()
+    await wait(1000)
+    expect(status.value?.state).toBe('offline')
+  })
+})
+
+describe('a record that could not sync', () => {
+  const message = (header: Header) => header.get('.refused')
+
+  test.each<[string[], string]>([
+    [['Asha Patel'], 'Not synced: a record for Asha Patel. Sync Now tries again.'],
+    [['Asha Patel', 'Mina Shah', 'Ravi Desai'], 'Not synced: records for Asha Patel and 2 more. Sync Now tries again.'],
+  ])('names %j', async (refused, text) => {
+    const header = await show(adapterWith({ refused }))
+    expect(message(header).text()).toBe(text)
+    expect(message(header).get('.dot').attributes('aria-hidden')).toBe('true')
+    expect(message(header).get('[title]').attributes('title')).toBe('Asha Patel')
+  })
+
+  test('hides Synced while it shows', async () => {
+    const header = await show(adapterWith({ refused: ['Asha Patel'] }))
+    expect(header.find('.state').exists()).toBe(false)
+    expect(header.text()).not.toContain('Synced ·')
+  })
+
+  test.each<[SyncStatus['state'], string]>([
+    ['syncing', 'Syncing…'],
+    ['offline', 'Offline — Saving locally'],
+    ['notSyncing', 'Not syncing — saved on this PC'],
+  ])('shows beside %s, inside the live region and before the state', async (name, text) => {
+    const header = await show(adapterWith({ state: name, refused: ['Asha Patel'] }))
+    expect(state(header).text()).toBe(text)
+    expect(live(header).element.contains(message(header).element)).toBe(true)
+    const order = message(header).element.compareDocumentPosition(state(header).element)
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('markup in a name shows as text', async () => {
+    const name = '<img src=x onerror=alert(1)>'
+    const header = await show(adapterWith({ refused: [name] }))
+    expect(header.find('img').exists()).toBe(false)
+    expect(message(header).text()).toContain(name)
+    expect(message(header).get('[title]').attributes('title')).toBe(name)
+  })
+})
