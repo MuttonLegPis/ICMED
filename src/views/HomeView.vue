@@ -128,6 +128,7 @@ function renew() {
   if (document.activeElement?.closest('tbody')) focusTab({ preventScroll: true })
   // Yesterday's rows must not stand under Today's visits, also when the new read fails.
   list.value = undefined
+  notice.value = undefined // it was about the rows that are gone
   load()
 }
 

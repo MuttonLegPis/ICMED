@@ -1115,6 +1115,21 @@ test("a failed renewal shows neither yesterday's rows nor No visits today", asyn
   expect(view.text()).not.toContain('No visits today')
 })
 
+test('a failed renewal takes the notice about the old rows with it', async () => {
+  clock()
+  const adapter = seenToday(1)
+  const { view, today } = await openToday(adapter)
+  adapter.saved.visits.push(visit('p1', '2026-12-30T06:30:00.000Z'))
+  await arrive(adapter)
+  expect(notice(view).exists()).toBe(true)
+  today.mockRejectedValueOnce(new AdapterError('internal'))
+  vi.setSystemTime(new Date('2026-12-31T04:00:00Z'))
+  await focusWindow()
+  expect(notLoaded(view)).toBe(NO_VISITS)
+  // Refresh would have no rows to read again.
+  expect(notice(view).exists()).toBe(false)
+})
+
 test('an answer that was on its way over midnight is asked for again', async () => {
   clock('2026-12-30T18:29:00Z')
   const adapter = seenToday(1)
