@@ -13,6 +13,7 @@ import {
   type SearchResults,
   type SyncStatus,
   type TodayRow,
+  type TrashRow,
   type Visit,
   type VisitInput,
 } from './DataAdapter'
@@ -24,6 +25,8 @@ export interface MemoryData {
   setupComplete: boolean
   patients: Patient[]
   visits: (Visit & { patientId: string })[]
+  /** Which records are in Trash, by their id. */
+  trash: Record<string, { groupId: string; deletedAt: string }>
 }
 
 export type MemoryOptions = Partial<MemoryData> & {
@@ -79,6 +82,7 @@ export class MemoryAdapter implements DataAdapter {
       setupComplete: false,
       patients: [],
       visits: [],
+      trash: {},
       ...saved,
     }
     this.errors = errors
@@ -263,7 +267,7 @@ export class MemoryAdapter implements DataAdapter {
     this.check('listTodaysVisits')
     const today = istToday()
     const rows = new Map<string, TodayRow>()
-    const visits = this.data.visits
+    const visits = this.liveVisits()
       .filter((v) => (unit === null || v.clinicId === unit) && istToday(new Date(v.visitDate)) === today)
       .sort(newestVisitFirst)
     for (const visit of visits) {
@@ -280,8 +284,12 @@ export class MemoryAdapter implements DataAdapter {
     return [...rows.values()]
   }
 
+  private liveVisits() {
+    return this.data.visits.filter((v) => !this.data.trash[v.id])
+  }
+
   private lastVisit(patientId: string) {
-    const dates = this.data.visits.filter((v) => v.patientId === patientId).map((v) => v.visitDate)
+    const dates = this.liveVisits().filter((v) => v.patientId === patientId).map((v) => v.visitDate)
     return dates.sort().at(-1) ?? null
   }
 
@@ -299,7 +307,7 @@ export class MemoryAdapter implements DataAdapter {
 
   async listVisits(patientId: string) {
     this.check('listVisits')
-    return this.data.visits
+    return this.liveVisits()
       .filter((v) => v.patientId === patientId)
       .map(({ patientId: _, ...visit }) => visit)
       .sort(newestVisitFirst)
@@ -322,6 +330,34 @@ export class MemoryAdapter implements DataAdapter {
     }
     this.data.visits.splice(old ? at : this.data.visits.length, 1, { ...visit, patientId })
     return visit
+  }
+
+  async deleteVisit(id: string) {
+    this.check('deleteVisit')
+    if (this.liveVisits().some((v) => v.id === id)) {
+      this.data.trash[id] = { groupId: crypto.randomUUID(), deletedAt: new Date().toISOString() }
+    }
+  }
+
+  async restore(groupId: string) {
+    this.check('restore')
+    for (const [id, entry] of Object.entries(this.data.trash)) {
+      if (entry.groupId === groupId) delete this.data.trash[id]
+    }
+  }
+
+  async listTrash() {
+    this.check('listTrash')
+    return this.data.visits
+      .flatMap(({ id, patientId, visitDate, complain, treatment, footnote }): TrashRow[] => {
+        const entry = this.data.trash[id]
+        const patient = this.data.patients.find((p) => p.id === patientId)
+        if (!entry || !patient) return []
+        const { fullName, patientCode, duplicateCode } = patient
+        const note = { complain, treatment, footnote }
+        return [{ id, ...entry, fullName, patientCode, duplicateCode, visitDate, note }]
+      })
+      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || a.id.localeCompare(b.id))
   }
 
   async getSyncStatus() {

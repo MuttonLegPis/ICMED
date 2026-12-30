@@ -15,6 +15,7 @@ import {
   type SearchResults,
   type SyncStatus,
   type TodayRow,
+  type TrashRow,
   type Visit,
   type VisitInput,
 } from './DataAdapter'
@@ -77,6 +78,9 @@ export class DesktopSqliteAdapter implements DataAdapter {
     call<void>('update_patient', { id, input, keepAge })
   listVisits = (patientId: string) => call<Visit[]>('list_visits', { patientId })
   saveVisit = (input: VisitInput) => call<Visit>('save_visit', { input })
+  deleteVisit = (id: string) => call<void>('delete_visit', { id })
+  restore = (groupId: string) => call<void>('restore', { groupId })
+  listTrash = () => call<TrashRow[]>('list_trash')
   getSyncStatus = () => call<SyncStatus>('get_sync_status')
   syncNow = () => call<SyncStatus>('sync_now')
 }

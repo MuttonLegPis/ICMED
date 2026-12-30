@@ -7,7 +7,7 @@ import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
 
 const props = defineProps<{ visit: Visit; expanded: boolean }>()
-defineEmits<{ toggle: []; edit: [] }>()
+defineEmits<{ toggle: []; edit: []; delete: [] }>()
 
 const SECTIONS = { complain: 'Complain', treatment: 'Treatment', footnote: 'Footnote' } as const
 
@@ -42,9 +42,12 @@ defineExpose({ focus: () => header.value!.focus() })
         </div>
       </template>
       <p v-if="empty" class="muted">No notes written</p>
-      <AppButton class="edit" variant="secondary" :aria-label="`Edit visit of ${date}`" @click="$emit('edit')">
-        Edit
-      </AppButton>
+      <div class="actions">
+        <AppButton variant="secondary" :aria-label="`Edit visit of ${date}`" @click="$emit('edit')">Edit</AppButton>
+        <AppButton class="delete" variant="secondary" :aria-label="`Delete visit of ${date}`" @click="$emit('delete')">
+          Delete
+        </AppButton>
+      </div>
     </div>
     <div v-else class="body preview">
       <p v-if="empty" class="muted">No notes written</p>
@@ -114,7 +117,13 @@ h3 {
   font-weight: var(--label-weight);
 }
 
-.edit {
-  align-self: flex-start;
+.actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+/* Apart from Edit, so that neither is pressed for the other. */
+.delete {
+  margin-left: auto;
 }
 </style>

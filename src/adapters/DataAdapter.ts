@@ -95,6 +95,24 @@ export interface VisitInput {
   footnote: string
 }
 
+export interface TrashNote {
+  complain: string // HTML, '' means none
+  treatment: string
+  footnote: string
+}
+
+/** One entry of the Trash page. */
+export interface TrashRow {
+  id: string // the visit's, or the patient's for a whole case file
+  groupId: string
+  fullName: string
+  patientCode: string | null
+  duplicateCode: boolean
+  visitDate: string | null // UTC instant; null means a whole case file
+  deletedAt: string // UTC instant
+  note: TrashNote | null // of the visit, or of the newest visit of the group; null means no visits
+}
+
 export interface SyncStatus {
   state: 'synced' | 'syncing' | 'offline' | 'notSyncing'
   waiting: number // unsent records without the refused ones
@@ -142,6 +160,12 @@ export interface DataAdapter {
   listVisits(patientId: string): Promise<Visit[]>
   /** Adds the visit, or changes the one with the same id. */
   saveVisit(input: VisitInput): Promise<Visit>
+  /** Moves a visit to Trash. One that already is there counts as done. */
+  deleteVisit(id: string): Promise<void>
+  /** Brings back what was trashed together. A live group counts as done. */
+  restore(groupId: string): Promise<void>
+  /** Both units' Trash, newest deletion first, then by id. */
+  listTrash(): Promise<TrashRow[]>
   /** How sync stands. Rejects while the app is locked. */
   getSyncStatus(): Promise<SyncStatus>
   /** Runs a cycle now. Resolves with the status once that cycle has ended. */

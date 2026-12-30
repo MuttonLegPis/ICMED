@@ -35,7 +35,7 @@ async function show(adapter: MemoryAdapter) {
   const header = mount(AppHeader, {
     attachTo: document.body,
     props: { clinicId: 'vasna' },
-    global: { provide: { [adapterKey as symbol]: adapter } },
+    global: { plugins: [createAppRouter()], provide: { [adapterKey as symbol]: adapter } },
   })
   await flushPromises()
   return header
@@ -103,7 +103,7 @@ describe('the state in words and shape', () => {
     expect(header.get('.unit').text()).toBe('Vasna Unit')
     expect(header.get('.sync').text()).toBe('')
     expect(live(header).text()).toBe('')
-    expect(header.findAll('button').map((b) => b.text())).toEqual(['Search'])
+    expect(header.findAll('button').map((b) => b.text())).toEqual(['Search', 'Trash'])
   })
 })
 
@@ -214,7 +214,7 @@ describe('Sync Now', () => {
 test('Search follows the unit name, and keeps the focus where it is', async () => {
   searchOpen.value = false
   const header = await show(adapterWith())
-  const search = header.get('header > .unit + button')
+  const search = header.get('header > .unit + .buttons > .search')
   expect(search.text()).toBe('Search')
   expect(search.classes()).toContain('secondary')
   const down = new MouseEvent('mousedown', { cancelable: true })
@@ -226,7 +226,7 @@ test('Search follows the unit name, and keeps the focus where it is', async () =
 
 test('Search names its shortcut, and is disabled while a patient form saves', async () => {
   const header = await show(adapterWith())
-  const search = header.get('header > .unit + button')
+  const search = header.get('header > .unit + .buttons > .search')
   expect(search.attributes()).toMatchObject({ title: 'Search (Ctrl+K)', 'aria-keyshortcuts': 'Control+K' })
   saving.value = true
   await flushPromises()
@@ -483,4 +483,16 @@ describe('the password without closing the app', () => {
     expect(app.get('[role="textbox"]').element).toBe(box.element)
     expect(box.element.innerHTML).toBe('mild cough')
   })
+})
+
+test('the Trash button stands after Search, and is disabled while a patient form saves', async () => {
+  const header = await show(adapterWith())
+  expect(header.findAll('.buttons button').map((b) => b.text())).toEqual(['Search', 'Trash'])
+  const trash = header.get('.trash')
+  expect(trash.classes()).toContain('secondary')
+  expect(trash.attributes('disabled')).toBeUndefined()
+  saving.value = true
+  await flushPromises()
+  expect(trash.attributes('disabled')).toBe('')
+  saving.value = false
 })

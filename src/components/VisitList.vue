@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { newestVisitFirst, useAdapter, type Patient, type Visit } from '../adapters/DataAdapter'
-import { istToday } from '../ist-date'
+import { formatIstDate, istToday } from '../ist-date'
 import { useSession } from '../session'
 import { searchOpen } from '../shortcuts'
 import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
+import DeleteDialog from './DeleteDialog.vue'
 import EmptyState from './EmptyState.vue'
 import VisitCard from './VisitCard.vue'
 import VisitEditor from './VisitEditor.vue'
@@ -182,6 +183,33 @@ function saved(visit: Visit) {
 
 const cards = new Map<string, InstanceType<typeof VisitCard>>()
 
+// The visit the delete question is about, while it is open.
+const deleting = ref<Visit>()
+
+const askDelete = (visit: Visit) =>
+  once(async () => {
+    // Typed text is saved first. The writing card stays open, and without a save there is no question.
+    if (writing.value && !(await editor!.finish())) return
+    // Ctrl+K during the save: the question would lie under the search pop-up.
+    searchOpen.value = false
+    await nextTick()
+    deleting.value = visit
+  })
+
+async function deleted() {
+  const { id } = deleting.value!
+  const at = visits.value!.findIndex((v) => v.id === id)
+  visits.value = visits.value!.filter((v) => v.id !== id)
+  cards.delete(id)
+  expanded.value.delete(id)
+  deleting.value = undefined
+  await nextTick()
+  const next = visits.value[at] ?? visits.value[at - 1]
+  if (!next) newButton.value?.$el.focus()
+  else if (next.id === writing.value) editor?.focus()
+  else cards.get(next.id)?.focus()
+}
+
 const done = () =>
   once(async () => {
     const id = writing.value!
@@ -233,9 +261,18 @@ const done = () =>
           :expanded="expanded.has(visit.id)"
           @toggle="toggle(visit.id)"
           @edit="edit(visit.id)"
+          @delete="askDelete(visit)"
         />
       </div>
     </template>
+    <DeleteDialog
+      v-if="deleting"
+      title="Delete this visit?"
+      :text="`The visit of ${formatIstDate(new Date(deleting.visitDate))} for ${patient.fullName} will move to Trash. You can restore it from there.`"
+      :action="() => adapter.deleteVisit(deleting!.id)"
+      @close="deleting = undefined"
+      @deleted="deleted"
+    />
     <AppDialog v-if="asking" title="There is already a visit today" @close="dontOpen">
       <p>Add to today's visit, or write a second one for today?</p>
       <!-- "Edit today's visit" is first, so the dialog focuses it. -->

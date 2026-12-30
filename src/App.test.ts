@@ -502,7 +502,7 @@ async function twoPatients() {
 test.each(['home', 'patient-new', 'patient'])('%s has Search after the unit name, and it opens an empty field', async (name) => {
   const page = await twoPatients()
   await page.go({ name, params: name === 'patient' ? { id: 'a' } : {} })
-  await page.app.get('header > .unit + button').trigger('click')
+  await page.app.get('header > .unit + .buttons > .search').trigger('click')
   await flushPromises()
   expect(page.dialog().get('h2').text()).toBe('Find a patient')
   expect(page.dialog().get('label').text()).toBe('Name, patient code or mobile number')

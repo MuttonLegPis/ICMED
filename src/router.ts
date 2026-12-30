@@ -6,6 +6,7 @@ import LoginView from './views/LoginView.vue'
 import PatientFormView from './views/PatientFormView.vue'
 import SetupView from './views/SetupView.vue'
 import StartupErrorView from './views/StartupErrorView.vue'
+import TrashView from './views/TrashView.vue'
 
 export function createAppRouter() {
   const router = createRouter({
@@ -19,6 +20,7 @@ export function createAppRouter() {
       { path: '/patients/new', name: 'patient-new', component: PatientFormView },
       { path: '/patients/:id', name: 'patient', component: CaseFileView },
       { path: '/patients/:id/edit', name: 'patient-edit', component: PatientFormView },
+      { path: '/trash', name: 'trash', component: TrashView },
       { path: '/startup-error', name: 'startup-error', component: StartupErrorView },
     ],
   })

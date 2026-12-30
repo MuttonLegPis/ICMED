@@ -7,6 +7,7 @@ pub mod server;
 pub mod session;
 pub mod sync;
 pub mod time;
+pub mod trash;
 pub mod visits;
 
 pub use auth::service::{ClinicCore, RowMeta, SetupStarted, TokenOutcome};
@@ -20,6 +21,7 @@ pub use rusqlite::Connection;
 pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};
 pub use session::{Notice, SessionState};
 pub use sync::{SyncState, SyncStatus};
+pub use trash::{TrashNote, TrashRow};
 pub use visits::{TodayRow, VisitInput, VisitRecord};
 
 #[cfg(test)]

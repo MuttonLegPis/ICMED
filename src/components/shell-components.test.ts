@@ -3,6 +3,7 @@ import { h } from 'vue'
 import { afterEach, describe, expect, test } from 'vitest'
 import { adapterKey } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
+import { createAppRouter } from '../router'
 import AppDialog from './AppDialog.vue'
 import AppHeader from './AppHeader.vue'
 import EmptyState from './EmptyState.vue'
@@ -18,7 +19,7 @@ test('AppHeader shows each unit name with the same class', () => {
   const names = (['vasna', 'vadodara'] as const).map((clinicId) => {
     const unit = mount(AppHeader, {
       props: { clinicId },
-      global: { provide: { [adapterKey as symbol]: new MemoryAdapter() } },
+      global: { plugins: [createAppRouter()], provide: { [adapterKey as symbol]: new MemoryAdapter() } },
     }).get('header > *')
     return [unit.text(), unit.attributes('class')]
   })

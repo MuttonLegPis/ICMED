@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAdapter } from '../adapters/DataAdapter'
 import { changes } from '../messages'
 import { saving, searchOpen } from '../shortcuts'
@@ -23,6 +24,8 @@ const CLOCK_WRONG =
   "This PC's clock is wrong. In Windows Settings, open Time & language, then Date & time, and turn on Set time automatically."
 
 const adapter = useAdapter()
+const route = useRoute()
+const router = useRouter()
 const { session } = useSession()
 const { status, setStatus } = useSyncStatus()
 const notice = computed(() => (session.value?.kind === 'unlocked' ? session.value.notice : null))
@@ -116,18 +119,30 @@ const refused = computed(() => {
 <template>
   <header>
     <span class="unit">{{ UNIT_NAMES[clinicId] }} Unit</span>
-    <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it. -->
-    <AppButton
-      class="search"
-      variant="secondary"
-      title="Search (Ctrl+K)"
-      aria-keyshortcuts="Control+K"
-      :disabled="saving"
-      @mousedown.prevent
-      @click="searchOpen = true"
-    >
-      Search
-    </AppButton>
+    <div class="buttons">
+      <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it. -->
+      <AppButton
+        class="search"
+        variant="secondary"
+        title="Search (Ctrl+K)"
+        aria-keyshortcuts="Control+K"
+        :disabled="saving"
+        @mousedown.prevent
+        @click="searchOpen = true"
+      >
+        Search
+      </AppButton>
+      <!-- On its own page a press does nothing: the router ignores a push to where it is. -->
+      <AppButton
+        class="trash"
+        variant="secondary"
+        :disabled="saving"
+        :aria-current="route.name === 'trash' ? 'page' : undefined"
+        @click="router.push({ name: 'trash' })"
+      >
+        Trash
+      </AppButton>
+    </div>
     <div class="sync">
       <span class="live" role="status">
         <span v-if="refused" class="refused">
@@ -170,8 +185,15 @@ header {
   white-space: nowrap;
 }
 
-.search {
+.buttons {
+  display: flex;
   flex-shrink: 0;
+  gap: var(--space-sm);
+}
+
+.trash[aria-current] {
+  background: var(--color-secondary);
+  border: var(--accent-line-width) solid var(--color-accent);
 }
 
 .unit {

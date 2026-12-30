@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Patient } from '../adapters/DataAdapter'
 
-defineProps<{ patient: Patient }>()
+defineProps<{ patient: Pick<Patient, 'patientCode' | 'duplicateCode'> }>()
 </script>
 
 <template>

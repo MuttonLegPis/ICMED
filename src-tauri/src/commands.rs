@@ -4,8 +4,8 @@ use std::{sync::Arc, thread, time::Duration};
 
 use icmed_core::{
     CaseFileQuery, CaseFileRow, ClinicCore, CoreError, PatientInput, PatientMatches, PatientRecord,
-    SearchResults, SessionState, SetupStarted, SyncStatus, TodayRow, TokenOutcome, VisitInput,
-    VisitRecord,
+    SearchResults, SessionState, SetupStarted, SyncStatus, TodayRow, TokenOutcome, TrashRow,
+    VisitInput, VisitRecord,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -207,6 +207,21 @@ pub async fn save_visit(
     state: State<'_, AppState>,
 ) -> Result<VisitRecord, CommandError> {
     blocking(core(&state)?, move |core| core.save_visit(&input)).await
+}
+
+#[tauri::command]
+pub async fn delete_visit(id: String, state: State<'_, AppState>) -> Result<(), CommandError> {
+    blocking(core(&state)?, move |core| core.delete_visit(&id)).await
+}
+
+#[tauri::command]
+pub async fn restore(group_id: String, state: State<'_, AppState>) -> Result<(), CommandError> {
+    blocking(core(&state)?, move |core| core.restore(&group_id)).await
+}
+
+#[tauri::command]
+pub async fn list_trash(state: State<'_, AppState>) -> Result<Vec<TrashRow>, CommandError> {
+    blocking(core(&state)?, ClinicCore::list_trash).await
 }
 
 #[tauri::command]
