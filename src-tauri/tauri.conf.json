@@ -17,7 +17,8 @@
         "minWidth": 1024,
         "minHeight": 640,
         "resizable": true,
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#FFFFFF",
+        "browserAcceleratorKeys": false
       }
     ],
     "security": {

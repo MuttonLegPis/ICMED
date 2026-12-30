@@ -194,7 +194,10 @@ const printVisits = (id?: string) =>
     await sheet.value?.print(props.patient, chosen, !id)
   })
 
-defineExpose({ reading, differs, show, newVisit, save })
+/** Ctrl+P: the visit in the writing card, otherwise the whole case file. */
+const print = () => printVisits(writing.value)
+
+defineExpose({ reading, differs, show, newVisit, save, print })
 
 function editToday() {
   const id = asking.value!
@@ -269,6 +272,8 @@ const done = () =>
       <AppButton
         v-if="visits?.length"
         variant="secondary"
+        :title="writing ? undefined : 'Print (Ctrl+P)'"
+        :aria-keyshortcuts="writing ? undefined : 'Control+P'"
         :disabled="trashed"
         @mousedown.prevent
         @click="printVisits()"

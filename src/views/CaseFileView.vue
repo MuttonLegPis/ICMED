@@ -36,6 +36,7 @@ const { status } = useSyncStatus()
 let reads = 0
 
 useShortcut('new', () => list.value?.newVisit())
+useShortcut('print', () => list.value?.print())
 
 function read() {
   reads++

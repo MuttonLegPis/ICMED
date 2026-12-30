@@ -6,10 +6,10 @@ export const searchOpen = ref(false)
 /** True while a patient form shows "Saving…": no key and no Search then. */
 export const saving = ref(false)
 
-type Key = 'new' | 'save'
+type Key = 'new' | 'save' | 'print'
 const actions: Partial<Record<Key, () => void>> = {}
 
-/** Registers what the screen does on Ctrl+N or Ctrl+S, from mount until unmount. */
+/** Registers what the screen does on Ctrl+N, Ctrl+S or Ctrl+P, from mount until unmount. */
 export function useShortcut(key: Key, run: () => void) {
   onMounted(() => (actions[key] = run))
   // A new screen can mount before the old one has unmounted.

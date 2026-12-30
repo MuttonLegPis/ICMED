@@ -382,6 +382,8 @@ defineExpose({ flush, finish, focus })
           <span class="status muted" :class="{ failed: status === 'failed' }">{{ STATUS[status] }}</span>
           <AppButton
             variant="secondary"
+            title="Print (Ctrl+P)"
+            aria-keyshortcuts="Control+P"
             :disabled="trashed"
             :aria-label="`Print visit of ${formatIstDate(new Date(visit.visitDate))}`"
             @mousedown.prevent

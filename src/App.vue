@@ -47,13 +47,13 @@ async function openPatient(patient: CaseFileRow) {
 
 const search = ref<InstanceType<typeof SearchDialog>>()
 
-// The one listener for Ctrl+K, Ctrl+N and Ctrl+S. By the place of the key, so any keyboard layout works.
+// The one listener for Ctrl+K, Ctrl+N, Ctrl+S and Ctrl+P. By the place of the key, so any keyboard layout works.
 function onShortcut(event: KeyboardEvent) {
   const { code } = event
   // Alt also excludes AltGr, which Windows sends with Ctrl.
   if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
-  if (code !== 'KeyK' && code !== 'KeyN' && code !== 'KeyS') return
-  // On every screen: the webview must not search, open a window or save the page.
+  if (code !== 'KeyK' && code !== 'KeyN' && code !== 'KeyS' && code !== 'KeyP') return
+  // On every screen: the webview must not search, open a window, or save or print the page.
   event.preventDefault()
   if (event.repeat || !unit.value || saving.value) return
   if (searchOpen.value) {
@@ -64,6 +64,7 @@ function onShortcut(event: KeyboardEvent) {
   if (document.querySelector('[role="dialog"]')) return
   if (code === 'KeyK') searchOpen.value = true
   else if (code === 'KeyS') runShortcut('save')
+  else if (code === 'KeyP') runShortcut('print')
   else if (route.name === 'home' || route.name === 'patient-edit') router.push({ name: 'patient-new' })
   else runShortcut('new')
 }
