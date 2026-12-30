@@ -5,16 +5,31 @@ import { columns, PULL_MAX_ROWS, PUSH_MAX_BYTES, pushSchema, type Table, TABLES 
 type Row = Record<string, string | number | null>
 
 // The newer edit wins and a tie keeps the server copy, so a repeated push changes nothing.
+// A deletion does not follow the stamp: a newer edit by a PC that does not know of a delete would
+// bring the row back, and a delete older than that edit would be lost. It changes only by a delete
+// the stored row does not know (a new group id), or by a restore of that very delete (its group id).
+// Either is taken whatever its stamp, and the newer text stays.
 // clinic_id records where the row was created, so an update never sets it.
 function upsertSql(table: Table) {
   const names = columns(table)
+  const newer = `excluded.updated_at > ${table}.updated_at`
+  const moved = `(excluded.deleted_at IS NULL) <> (${table}.deleted_at IS NULL)
+    AND (excluded.trash_group_id IS ${table}.trash_group_id) = (excluded.deleted_at IS NULL)`
+  const value = (name: string) => {
+    if (name === 'updated_at') return `max(excluded.updated_at, ${table}.updated_at)`
+    const taken = name === 'deleted_at' || name === 'trash_group_id' ? moved : newer
+    return `CASE WHEN ${taken} THEN excluded.${name} ELSE ${table}.${name} END`
+  }
   const updates = names.filter((name) => name !== 'id' && name !== 'clinic_id')
   return `INSERT INTO ${table} (${names.join(', ')}, seq)
     VALUES (${names.map(() => '?').join(', ')}, (SELECT value FROM sync_counter WHERE id = 1))
-    ON CONFLICT(id) DO UPDATE SET ${[...updates, 'seq'].map((name) => `${name} = excluded.${name}`).join(', ')}
-    WHERE excluded.updated_at > ${table}.updated_at
+    ON CONFLICT(id) DO UPDATE SET ${updates.map((name) => `${name} = ${value(name)}`).join(', ')}, seq = excluded.seq
+    WHERE ${newer} OR (${moved})
     RETURNING id`
 }
+
+// Built once: a push is already near the free plan's CPU limit.
+const UPSERT = Object.fromEntries(TABLES.map((table) => [table, upsertSql(table)])) as Record<Table, string>
 
 export function pullSql(table: Table) {
   return `SELECT ${columns(table).join(', ')}, seq FROM ${table} WHERE seq > ? ORDER BY seq LIMIT ${PULL_MAX_ROWS}`
@@ -48,7 +63,7 @@ syncRoutes.post(
     // One batch is one transaction: a row never gets written without its new seq.
     const statements = changes.flatMap(({ table, row }) => [
       db.prepare('UPDATE sync_counter SET value = value + 1 WHERE id = 1'),
-      db.prepare(upsertSql(table)).bind(...columns(table).map((name) => row[name])),
+      db.prepare(UPSERT[table]).bind(...columns(table).map((name) => row[name])),
     ])
     let results: D1Result[] = []
     try {
