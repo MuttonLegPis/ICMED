@@ -15,7 +15,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
   - Vue components do not call Tauri `invoke(...)` directly; database operations go through the adapter interface
   - The local database is a single `.db` file with WAL mode enabled
 - [x] **REQ-schema-and-sync-api**: The full schema exists in local SQLite and D1, and the Worker provides the push/pull sync API
-  - `patients`, `case_files`, `visits` and `users` have UUIDv4 `id`, `clinic_id`, `updated_at` and `deleted_at`; local tables also have `sync_status`
+  - `patients`, `case_files`, `visits` and `users` have a UUID `id` (the PCs generate v4), `clinic_id`, `updated_at` and `deleted_at`; local tables also have `sync_status`
   - `patients` has no `blood_group` or `allergies` column (R7)
   - The Worker gives each accepted change a server-assigned, always-increasing sequence number, which is the pull cursor (R3)
   - The sequence number and `updated_at` are indexed on every synced table, and each pull returns at most 500 rows (R3)
