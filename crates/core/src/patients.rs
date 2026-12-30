@@ -931,7 +931,7 @@ mod tests {
             assert_eq!(searched(&core, typed), ["vas"], "{typed}");
         }
         assert_eq!(searched(&core, "vad 3"), ["three"]);
-        for typed in ["", " - ", "VAS", "Old Row", "12a", "9876543210", "99"] {
+        for typed in ["", " - ", "VAS", "12a", "9876543210", "99"] {
             assert!(searched(&core, typed).is_empty(), "{typed}");
         }
         let (_folder, core) = pc("vadodara");
@@ -1492,5 +1492,343 @@ mod tests {
             serde_json::to_value(found).unwrap(),
             serde_json::json!({ "sameMobile": [], "similarName": [], "moreSimilar": 0 })
         );
+    }
+
+    /// A case file opened on `opened` (none when empty) for a patient from `insert`.
+    fn case_file(core: &ClinicCore, patient: &str, opened: &str) {
+        core.db()
+            .execute(
+                "INSERT OR IGNORE INTO case_files (id, clinic_id, updated_at, patient_id, \
+                 opened_date) VALUES ('c-' || ?1, 'vasna', 't', ?1, nullif(?2, ''))",
+                [patient, opened],
+            )
+            .unwrap();
+    }
+
+    /// A visit at this UTC instant, with its case file if there is none yet.
+    fn visit(core: &ClinicCore, patient: &str, instant: &str) {
+        case_file(core, patient, "");
+        core.db()
+            .execute(
+                "INSERT INTO visits (id, clinic_id, updated_at, case_file_id, visit_date) \
+                 VALUES (?1 || ?2, 'vasna', 't', 'c-' || ?1, ?2)",
+                [patient, instant],
+            )
+            .unwrap();
+    }
+
+    fn mobile(core: &ClinicCore, id: &str, phone: &str) {
+        core.db()
+            .execute("UPDATE patients SET phone = ?1 WHERE id = ?2", [phone, id])
+            .unwrap();
+    }
+
+    #[test]
+    fn typed_words_find_names_by_start_in_any_order_and_by_similar_spelling() {
+        let (_folder, core) = pc("vasna");
+        for (n, (id, name)) in [
+            ("ramesh", "Ramesh Patel"),
+            ("shilpa", "Shah Shilpa"),
+            ("bhavna", "Bhavna"),
+            ("bhavana", "Bhavana"),
+            ("gujarati", "રમેશ પટેલ"),
+            ("vasant", "Vasant"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            named(&core, id, n as u32 + 1, name);
+        }
+        for (typed, expected) in [
+            ("pat ram", vec!["ramesh"]),
+            ("RAMESH pat", vec!["ramesh"]),
+            ("patel, ramesh", vec!["ramesh"]),
+            ("sh shah", vec!["shilpa"]),
+            ("sha", vec!["shilpa"]),
+            ("bhavana", vec!["bhavana", "bhavna"]),
+            ("bhavna", vec!["bhavna", "bhavana"]),
+            ("પટે", vec!["gujarati"]),
+            ("vas", vec!["vasant"]),
+            ("ram ram", vec![]),
+            ("esh", vec![]),
+            ("12a", vec![]),
+        ] {
+            assert_eq!(searched(&core, typed), expected, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_word_of_two_letters_never_matches_by_spelling_only() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "shah", 1, "Shah");
+        // All three are spellings of the same key, and none but the first is a start.
+        assert_eq!(searched(&core, "sh"), ["shah"]);
+        assert!(searched(&core, "sa").is_empty());
+        assert_eq!(searched(&core, "saa"), ["shah"]);
+    }
+
+    #[test]
+    fn whole_words_come_first_then_starts_then_spellings() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "spelling", 1, "Sha");
+        named(&core, "start", 2, "Shahid");
+        named(&core, "whole", 3, "Shah");
+        visit(&core, "spelling", "2026-12-20T05:00:00.000Z");
+        assert_eq!(searched(&core, "shah"), ["whole", "start", "spelling"]);
+    }
+
+    #[test]
+    fn equal_names_are_ordered_by_india_date_of_the_last_visit_then_by_code() {
+        let (_folder, core) = pc("vasna");
+        for (id, code) in [
+            ("vas-10000", "VAS-10000"),
+            ("vas-9999", "VAS-9999"),
+            ("vad", "VAD-20000"),
+            ("registered", "VAS-0001"),
+            ("late", "VAS-0004"),
+            ("early", "VAS-0002"),
+            ("next-day", "VAS-0003"),
+        ] {
+            insert(&core, id, Some(code), false);
+        }
+        // 18:29 and 18:31 UTC are two days in India.
+        visit(&core, "late", "2026-12-10T18:29:00.000Z");
+        visit(&core, "early", "2026-12-10T01:00:00.000Z");
+        visit(&core, "next-day", "2026-12-10T18:31:00.000Z");
+        // The registration date counts only when there is no visit.
+        case_file(&core, "registered", "2026-12-12");
+        let found = searched(&core, "old");
+        assert_eq!(
+            found,
+            ["registered", "next-day", "early", "late", "vad", "vas-9999"]
+        );
+        let found = core.search_patients("old").unwrap();
+        assert_eq!(found.more, 1);
+        assert_eq!(
+            found.patients[1].last_visit.as_deref(),
+            Some("2026-12-10T18:31:00.000Z")
+        );
+        assert_eq!(found.patients[0].last_visit, None);
+    }
+
+    #[test]
+    fn four_or_more_digits_also_find_mobiles_that_contain_them() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "code", Some("VAS-1234"), false);
+        insert(&core, "older", Some("VAS-0001"), false);
+        insert(&core, "newer", Some("VAD-0002"), false);
+        mobile(&core, "older", "9912340000");
+        mobile(&core, "newer", "9800012345");
+        visit(&core, "older", "2026-12-01T05:00:00.000Z");
+        visit(&core, "newer", "2026-12-02T05:00:00.000Z");
+        assert!(searched(&core, "123").is_empty());
+        assert_eq!(searched(&core, "1234"), ["code", "newer", "older"]);
+        let typed = ["98765 43210", "+91 98765-43210", "09876543210", "43210"];
+        for stored in ["9876543210", "+91 98765-43210", "098765 43210"] {
+            mobile(&core, "older", stored);
+            for typed in typed {
+                assert_eq!(searched(&core, typed), ["older"], "{stored} {typed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_patient_found_by_code_and_mobile_is_there_once() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "both", Some("VAS-1234"), false);
+        mobile(&core, "both", "9812340000");
+        let found = core.search_patients("1234").unwrap();
+        assert_eq!((found.patients.len(), found.more), (1, 0));
+        // Too long for a code: only mobiles are searched.
+        mobile(&core, "both", "4294967296");
+        assert_eq!(searched(&core, "4294967296"), ["both"]);
+    }
+
+    #[test]
+    fn six_matches_leave_no_rest_and_seven_a_rest_of_one() {
+        let (_folder, core) = pc("vasna");
+        for n in 1..=6 {
+            named(&core, &format!("id-{n}"), n, "Asha Patel");
+        }
+        mobile(&core, "id-1", "9876543210");
+        let counts = |typed: &str| {
+            let found = core.search_patients(typed).unwrap();
+            (found.patients.len(), found.more)
+        };
+        assert_eq!(counts("asha"), (6, 0));
+        named(&core, "id-7", 7, "Asha Patel");
+        assert_eq!(counts("asha"), (6, 1));
+        for blank in ["", "   ", "-", " + - "] {
+            assert_eq!(counts(blank), (0, 0), "{blank}");
+        }
+        for hostile in ["' OR 1=1 --", "%", "_", "a%", "\"", ".,!"] {
+            assert_eq!(counts(hostile), (0, 0), "{hostile}");
+        }
+    }
+
+    #[test]
+    fn a_name_of_repeated_words_is_answered_at_once() {
+        let (_folder, core) = pc("vasna");
+        named(&core, "long", 1, ["a"; 100].join(" ").as_str());
+        let started = std::time::Instant::now();
+        assert_eq!(searched(&core, &["a"; 100].join(" ")), ["long"]);
+        // Trying every choice for these would not end.
+        assert!(searched(&core, &format!("{}b", "a ".repeat(99))).is_empty());
+        assert!(started.elapsed().as_secs() < 1, "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_patient_without_a_case_file_or_code_is_found_and_a_trashed_one_is_not() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "pulled", Some("VAS-0001"), false);
+        insert(&core, "no-code", None, false);
+        insert(&core, "trashed", Some("VAS-0002"), true);
+        mobile(&core, "trashed", "9876543210");
+        assert_eq!(searched(&core, "old row"), ["no-code", "pulled"]);
+        assert!(searched(&core, "9876543210").is_empty());
+    }
+
+    #[test]
+    fn the_search_results_have_exactly_the_keys_the_page_reads() {
+        let (_folder, core) = pc("vasna");
+        let id = register(&core, &input("Test Patient")).id;
+        let json = serde_json::to_value(core.search_patients("test").unwrap()).unwrap();
+        let keys = |value: &serde_json::Value| {
+            let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+            keys.sort_unstable();
+            keys
+        };
+        assert_eq!(keys(&json), ["more", "patients"]);
+        let mut patient = keys(&serde_json::to_value(core.get_patient(&id).unwrap()).unwrap());
+        patient.push("lastVisit".into());
+        patient.sort_unstable();
+        assert_eq!(keys(&json["patients"][0]), patient);
+    }
+
+    /// Small and fixed, so every run times the same invented records.
+    struct Invented(u64);
+
+    impl Invented {
+        fn below(&mut self, limit: u64) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            (self.0 >> 33) % limit
+        }
+
+        fn of<'a>(&mut self, words: &[&'a str]) -> &'a str {
+            words[self.below(words.len() as u64) as usize]
+        }
+    }
+
+    /// 100,000 patients with 300,000 visits, half of them of each unit.
+    fn full_size(core: &ClinicCore) {
+        const FIRST: [&str; 12] = [
+            "Ramesh", "Suresh", "Bhavna", "Shilpa", "Kailash", "Meena", "Asha", "Jignesh", "Priya",
+            "Vasant", "Hetal", "Nitin",
+        ];
+        const MIDDLE: [&str; 8] = [
+            "Kumar", "Bhai", "Ben", "Lal", "Chandra", "Kant", "Prasad", "Devi",
+        ];
+        const LAST: [&str; 10] = [
+            "Patel",
+            "Parmar",
+            "Pandya",
+            "Prajapati",
+            "Shah",
+            "Soni",
+            "Mehta",
+            "Joshi",
+            "Trivedi",
+            "Desai",
+        ];
+        let mut invented = Invented(1);
+        let mut db = core.db();
+        let tx = db.transaction().unwrap();
+        {
+            let mut patient = tx
+                .prepare(
+                    "INSERT INTO patients (id, clinic_id, updated_at, patient_code, full_name, \
+                     phone, gender) VALUES (?1, ?2, 't', ?3, ?4, ?5, 'male')",
+                )
+                .unwrap();
+            let mut case_file = tx
+                .prepare(
+                    "INSERT INTO case_files (id, clinic_id, updated_at, patient_id, opened_date) \
+                     VALUES ('c-' || ?1, ?2, 't', ?1, '2025-01-01')",
+                )
+                .unwrap();
+            let mut visit = tx
+                .prepare(
+                    "INSERT INTO visits (id, clinic_id, updated_at, case_file_id, visit_date, \
+                     treatment) VALUES (?1, ?2, 't', 'c-' || ?3, ?4, '<div>Rest</div>')",
+                )
+                .unwrap();
+            for n in 0..100_000u32 {
+                let id = format!("id-{n:06}");
+                let (unit, prefix) = [("vasna", "VAS"), ("vadodara", "VAD")][n as usize % 2];
+                let name = format!(
+                    "{} {} {}",
+                    invented.of(&FIRST),
+                    invented.of(&MIDDLE),
+                    invented.of(&LAST)
+                );
+                let phone = format!("9{:09}", invented.below(1_000_000_000));
+                let code = format!("{prefix}-{:04}", n / 2 + 1);
+                patient
+                    .execute(params![id, unit, code, name, phone])
+                    .unwrap();
+                case_file.execute([&id, unit]).unwrap();
+            }
+            for n in 0..300_000u32 {
+                let owner = format!("id-{:06}", invented.below(100_000));
+                let at = format!(
+                    "202{}-{:02}-{:02}T{:02}:00:00.000Z",
+                    3 + invented.below(4),
+                    1 + invented.below(12),
+                    1 + invented.below(28),
+                    invented.below(24)
+                );
+                let unit = invented.of(&["vasna", "vadodara"]);
+                visit
+                    .execute(params![format!("v-{n:06}"), unit, owner, at])
+                    .unwrap();
+            }
+        }
+        tx.commit().unwrap();
+    }
+
+    /// Prints the median of five runs, which has to be under the 200 ms of criterion 4.
+    fn timed(label: &str, mut run: impl FnMut()) {
+        let mut times: Vec<std::time::Duration> = (0..5)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                run();
+                started.elapsed()
+            })
+            .collect();
+        times.sort_unstable();
+        println!("{label}: {} ms", times[2].as_millis());
+        assert!(times[2].as_millis() < 200, "{label}: {:?}", times[2]);
+    }
+
+    #[test]
+    #[ignore = "seeds 100,000 patients; run with --release"]
+    fn speed_at_full_size() {
+        let (_folder, core) = pc("vasna");
+        full_size(&core);
+        for (label, typed) in [
+            ("one letter", "p"),
+            ("name", "ramesh patel"),
+            ("spelling", "bhavana sha"),
+            ("code", "123"),
+            ("code and mobile", "1234"),
+            ("mobile", "98765"),
+        ] {
+            timed(label, || {
+                core.search_patients(typed).unwrap();
+            });
+        }
     }
 }

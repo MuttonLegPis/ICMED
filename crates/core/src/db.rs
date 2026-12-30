@@ -150,6 +150,7 @@ mod tests {
                 "patients(sync_status) pending",
                 "patients(updated_at)",
                 "visits(case_file_id)",
+                "visits(case_file_id,visit_date)",
                 "visits(sync_status) pending",
                 "visits(updated_at)",
                 "visits(visit_date)",
@@ -168,6 +169,30 @@ mod tests {
         drop(conn);
         // A second run of the migration would fail on CREATE TABLE.
         let conn = open_db(&path).unwrap();
+        assert_eq!(
+            meta_get(&conn, meta_key::USERNAME).unwrap().as_deref(),
+            Some("vasna")
+        );
+        drop(conn);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_made_by_the_first_step_gets_the_later_ones_and_keeps_its_rows() {
+        let folder = temp_folder();
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("clinic.db");
+        let mut conn = Connection::open(&path).unwrap();
+        Migrations::from_slice(&STEPS[..1])
+            .to_latest(&mut conn)
+            .unwrap();
+        meta_set(&conn, meta_key::USERNAME, "vasna").unwrap();
+        drop(conn);
+        let conn = open_db(&path).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 2);
         assert_eq!(
             meta_get(&conn, meta_key::USERNAME).unwrap().as_deref(),
             Some("vasna")
