@@ -179,16 +179,17 @@ async function expectFound(ws, what, expression, wanted) {
   if (found !== JSON.stringify(wanted)) throw new Error(`${what}: found ${found}`)
 }
 
-// The page has scrolled, the tool row is still under the patient bar, and the caret is below the row.
+// The page has scrolled, the header, patient bar and tool row are still stacked at the top, and the caret is below them.
 const IN_VIEW = `(() => {
+  const head = document.querySelector('header').getBoundingClientRect()
   const bar = document.querySelector('.patient-bar').getBoundingClientRect()
   const tools = document.querySelector('[role=group]').closest('.tools').getBoundingClientRect()
   const selection = getSelection()
   let caret = selection.getRangeAt(0).getBoundingClientRect()
   // An empty line has no caret rectangle of its own.
   if (!caret.height) caret = selection.anchorNode.getBoundingClientRect()
-  const ok = scrollY > 0 && Math.abs(tools.top - bar.bottom) <= 1 && caret.top >= tools.bottom - 1 && caret.bottom <= innerHeight + 1
-  return ok || { scrollY, bar: bar.bottom, tools: [tools.top, tools.bottom], caret: [caret.top, caret.bottom], innerHeight }
+  const ok = scrollY > 0 && Math.abs(head.top) <= 1 && Math.abs(bar.top - head.bottom) <= 1 && Math.abs(tools.top - bar.bottom) <= 1 && caret.top >= tools.bottom - 1 && caret.bottom <= innerHeight + 1
+  return ok || { scrollY, head: [head.top, head.bottom], bar: [bar.top, bar.bottom], tools: [tools.top, tools.bottom], caret: [caret.top, caret.bottom], innerHeight }
 })()`
 
 // The text of every element of each tag that the selector reaches.
@@ -479,11 +480,11 @@ try {
   await openFile('1', 'Edited Patient', NOTE)
   await press(ws, 'New visit')
   await waitFor(ws, 'There is already a visit today')
-  // The dialog has to cover the patient bar, which is above the rest of the page.
-  await expectFound(ws, 'the dialog over the patient bar', `(() => {
-    const r = document.querySelector('.patient-bar').getBoundingClientRect()
+  // The dialog has to cover the header and the patient bar, which are above the rest of the page.
+  await expectFound(ws, 'the dialog over the header and the patient bar', `['header', '.patient-bar'].map((selector) => {
+    const r = document.querySelector(selector).getBoundingClientRect()
     return !!document.elementFromPoint(r.x + 1, r.y + 1).closest('.backdrop')
-  })()`, true)
+  })`, [true, true])
   await press(ws, 'Add second visit')
   await waitFor(ws, 'Complain', 'Done')
   await run(ws, `${boxOf('Complain')}.focus()`)

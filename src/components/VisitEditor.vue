@@ -425,11 +425,11 @@ defineExpose({ flush, finish, focus })
   border-radius: var(--radius-control);
 }
 
-/* Above the disabled Repeat button, which its opacity would paint over this row; below the patient bar. */
+/* Above the disabled Repeat button, which its opacity would paint over this row; below the header and patient bar. */
 .tools {
   position: sticky;
   z-index: 1;
-  top: var(--bar-height);
+  top: calc(var(--header-height) + var(--bar-height));
   padding: var(--space-sm) 0;
   background: var(--color-dominant);
   border-bottom: var(--border-width) solid var(--color-border);

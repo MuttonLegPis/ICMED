@@ -86,7 +86,7 @@ onUnmounted(() => {
 <style scoped>
 .patient-bar {
   position: sticky;
-  top: 0;
+  top: var(--header-height);
   z-index: 2;
   display: flex;
   align-items: center;

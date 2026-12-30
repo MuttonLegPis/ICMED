@@ -3,13 +3,33 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAdapter } from '../adapters/DataAdapter'
 import { changes } from '../messages'
 import AppButton from './AppButton.vue'
+import NoticeBanner from './NoticeBanner.vue'
+import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
-import { UNIT_NAMES, type ClinicId } from '../types/session'
+import { UNIT_NAMES, type ClinicId, type Notice } from '../types/session'
 
 defineProps<{ clinicId: ClinicId }>()
 
+// A session with a notice has no password, so it cannot sync (D-02).
+const NOTICES: Record<Notice, string> = {
+  recovery_session:
+    'Not syncing: this session was opened with the recovery code. Select Enter password to send changes.',
+  password_changed:
+    'Not syncing: the password for this unit has changed. Select Enter password and type the new one.',
+}
+const CLOCK_WRONG =
+  "This PC's clock is wrong. In Windows Settings, open Time & language, then Date & time, and turn on Set time automatically."
+
 const adapter = useAdapter()
+const { session } = useSession()
 const { status, setStatus } = useSyncStatus()
+const notice = computed(() => (session.value?.kind === 'unlocked' ? session.value.notice : null))
+// Only once the status has answered, so the button a banner names is there.
+const banners = computed(() =>
+  status.value
+    ? [notice.value && NOTICES[notice.value], status.value.clockWrong && CLOCK_WRONG].filter(Boolean)
+    : [],
+)
 
 let shown = true
 let timer: ReturnType<typeof setInterval>
@@ -100,10 +120,15 @@ const refused = computed(() => {
       <AppButton v-if="status" variant="secondary" @click="syncNow">Sync Now</AppButton>
     </div>
   </header>
+  <!-- Not in the header, so they scroll away with the page. -->
+  <NoticeBanner v-for="banner in banners" :key="String(banner)">{{ banner }}</NoticeBanner>
 </template>
 
 <style scoped>
 header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: var(--space-md);
