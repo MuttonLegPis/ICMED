@@ -43,6 +43,7 @@ const scrolledTo = (y: number) => Object.defineProperty(window, 'scrollY', { val
 
 beforeEach(() => {
   resetHomeState()
+  homeState.tab = 'files' // Today's tests are at the end and start from the reset state
   setStatus(null)
   scrolledTo(0)
   setSession({ kind: 'unlocked', clinicId: 'vasna', notice: null })
@@ -51,6 +52,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -125,7 +127,7 @@ const button = (view: View, label: string) => view.findAll('button').find((b) =>
 const rows = (view: View) => view.findAll('tbody tr')
 const NOT_LOADED = 'Could not load patients.'
 
-const tab = (view: View) => view.get('nav button')
+const tab = (view: View) => view.get('nav button[aria-current="page"]')
 const names = (view: View) => rows(view).map((_, i) => nameIn(view, i).text())
 const numbered = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `Patient ${from + i}`)
 const cells = (view: View) => rows(view).map((row) => row.findAll('td').map((cell) => cell.text()))
@@ -147,7 +149,7 @@ async function choose(view: View, unit: string) {
   await flushPromises()
 }
 
-test('Home shows All case files of the logged-in unit, with the tab in focus', async () => {
+test('the All case files tab lists the logged-in unit, with the tab in focus', async () => {
   const { view, list } = await open(withPatients(patient()))
   expect(view.get('h1').text()).toBe('Home')
   expect(view.get('h1').classes()).toContain('visually-hidden')
@@ -666,6 +668,7 @@ test('only ids and view settings are kept', async () => {
   const { view, id } = await deepInTheList()
   expect(view.get('h1').text()).toBe(`Patient ${id.slice(1)}`)
   expect(homeState).toEqual({
+    tab: 'files',
     unit: 'all',
     sort: 'name',
     descending: true,
@@ -860,4 +863,285 @@ test('an answer after Home was left does nothing', async () => {
   await flushPromises()
   expect(router.currentRoute.value.name).toBe('patient')
   expect(document.activeElement).toBe(focused)
+})
+
+// Today's visits. The clock stands at 30 December 2026, 3:30 pm in India, unless a test moves it.
+function clock(at = '2026-12-30T10:00:00Z') {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.setSystemTime(new Date(at))
+}
+async function openToday(adapter = new MemoryAdapter()) {
+  resetHomeState()
+  const today = vi.spyOn(adapter, 'listTodaysVisits')
+  return { ...(await open(adapter)), today }
+}
+const AT = '2026-12-30T05:12:00.000Z' // 10:42 am
+const seenToday = (count: number) =>
+  new MemoryAdapter({ patients: many(count), visits: many(count).map((p) => visit(p.id, AT)) })
+const headers = (view: View) => view.findAll('th').map((th) => th.text())
+const NO_VISITS = 'Could not load visits.'
+const DATE = 'Wednesday, 30 December 2026'
+const NEXT_DATE = 'Thursday, 31 December 2026'
+
+test("Home opens on Today's visits of the logged-in unit, with the tab in focus", async () => {
+  clock()
+  const { view, today, list } = await openToday(seenToday(1))
+  expect(view.findAll('nav button').map((b) => b.text())).toEqual(["Today's visits", 'All case files'])
+  expect(tab(view).text()).toBe("Today's visits")
+  expect(document.activeElement).toBe(tab(view).element)
+  expect(radio(view, 'vasna').element.checked).toBe(true)
+  expect(caption(view)).toBe(`${DATE} · visits at Vasna`)
+  expect(today.mock.calls).toEqual([['vasna']])
+  expect(list).not.toHaveBeenCalled()
+  await choose(view, 'all')
+  expect(caption(view)).toBe(`${DATE} · visits at both units`)
+  expect(today.mock.calls.at(-1)).toEqual([null])
+})
+
+test("today's row shows time, code, name, age, gender and treatment, and the unit only for both", async () => {
+  clock()
+  const adapter = new MemoryAdapter({
+    patients: [
+      patient(),
+      patient({ id: 'b', fullName: 'Bina', patientCode: 'VAS-0013', age: null, gender: 'other' }),
+    ],
+    visits: [
+      { ...visit('a', AT), treatment: 'rest' },
+      { ...visit('a', '2026-12-30T04:00:00.000Z'), treatment: 'older' },
+      { ...visit('a', '2026-12-30T06:30:00.000Z'), clinicId: 'vadodara' as 'vasna', treatment: 'there' },
+      visit('b', '2026-12-30T03:00:00.000Z'),
+    ],
+  })
+  const { view } = await openToday(adapter)
+  expect(headers(view)).toEqual(['Time', 'Code', 'Name', 'Age', 'Gender', 'Treatment'])
+  expect(view.findAll('th button')).toHaveLength(0)
+  expect(cells(view)).toEqual([
+    ['10:42 am', 'VAS-0012', 'Asha Patel2 visits', '40 yrs', 'Female', 'rest'],
+    ['8:30 am', 'VAS-0013', 'Bina', '', 'Other', ''],
+  ])
+  expect(nameIn(view, 0).text()).toBe('Asha Patel')
+  expect(rows(view)[0].get('.muted').text()).toBe('2 visits')
+  expect(rows(view)[1].find('.muted').exists()).toBe(false)
+  await choose(view, 'all')
+  expect(headers(view)).toEqual(['Time', 'Code', 'Name', 'Age', 'Gender', 'Unit', 'Treatment'])
+  expect(cells(view)).toEqual([
+    ['12:00 pm', 'VAS-0012', 'Asha Patel3 visits', '40 yrs', 'Female', 'Vasna, Vadodara', 'there'],
+    ['8:30 am', 'VAS-0013', 'Bina', '', 'Other', 'Vasna', ''],
+  ])
+})
+
+test.each([
+  ['<ul><li>one</li><li>two</li></ul><div>three<br>four</div>', 'one two three four'],
+  ['<img src=x onerror="alert(1)">safe', 'safe'],
+  ['<script>alert(1)</script><b onclick="alert(1)">bold</b>', 'bold'],
+  ['', ''],
+])('the treatment %s is shown as one line of text', async (treatment, shown) => {
+  clock()
+  const { view } = await openToday(
+    new MemoryAdapter({ patients: [patient()], visits: [{ ...visit('a', AT), treatment }] }),
+  )
+  const cell = rows(view)[0].findAll('td')[5]
+  expect(cell.text()).toBe(shown)
+  expect(cell.element.children).toHaveLength(0)
+  expect(view.find('img, script').exists()).toBe(false)
+})
+
+test('a tab goes to the top and keeps the old table and caption until the answer', async () => {
+  clock()
+  const { view, list } = await openToday(seenToday(3))
+  await choose(view, 'all')
+  const scroll = vi.spyOn(window, 'scrollTo')
+  const answer = later<CaseFileRow[]>()
+  list.mockReturnValueOnce(answer.promise)
+  await click(view, 'All case files')
+  expect(list.mock.calls).toEqual([[query({ unit: null })]])
+  expect(scroll.mock.calls).toEqual([[0, 0]])
+  expect(tab(view).text()).toBe('All case files')
+  expect(caption(view)).toBe(`${DATE} · visits at both units`)
+  expect(headers(view)[0]).toBe('Time')
+  expect(rows(view)).toHaveLength(3)
+  answer.answer([])
+  await flushPromises()
+  expect(caption(view)).toBe('Registered at either unit')
+  expect(radio(view, 'all').element.checked).toBe(true)
+})
+
+test('a late answer for the other tab is ignored', async () => {
+  clock()
+  const { view, list } = await openToday(seenToday(1))
+  const files = later<CaseFileRow[]>()
+  list.mockReturnValueOnce(files.promise)
+  await click(view, 'All case files')
+  await click(view, "Today's visits")
+  files.answer([{ ...patient({ fullName: 'Late' }), lastVisit: null }])
+  await flushPromises()
+  expect(names(view)).toEqual(['Patient 1'])
+  expect(caption(view)).toBe(`${DATE} · visits at Vasna`)
+})
+
+test.each([
+  ['vasna', 'Visits written at Vasna today will be listed here.'],
+  ['vadodara', 'Visits written at Vadodara today will be listed here.'],
+  ['all', 'Visits written today at either unit will be listed here.'],
+])('a day without visits for %s says so, and never before the answer', async (unit, body) => {
+  clock()
+  const adapter = new MemoryAdapter()
+  const answer = later<never[]>()
+  vi.spyOn(adapter, 'listTodaysVisits').mockReturnValueOnce(answer.promise)
+  resetHomeState()
+  const { view } = await open(adapter)
+  expect(view.text()).not.toContain('No visits today')
+  expect(headers(view)[0]).toBe('Time')
+  expect(spinner(view).text()).toBe('Loading patients')
+  answer.answer([])
+  await flushPromises()
+  if (unit !== 'vasna') await choose(view, unit)
+  expect(view.get('h2').text()).toBe('No visits today')
+  expect(view.get('.empty p').text()).toBe(body)
+})
+
+test.each([
+  ['visits', 1],
+  ['nobody', 0],
+])('a failed load of today can be tried again, and finds %s', async (_, count) => {
+  clock()
+  const adapter = seenToday(count)
+  vi.spyOn(adapter, 'listTodaysVisits').mockRejectedValueOnce(new AdapterError('internal'))
+  resetHomeState()
+  const { view } = await open(adapter)
+  expect(notLoaded(view)).toBe(NO_VISITS)
+  expect(view.text()).not.toContain('No visits today')
+  await tryAgain(view)
+  expect(view.find('[role="alert"]').exists()).toBe(false)
+  expect(document.activeElement).toBe(count ? nameIn(view, 0).element : tab(view).element)
+})
+
+test('all of 120 rows load in one request, and the end of the list asks for nothing', async () => {
+  clock()
+  const { view, today, list } = await openToday(seenToday(120))
+  expect(rows(view)).toHaveLength(120)
+  await scrollToEnd()
+  expect(today).toHaveBeenCalledOnce()
+  expect(list).not.toHaveBeenCalled()
+})
+
+test("a visit that arrives shows the notice on today's list, and Refresh focuses the tab", async () => {
+  clock()
+  const adapter = seenToday(1)
+  const { view } = await openToday(adapter)
+  adapter.saved.visits.push({ ...visit('p1', '2026-12-30T06:30:00.000Z'), patientId: 'p1' })
+  await arrive(adapter)
+  expect(notice(view).text()).toContain('Changes from the other unit')
+  expect(cells(view)[0][0]).toBe('10:42 am')
+  await click(view, 'Refresh')
+  expect(cells(view)[0][0]).toBe('12:00 pm')
+  expect(notice(view).exists()).toBe(false)
+  expect(document.activeElement).toBe(tab(view).element)
+})
+
+test.each(["Today's visits", 'All case files'])('Back from a file opened in %s restores that tab and row', async (label) => {
+  clock()
+  const { view } = await openToday(seenToday(3))
+  await click(view, label)
+  await openRow(view, 1)
+  await back(view)
+  expect(tab(view).text()).toBe(label)
+  expect(opened(view)).toEqual(['Patient 2'])
+  expect(document.activeElement).toBe(nameIn(view, 1).element)
+})
+
+test("a patient registered from Today comes back to the top of Today, with no highlight", async () => {
+  clock()
+  const { view } = await openToday(seenToday(3))
+  await openRow(view, 1)
+  await back(view)
+  scrolledTo(500)
+  await click(view, 'New patient')
+  await view.get('input[autocomplete="off"]').setValue('New Person')
+  await view.get('input[type="radio"][value="female"]').setValue()
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  const scroll = vi.spyOn(window, 'scrollTo')
+  await back(view)
+  expect(tab(view).text()).toBe("Today's visits")
+  expect(opened(view)).toEqual([])
+  startsAtTopOnTheTab(view, scroll)
+})
+
+async function pass(ms: number) {
+  await vi.advanceTimersByTimeAsync(ms)
+  await flushPromises()
+}
+const focusWindow = async () => {
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+}
+
+test('at midnight in India the date and the list are read again, every night', async () => {
+  clock('2026-12-30T18:29:00Z') // 11:59 pm
+  const { view, today } = await openToday(seenToday(1))
+  nameIn(view, 0).element.focus()
+  await pass(59_999)
+  expect(today).toHaveBeenCalledTimes(1)
+  await pass(1)
+  expect(today).toHaveBeenCalledTimes(2)
+  expect(caption(view)).toBe(`${NEXT_DATE} · visits at Vasna`)
+  expect(view.text()).toContain('No visits today')
+  expect(document.activeElement).toBe(tab(view).element)
+  await pass(86_400_000)
+  expect(today).toHaveBeenCalledTimes(3)
+  expect(caption(view)).toBe('Friday, 1 January 2027 · visits at Vasna')
+})
+
+test('a window that gets focus on a later day reads again, and on the same day does not', async () => {
+  clock()
+  const { view, today } = await openToday(seenToday(1))
+  await focusWindow()
+  expect(today).toHaveBeenCalledTimes(1)
+  vi.setSystemTime(new Date('2026-12-31T04:00:00Z')) // the PC slept over midnight
+  await focusWindow()
+  expect(today).toHaveBeenCalledTimes(2)
+  expect(caption(view)).toBe(`${NEXT_DATE} · visits at Vasna`)
+})
+
+test("a failed renewal shows neither yesterday's rows nor No visits today", async () => {
+  clock()
+  const { view, today } = await openToday(seenToday(1))
+  today.mockRejectedValueOnce(new AdapterError('internal'))
+  vi.setSystemTime(new Date('2026-12-31T04:00:00Z'))
+  await focusWindow()
+  expect(rows(view)).toHaveLength(0)
+  expect(notLoaded(view)).toBe(NO_VISITS)
+  expect(view.text()).not.toContain('No visits today')
+})
+
+test('an answer that was on its way over midnight is asked for again', async () => {
+  clock('2026-12-30T18:29:00Z')
+  const adapter = seenToday(1)
+  const late = later<Awaited<ReturnType<MemoryAdapter['listTodaysVisits']>>>()
+  const old = await adapter.listTodaysVisits('vasna')
+  vi.spyOn(adapter, 'listTodaysVisits').mockReturnValueOnce(late.promise)
+  resetHomeState()
+  const { view } = await open(adapter)
+  await pass(60_000)
+  late.answer(old)
+  await flushPromises()
+  expect(rows(view)).toHaveLength(0)
+  expect(caption(view)).toBe(`${NEXT_DATE} · visits at Vasna`)
+})
+
+test('midnight reads nothing in All case files, or after Home was left', async () => {
+  clock('2026-12-30T18:29:00Z')
+  const { view, today, list } = await openToday(seenToday(1))
+  await click(view, 'All case files')
+  await pass(120_000)
+  await focusWindow()
+  expect(today).toHaveBeenCalledTimes(1)
+  expect(list).toHaveBeenCalledTimes(1)
+  await click(view, "Today's visits")
+  await openRow(view, 0)
+  today.mockClear()
+  await pass(86_400_000)
+  await focusWindow()
+  expect(today).not.toHaveBeenCalled()
 })

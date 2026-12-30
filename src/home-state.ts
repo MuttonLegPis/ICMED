@@ -3,6 +3,7 @@ import type { CaseFileSort } from './adapters/DataAdapter'
 import type { ClinicId } from './types/session'
 
 export interface HomeState {
+  tab: 'today' | 'files'
   unit?: ClinicId | 'all' // none until another than the logged-in unit was chosen
   sort: CaseFileSort
   descending: boolean
@@ -13,6 +14,7 @@ export interface HomeState {
 }
 
 const initial = (): HomeState => ({
+  tab: 'today',
   unit: undefined,
   sort: 'lastVisit',
   descending: true,

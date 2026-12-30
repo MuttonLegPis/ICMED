@@ -37,3 +37,8 @@ export function msUntilIstMidnight(date = new Date()): number {
 export function istToday(date = new Date()): string {
   return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)
 }
+
+/** "10:42 am". */
+export function formatIstTime(date: Date): string {
+  return date && ''
+}
