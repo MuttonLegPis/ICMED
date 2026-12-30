@@ -78,6 +78,14 @@ pub fn run() {
             commands::sync_now,
             commands::close_app
         ])
-        .run(context)
-        .expect("error while running icmed");
+        .build(context)
+        .expect("error while running icmed")
+        // However the app is closed, after the page's last save and send.
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event
+                && let Some(AppState::Ready(core)) = app.try_state::<AppState>().as_deref()
+            {
+                core.backup();
+            }
+        });
 }

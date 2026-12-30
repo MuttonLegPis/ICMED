@@ -279,10 +279,12 @@ fn cycle(app: &AppHandle, core: &ClinicCore) {
     }
 }
 
-/// Syncs every 30 s until the app ends. A locked app's cycle contacts nobody.
+/// Backs up when due and syncs, every 30 s until the app ends. A locked app's cycle contacts nobody.
 pub fn start_sync(app: AppHandle, core: Arc<ClinicCore>) {
     thread::spawn(move || {
         loop {
+            // Needs no login. Writes only when today has no backup or the last one failed.
+            core.backup_if_due();
             cycle(&app, &core);
             thread::sleep(Duration::from_secs(30));
         }

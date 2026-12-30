@@ -52,7 +52,7 @@ pub enum TokenOutcome {
 
 /// Every method blocks. Call them off the UI thread and outside an async runtime.
 pub struct ClinicCore {
-    db_path: PathBuf,
+    pub(crate) db_path: PathBuf,
     pub(crate) server: Arc<dyn ServerApi>,
     // Lock order: cycle, then session, then db, then sync. Only cycle is held during a network
     // call, and neither session nor db during an Argon2 hash.
@@ -60,6 +60,8 @@ pub struct ClinicCore {
     db: Mutex<Connection>,
     session: Mutex<Session>,
     sync: Mutex<SyncMemory>,
+    /// India's date of the last backup attempt of this run.
+    pub(crate) backup_day: Mutex<String>,
 }
 
 /// Lives in memory only, so it ends when the app closes (D-10).
@@ -143,7 +145,7 @@ impl Account {
 }
 
 /// Antivirus software may hold a file for a moment.
-fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         match fs::rename(from, to) {
@@ -179,6 +181,7 @@ impl ClinicCore {
             cycle: Mutex::default(),
             session: Mutex::default(),
             sync: Mutex::default(),
+            backup_day: Mutex::default(),
         })
     }
 

@@ -1,21 +1,122 @@
 //! A daily copy of the records, in `backups/` beside clinic.db (D-05, D-07, D-20).
 
-use std::path::Path;
+use std::{
+    fmt::Display,
+    fs,
+    path::{Path, PathBuf},
+    sync::PoisonError,
+};
 
-use crate::ClinicCore;
+use chrono::{NaiveDate, TimeDelta};
+use rusqlite::Connection;
 
+use crate::{
+    ClinicCore, CoreError,
+    auth::service::rename_patiently,
+    db::{meta_delete, meta_get, meta_key, meta_set},
+    time::ist_today,
+};
+
+const KEPT_DAYS: i64 = 30;
+const KEPT_ALWAYS: usize = 7;
+
+// The database lock is held for a whole attempt, so that Reset this PC cannot move the file.
+// shortcut: a save waits while the copy runs; give the copy a connection of its own if it ever
+// takes seconds.
 impl ClinicCore {
     /// Writes today's backup now. For closing. Never panics; a failure is only marked.
-    pub fn backup(&self) {}
+    pub fn backup(&self) {
+        self.back_up(&self.db(), &ist_today());
+    }
 
     /// The same, when today has none or the last one failed: tried once per day and app run.
-    pub fn backup_if_due(&self) {}
+    pub fn backup_if_due(&self) {
+        self.backup_if_due_on(&ist_today());
+    }
 
-    fn backup_if_due_on(&self, _today: &str) {}
+    fn backup_if_due_on(&self, today: &str) {
+        let db = self.db();
+        if *self.backup_day() == today {
+            return;
+        }
+        let missing = !self.backups().join(file_name(today)).is_file();
+        if missing || matches!(meta_get(&db, meta_key::BACKUP_FAILED), Ok(Some(_))) {
+            self.back_up(&db, today);
+        }
+    }
+
+    fn backups(&self) -> PathBuf {
+        self.db_path.with_file_name("backups")
+    }
+
+    fn backup_day(&self) -> std::sync::MutexGuard<'_, String> {
+        self.backup_day
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn back_up(&self, db: &Connection, today: &str) {
+        // An empty database must never replace a good copy.
+        if !matches!(meta_get(db, meta_key::SETUP_COMPLETE), Ok(Some(_))) {
+            return;
+        }
+        *self.backup_day() = today.into();
+        // The mark says so.
+        let _ = self.write_backup(db, today);
+    }
+
+    fn write_backup(&self, db: &Connection, today: &str) -> Result<(), CoreError> {
+        // Set first and cleared last, so a kill or power cut in the middle also shows.
+        meta_set(db, meta_key::BACKUP_FAILED, "1")?;
+        let folder = self.backups();
+        fs::create_dir_all(&folder).map_err(CoreError::DataFolder)?;
+        // Written beside the day's file, so a cut-off copy never replaces a good one.
+        let temporary = folder.join("backup.tmp");
+        let _ = fs::remove_file(&temporary);
+        db.execute(
+            "VACUUM INTO ?1",
+            [temporary.to_str().ok_or(CoreError::Internal)?],
+        )?;
+        rename_patiently(&temporary, &folder.join(file_name(today)))
+            .map_err(CoreError::DataFolder)?;
+        meta_delete(db, meta_key::BACKUP_FAILED)?;
+        prune(&folder, today);
+        Ok(())
+    }
+}
+
+fn file_name(day: impl Display) -> String {
+    format!("clinic-{day}.db")
+}
+
+/// The date of a file named exactly as a backup is.
+fn day_of(name: &str) -> Option<NaiveDate> {
+    let day: NaiveDate = name
+        .strip_prefix("clinic-")?
+        .strip_suffix(".db")?
+        .parse()
+        .ok()?;
+    (name == file_name(day)).then_some(day)
 }
 
 /// Removes backups older than 30 days, but never the newest seven (D-20).
-fn prune(_folder: &Path, _today: &str) {}
+fn prune(folder: &Path, today: &str) {
+    let (Ok(today), Ok(entries)) = (today.parse::<NaiveDate>(), fs::read_dir(folder)) else {
+        return;
+    };
+    let mut files: Vec<(NaiveDate, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| Some((day_of(entry.file_name().to_str()?)?, entry.path())))
+        .collect();
+    files.sort_unstable_by(|a, b| b.cmp(a));
+    for (day, path) in files.into_iter().skip(KEPT_ALWAYS) {
+        if today - day > TimeDelta::days(KEPT_DAYS) {
+            // One that stays is tried again after the next backup.
+            let _ = fs::remove_file(path);
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
