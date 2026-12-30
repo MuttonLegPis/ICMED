@@ -32,6 +32,9 @@ pub fn open_db(path: &Path) -> Result<Connection, CoreError> {
     }
     // FULL, not NORMAL: a saved visit must survive a power cut.
     conn.execute_batch("PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;")?;
+    // Up to 64 MB of pages, taken only as they are read. With SQLite's 2 MB a sorted case file
+    // list takes over 600 ms at 100,000 patients.
+    conn.execute_batch("PRAGMA cache_size=-65536;")?;
     MIGRATIONS.to_latest(&mut conn)?;
     Ok(conn)
 }

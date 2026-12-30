@@ -658,9 +658,39 @@ impl ClinicCore {
         })
     }
 
-    /// One page of all case files.
-    pub fn list_case_files(&self, _query: &CaseFileQuery) -> Result<Vec<CaseFileRow>, CoreError> {
-        Ok(Vec::new())
+    /// One page of all case files, sorted over all of them. Descending turns the sorted column
+    /// round; equal values keep the same order either way.
+    pub fn list_case_files(&self, query: &CaseFileQuery) -> Result<Vec<CaseFileRow>, CoreError> {
+        // Only for the session check: a locked app answers nothing.
+        self.new_row_meta()?;
+        // All fixed text: the page chooses among these and adds nothing to them.
+        const PREFIX: &str = "substr(p.patient_code, 1, 3)";
+        const NUMBER: &str = "CAST(substr(p.patient_code, 5) AS INTEGER)";
+        // visit_date is UTC and opened_date is India's date, so a visit moves 330 minutes on.
+        const DAY: &str = "coalesce(date(last_visit, '+330 minutes'), c.opened_date)";
+        const NAME: &str = "p.full_name COLLATE NOCASE";
+        let way = if query.descending { "DESC" } else { "ASC" };
+        let code = format!("{PREFIX}, {NUMBER}, {NAME}, p.id");
+        let order = match query.sort {
+            CaseFileSort::Name => format!("{NAME} {way}, {code}"),
+            CaseFileSort::Code => format!("{PREFIX} {way}, {NUMBER} {way}, {NAME}, p.id"),
+            CaseFileSort::LastVisit => format!("{DAY} {way}, {code}"),
+            CaseFileSort::Unit => format!("p.clinic_id {way}, {DAY} DESC, {code}"),
+        };
+        let sql = format!(
+            "SELECT p.id, {LAST_VISIT} AS last_visit \
+             FROM patients p LEFT JOIN case_files c ON c.patient_id = p.id \
+             WHERE p.deleted_at IS NULL AND (?1 IS NULL OR p.clinic_id = ?1) \
+             ORDER BY {order} LIMIT ?2 OFFSET ?3"
+        );
+        let db = self.db();
+        let mut statement = db.prepare(&sql)?;
+        let found = statement
+            .query_map(params![query.unit, query.limit, query.offset], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect::<Result<Vec<Found>, _>>()?;
+        case_file_rows(&db, found)
     }
 
     /// Patients of either unit who may be the one being registered. It only reads.

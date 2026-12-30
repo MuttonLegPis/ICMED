@@ -53,6 +53,16 @@ export interface CaseFileRow extends Patient {
   lastVisit: string | null // UTC instant of the newest visit, at either unit
 }
 
+export type CaseFileSort = 'name' | 'code' | 'lastVisit' | 'unit'
+
+export interface CaseFileQuery {
+  unit: ClinicId | null // the registering unit; null means both
+  sort: CaseFileSort
+  descending: boolean
+  offset: number
+  limit: number
+}
+
 export interface SearchResults {
   patients: CaseFileRow[] // the best six
   more: number // matches beyond those
@@ -121,6 +131,8 @@ export interface DataAdapter {
   findPatientByCode(text: string): Promise<CodeLookup>
   /** Patients of both units who match the typed code, name or mobile number. */
   searchPatients(text: string): Promise<SearchResults>
+  /** One page of all case files, sorted over all of them. */
+  listCaseFiles(query: CaseFileQuery): Promise<CaseFileRow[]>
   /** Patients of both units who may be the one being registered. */
   findPatientMatches(name: string, phone: string): Promise<PatientMatches>
   /** With keepAge, the stored age and its date stay and input.age is ignored. */

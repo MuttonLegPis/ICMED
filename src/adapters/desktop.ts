@@ -6,6 +6,8 @@ import type { ClinicId, SessionState } from '../types/session'
 import {
   ADAPTER_ERROR_CODES,
   AdapterError,
+  type CaseFileQuery,
+  type CaseFileRow,
   type CodeLookup,
   type DataAdapter,
   type Patient,
@@ -70,6 +72,7 @@ export class DesktopSqliteAdapter implements DataAdapter {
   listRecentPatients = (offset: number, limit: number) => call<Patient[]>('list_recent_patients', { offset, limit })
   findPatientByCode = (text: string) => call<CodeLookup>('find_patient_by_code', { text })
   searchPatients = (text: string) => call<SearchResults>('search_patients', { text })
+  listCaseFiles = (query: CaseFileQuery) => call<CaseFileRow[]>('list_case_files', { query })
   findPatientMatches = (name: string, phone: string) => call<PatientMatches>('find_patient_matches', { name, phone })
   updatePatient = (id: string, input: PatientInput, keepAge: boolean) =>
     call<void>('update_patient', { id, input, keepAge })

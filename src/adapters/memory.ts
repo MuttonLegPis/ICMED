@@ -4,6 +4,8 @@ import type { ClinicId, SessionState } from '../types/session'
 import {
   AdapterError,
   newestVisitFirst,
+  type CaseFileQuery,
+  type CaseFileRow,
   type CodeLookup,
   type DataAdapter,
   type Patient,
@@ -249,6 +251,30 @@ export class MemoryAdapter implements DataAdapter {
       found = typed.length ? rows.filter((p) => startsWords(typed, p.fullName)) : []
     }
     return { patients: found.slice(0, 6), more: Math.max(0, found.length - 6) }
+  }
+
+  // The core's order in short form: the chosen column, then the code.
+  async listCaseFiles({ unit, sort, descending, offset, limit }: CaseFileQuery) {
+    this.check('listCaseFiles')
+    const day = (p: CaseFileRow) => (p.lastVisit ? istToday(new Date(p.lastVisit)) : (p.openedDate ?? ''))
+    const byCode = (a: Patient, b: Patient) =>
+      (a.patientCode ?? '').slice(0, 3).localeCompare((b.patientCode ?? '').slice(0, 3)) || codeNumber(a) - codeNumber(b)
+    const column = {
+      name: (a: CaseFileRow, b: CaseFileRow) => a.fullName.toLowerCase().localeCompare(b.fullName.toLowerCase()),
+      code: byCode,
+      lastVisit: (a: CaseFileRow, b: CaseFileRow) => day(a).localeCompare(day(b)),
+      unit: (a: CaseFileRow, b: CaseFileRow) => a.clinicId.localeCompare(b.clinicId),
+    }[sort]
+    return this.data.patients
+      .filter((p) => unit === null || p.clinicId === unit)
+      .map((p) => ({ ...p, lastVisit: this.lastVisit(p.id) }))
+      .sort(
+        (a, b) =>
+          (descending ? -column(a, b) : column(a, b)) ||
+          (sort === 'unit' ? day(b).localeCompare(day(a)) : 0) ||
+          byCode(a, b),
+      )
+      .slice(offset, offset + limit)
   }
 
   private lastVisit(patientId: string) {

@@ -64,6 +64,7 @@ pub fn run() {
             commands::list_recent_patients,
             commands::find_patient_by_code,
             commands::search_patients,
+            commands::list_case_files,
             commands::find_patient_matches,
             commands::update_patient,
             commands::list_visits,
