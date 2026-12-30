@@ -1199,6 +1199,16 @@ try {
   await until('search pop-up', () => run(ws, `!!${DIALOG}`))
   await expectFound(ws, 'prints after Ctrl+P on Home', 'window.printed', 1)
   console.log('  1 print from the card, none from Home')
+
+  step('17. both closed: the two backups of today hold the same records')
+  await syncNow(ws)
+  await syncNow(other.ws)
+  await until('the same rows in both databases', sameRows)
+  await closesByItself()
+  await closesByItself(other.app)
+  // Throws unless the records are the same, all sent, and both units have a visit today.
+  const clinicDay = resolve(import.meta.dirname, 'clinic-day.mjs')
+  console.log(execFileSync(process.execPath, [clinicDay, todaysBackup(), todaysBackup(DEV2_ID), indiaDay()], { encoding: 'utf8' }))
 } finally {
   step('stop both apps and the Worker')
   ws?.close()

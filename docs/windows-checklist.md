@@ -103,8 +103,8 @@ node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit 
 ## 11. Visit notes
 
 Do this section only in the development build (`target/debug/icmed.exe`, with its own data folder), **never in the
-installed app**: sync exists now, so a test patient there would reach the real records, where it cannot be deleted
-yet.
+installed app**: sync exists now, so a test patient there would reach the real records of both clinics and stay in
+their Trash.
 
 On the dev PC, open **PowerShell** in the project folder and run these one at a time. Choose a throwaway password when
 asked. The last command keeps running; leave its window open.
@@ -150,7 +150,7 @@ When you are done, stop the app and press Ctrl+C in the first window.
 ## 12. Two PCs
 
 This section uses the development build and the **staging** server, never the installed app, because test records
-cannot be deleted yet. Use invented patients only. The staging database already holds made-up rows from the server
+there would reach the real records of both clinics and stay in their Trash. Use invented patients only. The staging database already holds made-up rows from the server
 test, so the lists are not empty after setup.
 
 To get there:
@@ -202,10 +202,11 @@ other unit lists that patient too.
 - [ ] Write a visit and close the window at once. Expected: it closes by itself.
 - [ ] Switch the network off, write a visit and close the window. Expected: "1 change not sent. Close anyway?" (after at most 5 seconds). Choose **Close anyway**, open the app again and close it on the login screen. Expected: it closes without a question.
 - [ ] Let PC B sleep for some minutes while you write a visit on PC A, then wake it. Expected: PC B syncs again by itself and has the visit.
-- [ ] Set Windows Scale to 125%, then 150%, and scroll a case file while writing. Expected: the header stays on one line, the patient bar and the buttons under it stay below the header, a long patient name wraps onto more lines and never pushes **Refresh** or **Edit patient** away, and nothing scrolls sideways. Set the scale back.
+- [ ] Set Windows Scale to 125%, then 150%, and scroll a case file while writing. Expected: the header takes one line, or a second one, with nothing cut off, the patient bar and the buttons under it stay below the header, a long patient name wraps onto more lines and never pushes **Refresh** or **Edit patient** away, and nothing scrolls sideways. Set the scale back.
 - [ ] Read each header state, each banner, the password dialog and the close question as the doctor would. Expected: each is clear at a glance, "Offline" and "Not syncing" look different, and texts wrap and are never cut.
 
-When you are done, close the app on both PCs and delete the copied `icmed.exe` from PC B. **Build again without the
+When you are done with this section and with section 14, close the app on both PCs and delete the copied `icmed.exe`
+from PC B. **Build again without the
 setting before any other development work, because this exe talks to staging:** in a new Git Bash window run
 `source scripts/dev-env.sh` and `npm run app:build`. Then run the two commands of step 2 again, so the test records
 are not sent to the server on this PC.
@@ -219,7 +220,7 @@ Do this section in the development build that section 11 sets up, with a real ke
 - [ ] Put the cursor in the middle of a word in a note, press Ctrl+K, then Escape, and type on. Expected: the letters go on in that place.
 - [ ] In a note, press Ctrl+B, type, press Ctrl+B again; do the same with Ctrl+I and Ctrl+U. Expected: they still format.
 - [ ] Switch the Gujarati keyboard on and press the same three keys. Then search a Gujarati name by its first letters. Expected: the keys do the same as in English, and the patient is found.
-- [ ] Make the window as small as it goes and set Windows Scale to 125%, then 150%. On **Today's visits** choose **All**, with a long patient name and a long treatment. Expected: the header stays on one line with Search, the state and the sync button visible, names wrap, only the treatment is cut, and nothing scrolls sideways. Set the scale back.
+- [ ] Make the window as small as it goes and set Windows Scale to 125%, then 150%. On **Today's visits** choose **All**, with a long patient name and a long treatment. Expected: the header shows Search, the state and the sync button, on a second line if needed, with nothing cut off; names wrap, only the treatment is cut, and nothing scrolls sideways. Set the scale back.
 - [ ] At the same sizes, look at both Home lists and the search pop-up as the doctor would. Expected: it is clear at a glance which tab and unit are shown, which row was opened last, and why a patient with no visit stands where it does.
 - [ ] With more patients than fit in the window, open a file from far down in **All case files** and press **Back to patients**. Expected: the same place, with the row marked.
 - [ ] Search by part of a name, by a spelling variant and by four digits of a mobile number. Expected: the right patient each time, without a wait.
@@ -227,3 +228,78 @@ Do this section in the development build that section 11 sets up, with a real ke
 One check is on the clinic PCs, in the installed app, once this version is there. Only look things up; write nothing.
 
 - [ ] On each clinic PC, search for a patient and switch between **Today's visits** and **All case files**. Expected: results and both lists appear without noticeable delay.
+
+## 14. Trash, backups, settings and printing
+
+Do this with the staging build and the two PCs of section 12, **before the last paragraph of section 12** cleans them
+up, and **never with the installed app**. Use invented patients only. The staging server must run the Worker of this
+version (`docs/cloudflare-setup.md`). You need a printer and a real keyboard.
+
+The records of this build are in `%LOCALAPPDATA%\com.icmed.clinic.dev` (for a second copy on the same PC,
+`com.icmed.clinic.dev2`). The folder without `.dev` holds real records: do not open or change it.
+
+Trash and the other unit:
+
+- [ ] Switch PC B's network off and edit a visit of a case file there; on PC A delete that case file. Switch PC B's network on. Expected: the case file is in **Trash** on both. **Restore** on PC B brings it back on both, with the edit.
+- [ ] Type in a visit on PC B while PC A deletes that visit. Expected: PC B keeps the card open with "Moved to Trash at the other unit. What you type is still saved, and restoring brings it back.", still says "Saved", and after **Restore** the typed text is there.
+- [ ] Leave a case file open on PC B and delete the whole case file on PC A. Expected: PC B shows "Moved to Trash at the other unit" with **Open Trash** beside the name; **New visit**, **Print case file**, **Edit** and **Delete** are greyed out, and nothing else moves.
+- [ ] Open **Trash** with a long patient name and a long note in it, also with the window at its smallest size. Expected: the columns Name (with "Case file" or "Visit of" and the date under it), Code, Deleted, Note and **Restore**; names wrap, each line of the note is cut with "…", Code, Deleted and **Restore** stay on one line, and nothing scrolls sideways.
+
+Printing:
+
+- [ ] In **Settings** on PC A only, type a clinic name, an address of three lines and a phone number. Expected: on PC B **Settings** stays empty, its first print asks about the empty header, and the next print does not ask.
+- [ ] Print one visit on A4 paper. Expected: the header, the patient name, the visit date and the Treatment, and nothing else, above all no date, title, address or page number added by the browser.
+- [ ] Print a case file of three pages or more on paper. Expected: the patient name is on every page, no text is cut, and no page ends on a date.
+- [ ] In the same print dialog choose **Save as PDF** and open the file. Expected: it looks like the paper.
+- [ ] Press Ctrl+P on the keyboard with the cursor in a note, then on a case file with no card open, then on Home, then on the login screen. Expected: one print dialog in the first two (the visit alone, then the whole case file), nothing in the other two, and after closing the dialog the cursor is where it was. If nothing happens in a note, or a second dialog comes, write down which.
+- [ ] Print a Gujarati name and Treatment on paper. Then right-click the page and choose **Print**, if the menu has it. Expected: the letters are as typed, and the second way never prints the screen.
+- [ ] Print the recovery code once more (at a setup, or after **Reset this PC**). Expected: the page has only the recovery code, the unit, the date and "Keep this away from the clinic PC".
+
+Backups:
+
+- [ ] Write a visit and close the app. Expected: `backups` in the data folder has today's file, changed just now.
+- [ ] Open icmed, wait five minutes, switch the network off, write a visit, close and choose **Close anyway**. Expected: today's file in `backups` has the time of this close.
+- [ ] Open icmed, wait five minutes, write a visit and, with icmed still open, sign out of Windows. Sign in and look at today's file **before** opening icmed. Expected: it has the time of the sign-out. Do the same with **Shut down**. If the time is older, write down both.
+- [ ] Close icmed, rename `backups` to `backups-kept`, make an empty file named `backups` without an ending, and open icmed. Expected: within a minute the banner "Backup failed. There is no backup on this PC yet. ...". Close icmed, delete that file, rename the folder back, then open, close and open icmed. Expected: the banner is gone.
+- [ ] Follow `docs/restore-backup.md` once by hand, with the oldest file in `backups`, up to "Synced". Read `com.icmed.clinic.dev` wherever it says `com.icmed.clinic`. Expected: every step is as written, and the records sent since that day come back.
+
+Window size:
+
+- [ ] Make the window as small as it goes (1024 wide) and set Windows Scale to 125%, then 150%, with a long name in the "Not synced" message if there is one. Look at Home, a case file being written, **Trash** and **Settings**. Expected: all header buttons are reachable, on a second line if needed, nothing is covered, and nothing scrolls sideways. Set the scale back.
+
+## 15. Clinic day
+
+Both clinic PCs, with the installed app. Write counts only, never a patient's name, code or note.
+
+Before:
+
+- [ ] Section 12 is ticked.
+- [ ] Both PCs have the same new version and show "Synced".
+- [ ] Both clinic headers are set, and one test page is printed at each clinic.
+
+One normal working day at both clinics:
+
+- [ ] Every visit is written in the app.
+- [ ] At each clinic the network is off for at least 30 minutes, with visits written meanwhile. Note the minutes.
+- [ ] Deleting and restoring is not tried on real patients.
+
+After the last patient at both clinics:
+
+- [ ] Both PCs are online. Press **Sync Now** on PC A, then on PC B, then on PC A again. Expected: both show "Synced", with no "Not synced" message.
+- [ ] Close icmed on both PCs with the X, before shutting down Windows.
+
+Proof:
+
+- [ ] The developer copies the day's file from `%LOCALAPPDATA%\com.icmed.clinic\backups` of each PC to the dev PC, as `vasna.db` and `vadodara.db` in a folder outside the project. These are real records that are not encrypted: this is the one exception to "never copy them" in `docs/restore-backup.md`. Carry them on a USB stick you keep with you, never by mail or a cloud folder.
+- [ ] In the project folder run `node scripts/clinic-day.mjs <folder>/vasna.db <folder>/vadodara.db <date as YYYY-MM-DD>` and write its numbers below. Expected: "same records", "Result: pass", and the doctor misses no visit.
+- [ ] Delete both files from the dev PC and the USB stick (Shift+Delete).
+
+| | |
+|---|---|
+| Version | |
+| Date | |
+| Visits at Vasna | |
+| Visits at Vadodara | |
+| Minutes offline at Vasna | |
+| Minutes offline at Vadodara | |
+| Result | |
