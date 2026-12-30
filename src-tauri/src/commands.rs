@@ -1,13 +1,6 @@
 //! The page's calls into `ClinicCore`. Log nothing here: arguments are passwords and codes.
 
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    thread,
-    time::Duration,
-};
+use std::{sync::Arc, thread, time::Duration};
 
 use icmed_core::{
     ClinicCore, CodeLookup, CoreError, PatientInput, PatientMatches, PatientRecord, SessionState,
@@ -83,8 +76,14 @@ pub async fn begin_setup(
 }
 
 #[tauri::command]
-pub async fn finish_setup(state: State<'_, AppState>) -> Result<SessionState, CommandError> {
-    blocking(core(&state)?, ClinicCore::finish_setup).await
+pub async fn finish_setup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SessionState, CommandError> {
+    let core = core(&state)?;
+    let session = blocking(core.clone(), ClinicCore::finish_setup).await?;
+    sync_soon(app, core);
+    Ok(session)
 }
 
 #[tauri::command]
@@ -98,7 +97,7 @@ pub async fn login_with_password(
         core.login_with_password(&password)
     })
     .await?;
-    fetch_token(app, core);
+    sync_soon(app, core);
     Ok(session)
 }
 
@@ -207,23 +206,24 @@ pub fn close_app(app: AppHandle) {
     app.exit(0);
 }
 
-/// Gets the server token in the background, so login never waits for the network.
-fn fetch_token(app: AppHandle, core: Arc<ClinicCore>) {
-    static RUNNING: AtomicBool = AtomicBool::new(false);
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return;
+/// Runs one sync cycle. A refused password changes the session, so the page is told.
+fn cycle(app: &AppHandle, core: &ClinicCore) {
+    if core.sync_once() == TokenOutcome::PasswordRejected {
+        let _ = app.emit("session-changed", core.session_state());
     }
+}
+
+/// Syncs every 30 s until the app ends. A locked app's cycle contacts nobody.
+pub fn start_sync(app: AppHandle, core: Arc<ClinicCore>) {
     thread::spawn(move || {
         loop {
-            match core.obtain_token() {
-                TokenOutcome::RetryLater => thread::sleep(Duration::from_secs(60)),
-                TokenOutcome::PasswordRejected => {
-                    let _ = app.emit("session-changed", core.session_state());
-                    break;
-                }
-                TokenOutcome::Ready | TokenOutcome::NotApplicable => break,
-            }
+            cycle(&app, &core);
+            thread::sleep(Duration::from_secs(30));
         }
-        RUNNING.store(false, Ordering::SeqCst);
     });
+}
+
+/// One cycle now, on its own thread, so login and setup never wait for the network.
+fn sync_soon(app: AppHandle, core: Arc<ClinicCore>) {
+    thread::spawn(move || cycle(&app, &core));
 }

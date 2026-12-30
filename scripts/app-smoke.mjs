@@ -233,6 +233,33 @@ async function reopen() {
   await logIn()
 }
 
+// Waits, with nothing pressed, until the Worker holds every row of clinic.db with the same text.
+async function waitUntilSent() {
+  const get = async (path, options) =>
+    (await fetch(`${worker.url}${path}`, { ...options, signal: AbortSignal.timeout(5000) })).json()
+  const { token } = await get('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'vasna', password }),
+  })
+  const deadline = Date.now() + 75_000
+  let local, changes
+  while (Date.now() < deadline) {
+    const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
+    local = ['patients', 'case_files', 'visits'].map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()])
+    db.close()
+    ;({ changes } = await get('/sync/pull?since=0', { headers: { Authorization: `Bearer ${token}` } }))
+    const sent = local.every(([table, rows]) =>
+      rows.length === 2 &&
+      rows.every(({ sync_status, ...row }) =>
+        sync_status === 'synced' &&
+        changes.some((c) => c.table === table && Object.entries(row).every(([name, value]) => c.row[name] === value))))
+    if (sent) return
+    await sleep(1000)
+  }
+  throw new Error(`not on the Worker after 75 s: ${JSON.stringify({ local, changes })}`)
+}
+
 try {
   step(`start a local Worker on port ${WORKER_PORT}`)
   worker = await startLocalWorker({ persistTo: state, port: WORKER_PORT })
@@ -362,6 +389,9 @@ try {
   await press(ws, 'Back to patients')
   await waitFor(ws, 'Recent patients')
 
+  step('see both patients and their visits arrive on the Worker by themselves')
+  await waitUntilSent()
+
   step('stop the app and the Worker, then start the app again')
   ws.close()
   await stop(app)
@@ -487,30 +517,31 @@ try {
   await close(app)
   await reopen()
 
-  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, and four visits')
+  step('check clinic.db: WAL mode, the edited name, two patients with one case file each, four visits and what is unsent')
   const db = new DatabaseSync(join(dataDir, 'clinic.db'), { readOnly: true })
   const { journal_mode } = db.prepare('PRAGMA journal_mode').get()
   const patients = db.prepare('SELECT id, full_name, patient_code, clinic_id, sync_status FROM patients ORDER BY patient_code').all()
-  const caseFiles = db.prepare('SELECT id, patient_id FROM case_files').all()
+  const caseFiles = db.prepare('SELECT id, patient_id, sync_status FROM case_files').all()
   const visits = db
     .prepare('SELECT case_file_id, clinic_id, sync_status, visit_date, complain, treatment, footnote FROM visits ORDER BY visit_date')
     .all()
   db.close()
   if (journal_mode !== 'wal') throw new Error(`journal_mode is ${journal_mode}`)
   const rows = patients.map((p) => `${p.full_name} ${p.patient_code} ${p.clinic_id} ${p.sync_status}`).join()
-  if (rows !== 'Edited Patient VAS-0001 vasna pending,Patient Test VAS-0002 vasna pending') {
+  if (rows !== 'Edited Patient VAS-0001 vasna pending,Patient Test VAS-0002 vasna synced') {
     throw new Error(`unexpected patients: ${JSON.stringify(patients)}`)
   }
   const ids = (list) => list.sort().join()
-  if (ids(caseFiles.map((c) => c.patient_id)) !== ids(patients.map((p) => p.id))) {
+  if (ids(caseFiles.map((c) => c.patient_id)) !== ids(patients.map((p) => p.id)) || caseFiles.some((c) => c.sync_status !== 'synced')) {
     throw new Error(`unexpected case files: ${JSON.stringify(caseFiles)}`)
   }
   const [file, formattedFile] = patients.map((p) => caseFiles.find((c) => c.patient_id === p.id))
   const summary = visits.map((v) => `${v.case_file_id} ${v.clinic_id} ${v.sync_status}`).sort().join()
-  const wanted = [file, file, formattedFile, formattedFile].map((f) => `${f.id} vasna pending`).sort().join()
+  // What was written after the Worker stopped is unsent. The first visit of the first file was not touched again.
+  const wanted = [`${file.id} vasna synced`, ...[file, formattedFile, formattedFile].map((f) => `${f.id} vasna pending`)].sort().join()
   const note = visits.find((v) => v.case_file_id === file.id)
   // The first visit of the file still holds only what it had before the second was written.
-  if (summary !== wanted || note.complain !== NOTE || note.treatment || note.footnote) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
+  if (summary !== wanted || note.sync_status !== 'synced' || note.complain !== NOTE || note.treatment || note.footnote) throw new Error(`unexpected visits: ${JSON.stringify(visits)}`)
   // Ordered by date, so the visit dated back comes first.
   const [dated, formatted] = visits.filter((v) => v.case_file_id === formattedFile.id)
   const indiaDay = new Date(Date.parse(dated.visit_date) + 5.5 * 3_600_000).toISOString().slice(0, 10)

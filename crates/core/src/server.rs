@@ -135,8 +135,19 @@ impl ServerApi for HttpServerApi {
         }
     }
 
-    fn push(&self, _token: &str, _changes: &[Change]) -> Result<PushResult, ServerError> {
-        Err(ServerError::Failed)
+    fn push(&self, token: &str, changes: &[Change]) -> Result<PushResult, ServerError> {
+        let request = self
+            .client
+            .post(format!("{}/sync/push", self.base_url))
+            .bearer_auth(token)
+            .timeout(SYNC_TIMEOUT)
+            .json(&json!({"changes": changes}));
+        let (status, body) = send(request)?;
+        match status {
+            200 => parse(&body),
+            401 => Err(ServerError::Unauthorized),
+            _ => Err(ServerError::Failed),
+        }
     }
 }
 
