@@ -14,8 +14,8 @@ import AppDialog from './AppDialog.vue'
 import NoticeBanner from './NoticeBanner.vue'
 import TextField from './TextField.vue'
 
-// others: this patient's other visits, newest first.
-const props = defineProps<{ patientId: string; visit: Visit; others: Visit[]; isNew: boolean }>()
+// others: this patient's other visits, newest first. trashed: the other unit deleted this record.
+const props = defineProps<{ patientId: string; visit: Visit; others: Visit[]; isNew: boolean; trashed: boolean }>()
 const emit = defineEmits<{ saved: [visit: Visit]; done: [] }>()
 
 const BOXES = { complain: 'Complain', treatment: 'Treatment', footnote: 'Footnote' } as const
@@ -383,6 +383,9 @@ defineExpose({ flush, finish, focus })
           <AppButton variant="secondary" @click="emit('done')">Done</AppButton>
         </div>
       </div>
+      <p v-if="trashed" class="label failed" role="status">
+        Moved to Trash at the other unit. What you type is still saved, and restoring brings it back.
+      </p>
       <div v-if="problem" class="row problem">
         <p class="failed" role="alert">{{ problem }}</p>
         <!-- Text that is too long would only fail again. -->

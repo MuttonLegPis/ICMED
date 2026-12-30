@@ -12,7 +12,8 @@ import VisitCard from './VisitCard.vue'
 import VisitEditor from './VisitEditor.vue'
 
 // refresh: brings the whole case file up to date; false when it could not be read.
-const props = defineProps<{ patient: Patient; refresh: () => Promise<boolean> }>()
+// trashed: the other unit deleted the case file, so nothing can be started on it.
+const props = defineProps<{ patient: Patient; trashed: boolean; refresh: () => Promise<boolean> }>()
 const emit = defineEmits<{ unread: [] }>()
 
 const adapter = useAdapter()
@@ -138,7 +139,7 @@ const asking = ref<string>()
 const newVisit = () =>
   once(async () => {
     // Not before the visits are in: Ctrl+N can ask at any time.
-    if (!unit.value || !visits.value) return
+    if (!unit.value || !visits.value || props.trashed) return
     // A new visit that is still not stored after a save is untouched, so it is the one to write in.
     if (writing.value && writing.value === unstored) {
       if (!(await editor!.flush())) return
@@ -234,6 +235,7 @@ const done = () =>
         ref="newButton"
         title="New visit (Ctrl+N)"
         aria-keyshortcuts="Control+N"
+        :disabled="trashed"
         @click="newVisit"
       >
         New visit
@@ -254,6 +256,7 @@ const done = () =>
           :visit="visit"
           :others="visits.filter((v) => v.id !== visit.id)"
           :is-new="visit.id === added"
+          :trashed="trashed"
           @saved="saved"
           @done="done"
         />
@@ -262,6 +265,7 @@ const done = () =>
           :ref="(el) => el && cards.set(visit.id, el as InstanceType<typeof VisitCard>)"
           :visit="visit"
           :expanded="expanded.has(visit.id)"
+          :trashed="trashed"
           @toggle="toggle(visit.id)"
           @edit="edit(visit.id)"
           @delete="askDelete(visit)"

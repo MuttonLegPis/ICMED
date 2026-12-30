@@ -7,7 +7,7 @@ import { UNIT_NAMES } from '../types/session'
 import AppButton from './AppButton.vue'
 import NotePreview from './NotePreview.vue'
 
-const props = defineProps<{ visit: Visit; expanded: boolean }>()
+const props = defineProps<{ visit: Visit; expanded: boolean; trashed: boolean }>()
 defineEmits<{ toggle: []; edit: []; delete: [] }>()
 
 const SECTIONS = { complain: 'Complain', treatment: 'Treatment', footnote: 'Footnote' } as const
@@ -43,8 +43,16 @@ defineExpose({ focus: () => header.value!.focus() })
       </template>
       <p v-if="empty" class="muted">No notes written</p>
       <div class="actions">
-        <AppButton variant="secondary" :aria-label="`Edit visit of ${date}`" @click="$emit('edit')">Edit</AppButton>
-        <AppButton class="delete" variant="secondary" :aria-label="`Delete visit of ${date}`" @click="$emit('delete')">
+        <AppButton variant="secondary" :disabled="trashed" :aria-label="`Edit visit of ${date}`" @click="$emit('edit')">
+          Edit
+        </AppButton>
+        <AppButton
+          class="delete"
+          variant="secondary"
+          :disabled="trashed"
+          :aria-label="`Delete visit of ${date}`"
+          @click="$emit('delete')"
+        >
           Delete
         </AppButton>
       </div>

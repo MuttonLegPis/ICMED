@@ -31,6 +31,7 @@ let shown = true // false once the page is left, when a late answer must do noth
 // What the other unit changed stays off the screen until Refresh (D-04).
 const list = ref<InstanceType<typeof VisitList>>()
 const notice = ref<'changed' | 'failed'>()
+const trashed = ref(false) // the other unit deleted the case file that is open
 const { status } = useSyncStatus()
 let reads = 0
 
@@ -42,6 +43,14 @@ function read() {
   return Promise.all([adapter.getPatient(id), adapter.listVisits(id)])
 }
 
+// In Trash is not a failed read: the page has its own notice for it.
+function unread(error: unknown) {
+  if (error instanceof AdapterError && error.code === 'in_trash') {
+    trashed.value = true
+    notice.value = undefined
+  } else notice.value = 'failed'
+}
+
 async function compare() {
   if (!patient.value) return
   const answer = read()
@@ -50,10 +59,11 @@ async function compare() {
     const [fresh, visits] = await answer
     // A later read knows better.
     if (!shown || mine !== reads) return
+    trashed.value = false
     const changed = JSON.stringify(fresh) !== JSON.stringify(patient.value) || list.value!.differs(visits)
     notice.value = changed ? 'changed' : undefined
-  } catch {
-    if (shown && mine === reads) notice.value = 'failed'
+  } catch (error) {
+    if (shown && mine === reads) unread(error)
   }
 }
 
@@ -67,16 +77,17 @@ async function refresh() {
     patient.value = fresh
     list.value!.show(visits)
     notice.value = undefined
+    trashed.value = false
     return true
-  } catch {
-    if (shown) notice.value = 'failed'
+  } catch (error) {
+    if (shown) unread(error)
     return false
   }
 }
 
 // The button goes with the notice, so focus moves to the name.
 async function pressRefresh() {
-  if (!(await refresh())) return
+  if (!(await refresh()) && !trashed.value) return
   await nextTick()
   heading.value?.focus({ preventScroll: true })
 }
@@ -137,15 +148,16 @@ onUnmounted(() => {
             {{ failed === 'trashed' ? 'This case file is in Trash.' : 'This case file could not be opened.' }}
           </h1>
         </div>
-        <RefreshNotice v-if="notice" :failed="notice === 'failed'" @refresh="pressRefresh" />
+        <span v-if="trashed" class="moved" role="status">Moved to Trash at the other unit</span>
+        <RefreshNotice v-else-if="notice" :failed="notice === 'failed'" @refresh="pressRefresh" />
         <AppButton
-          v-if="patient"
+          v-if="patient && !trashed"
           variant="secondary"
           @click="router.push({ name: 'patient-edit', params: { id: patient.id } })"
         >
           Edit patient
         </AppButton>
-        <AppButton v-if="failed === 'trashed'" variant="secondary" @click="router.push({ name: 'trash' })">
+        <AppButton v-if="trashed || failed === 'trashed'" variant="secondary" @click="router.push({ name: 'trash' })">
           Open Trash
         </AppButton>
       </div>
@@ -162,8 +174,14 @@ onUnmounted(() => {
         <p v-if="patient.duplicateCode" class="duplicate">
           Another patient also has code {{ patient.patientCode }}.
         </p>
-        <VisitList ref="list" :patient="patient" :refresh="refresh" @unread="notice = 'failed'" />
-        <AppButton class="delete" variant="secondary" @click="askDelete">Delete case file</AppButton>
+        <VisitList
+          ref="list"
+          :patient="patient"
+          :trashed="trashed"
+          :refresh="refresh"
+          @unread="notice = 'failed'"
+        />
+        <AppButton class="delete" variant="secondary" :disabled="trashed" @click="askDelete">Delete case file</AppButton>
         <DeleteDialog
           v-if="deleting"
           title="Delete this case file?"
@@ -206,6 +224,13 @@ main {
 
 .column > button {
   flex-shrink: 0;
+}
+
+.moved {
+  flex-shrink: 0;
+  color: var(--color-destructive);
+  font-weight: var(--label-weight);
+  white-space: nowrap;
 }
 
 .who {
