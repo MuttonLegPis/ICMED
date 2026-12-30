@@ -563,6 +563,7 @@ test('nothing can be started on a case file in Trash', async () => {
   ])
   const read = vi.spyOn(adapter, 'getPatient')
   runShortcut('new')
+  runShortcut('print')
   await flushPromises()
   expect(read).not.toHaveBeenCalled()
   expect(view.find('[role="textbox"]').exists()).toBe(false)

@@ -1,4 +1,4 @@
-// The shortcut table of the UI-SPEC (screen 6), through App.vue.
+// The shortcut tables of the UI-SPECs (Phase 5 screen 6, Phase 6 screen 9), through App.vue.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AdapterError, adapterKey, type Patient, type Visit } from './adapters/DataAdapter'
@@ -84,9 +84,9 @@ async function start(
 
 type Page = Awaited<ReturnType<typeof start>>
 
-const KEYS = ['KeyK', 'KeyN', 'KeyS']
+const KEYS = ['KeyK', 'KeyN', 'KeyS', 'KeyP']
 
-/** Presses the three keys, or some of them, and says that nothing on the screen changed. */
+/** Presses the four keys, or some of them, and says that nothing on the screen changed. */
 async function nothing(page: Page, keys = KEYS) {
   const before = () => [page.route(), page.app.html(), page.focused()]
   const was = before()
@@ -108,6 +108,7 @@ describe('the browser action never runs, and nothing happens off the unlocked sc
     ['patient-new', undefined],
     ['patient', 'a'],
     ['patient-edit', 'a'],
+    ['trash', undefined],
     ['settings', undefined],
   ])('%s: prevented, also for a held key', async (name, id) => {
     const page = await start()
@@ -329,7 +330,7 @@ describe('Ctrl+N', () => {
     const warnings = vi.spyOn(console, 'warn')
     const page = await start({}, unlocked, prepare)
     await page.go('patient', 'a')
-    await nothing(page, ['KeyN'])
+    await nothing(page, ['KeyN', 'KeyP'])
     expect(errors).not.toHaveBeenCalled()
     expect(warnings).not.toHaveBeenCalled()
   })
@@ -355,11 +356,11 @@ describe('Ctrl+N', () => {
 })
 
 describe('over a dialog the keys do nothing', () => {
-  test('the pop-up: Ctrl+N and Ctrl+S', async () => {
+  test('the pop-up: Ctrl+N, Ctrl+S and Ctrl+P', async () => {
     const page = await start()
     await page.go('patient', 'a')
     await page.press('KeyK')
-    await nothing(page, ['KeyN', 'KeyS'])
+    await nothing(page, ['KeyN', 'KeyS', 'KeyP'])
   })
 
   test('the discard question', async () => {
@@ -596,10 +597,9 @@ describe('on Settings', () => {
 
   test('Ctrl+N and Ctrl+P do nothing', async () => {
     const page = await onSettings()
-    await nothing(page, ['KeyN'])
-    // Ctrl+P is not in the listener yet: only that it does nothing in the app is checked.
-    await page.press('KeyP')
-    expect([page.route(), page.dialogs()]).toEqual(['settings', []])
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    await nothing(page, ['KeyN', 'KeyP'])
+    expect(print).not.toHaveBeenCalled()
   })
 
   test('Ctrl+S saves the settings', async () => {
@@ -608,5 +608,74 @@ describe('on Settings', () => {
     await page.press('KeyS')
     expect(save).toHaveBeenCalledOnce()
     expect(page.route()).toBe('settings')
+  })
+})
+
+describe('Ctrl+P', () => {
+  const treated = (id: string, treatment: string, visitDate: string) => ({
+    ...note('a', '', visitDate),
+    id,
+    treatment,
+  })
+  const two = () => [
+    treated('new', 'Rest', '2026-02-02T05:00:00.000Z'),
+    treated('old', 'Steam', '2026-01-01T05:00:00.000Z'),
+  ]
+
+  async function onCaseFile(prepare: (adapter: MemoryAdapter) => void = () => {}) {
+    const printed: string[][] = []
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      printed.push([...document.querySelectorAll('.print-sheet .rich-text')].map((e) => e.textContent!))
+    })
+    const header = { name: 'Sample Clinic', address: '', phone: '' }
+    const page = await start({ visits: two(), header }, unlocked, prepare)
+    await page.go('patient', 'a')
+    return { page, printed }
+  }
+
+  test('with a visit in the writing card prints that visit, once for a held key', async () => {
+    const { page, printed } = await onCaseFile()
+    await page.click('Edit')
+    expect((await page.press('KeyP')).defaultPrevented).toBe(true)
+    expect((await page.press('KeyP', { repeat: true })).defaultPrevented).toBe(true)
+    expect(printed).toEqual([['Rest']])
+    expect(page.focused()).toBe(page.boxes()[0])
+  })
+
+  test('without one prints the whole case file, also with cards open', async () => {
+    const { page, printed } = await onCaseFile()
+    await page.app.get('button[aria-expanded="false"]').trigger('click')
+    await page.press('KeyP')
+    expect(printed).toEqual([['Steam', 'Rest']])
+  })
+
+  test('for a visit in the writing card that was deleted elsewhere does nothing', async () => {
+    const { page, printed } = await onCaseFile()
+    await page.click('Edit')
+    await page.adapter.deleteVisit('new')
+    await page.press('KeyP')
+    await page.press('KeyP')
+    expect(printed).toEqual([])
+    expect(page.dialogs()).toEqual([])
+    expect(page.boxes()).toHaveLength(3)
+  })
+
+  test('on a case file that is in Trash does nothing', async () => {
+    const { page, printed } = await onCaseFile((adapter) => void adapter.deleteCaseFile('a'))
+    expect(page.app.get('h1').text()).toBe('This case file is in Trash.')
+    await nothing(page, ['KeyP'])
+    expect(printed).toEqual([])
+  })
+
+  test('the shortcut is named on the button that it presses', async () => {
+    const { page } = await onCaseFile()
+    const named = () =>
+      page.app
+        .findAll('button')
+        .filter((b) => b.attributes('aria-keyshortcuts') === 'Control+P')
+        .map((b) => [b.text(), b.attributes('title')])
+    expect(named()).toEqual([['Print case file', 'Print (Ctrl+P)']])
+    await page.click('Edit')
+    expect(named()).toEqual([['Print', 'Print (Ctrl+P)']])
   })
 })
