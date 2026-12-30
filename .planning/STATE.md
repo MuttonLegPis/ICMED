@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 06
 current_phase_name: Recovery, Printing and Clinic-Day Check
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-12-30T19:30:52.123Z"
+stopped_at: Completed 06-10-PLAN.md
+last_updated: "2026-12-30T19:35:51.618Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 06 execution started
-state_head: 7421ef74fdf6d1a9a9fad937c3b8efd3f2e40027
+state_head: 1fc6ef05eb3fe86d441b8d26b49f90c520e40c00
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 49
-  completed_plans: 38
+  completed_plans: 39
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 06 (Recovery, Printing and Clinic-Day Check) — EXECUTING
-Plan: 2 of 12
+Plan: 3 of 12
 Status: In progress
 Last activity: 2026-12-31 — Phase 06 execution started
 
@@ -92,6 +92,7 @@ Progress: [████████░░] 83%
 | Phase 05 P06 | 9 min | 2 tasks | 13 files |
 | Phase 05 P07 | 5 min | 1 tasks | 2 files |
 | Phase 06 PP01 | 11 min | 1 tasks | 23 files |
+| Phase 06 P10 | 5min | 1 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -169,6 +170,8 @@ Recent decisions affecting current work:
 - [Phase 05]: The speed check on the clinic PCs is a read-only checklist line for the installed app; section 13 stays on the development build
 - [Phase 06]: 06-01: a delete or restore stamps updated_at 1 ms after the stored value, so it still says how new the text is
 - [Phase 06]: 06-01: Search and Trash sit in one .buttons group in the header; Settings goes into the same group
+- [Phase 06]: 06-10: the Trash list leaves out a trashed patient with no group id, which Restore could not bring back
+- [Phase 06]: 06-10: a case file is deleted patient first; if no patient row moved nothing else is touched
 
 ### Pending Todos
 
@@ -203,6 +206,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T19:30:51.436Z
-Stopped at: Completed 06-01-PLAN.md
+Last session: 2026-12-30T19:35:50.911Z
+Stopped at: Completed 06-10-PLAN.md
 Resume file: None
