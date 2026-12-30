@@ -16,7 +16,7 @@ import TextField from './TextField.vue'
 
 // others: this patient's other visits, newest first. trashed: the other unit deleted this record.
 const props = defineProps<{ patientId: string; visit: Visit; others: Visit[]; isNew: boolean; trashed: boolean }>()
-const emit = defineEmits<{ saved: [visit: Visit]; done: [] }>()
+const emit = defineEmits<{ saved: [visit: Visit]; done: []; print: [] }>()
 
 const BOXES = { complain: 'Complain', treatment: 'Treatment', footnote: 'Footnote' } as const
 type Box = keyof typeof BOXES
@@ -380,6 +380,15 @@ defineExpose({ flush, finish, focus })
         </div>
         <div class="state">
           <span class="status muted" :class="{ failed: status === 'failed' }">{{ STATUS[status] }}</span>
+          <AppButton
+            variant="secondary"
+            :disabled="trashed"
+            :aria-label="`Print visit of ${formatIstDate(new Date(visit.visitDate))}`"
+            @mousedown.prevent
+            @click="emit('print')"
+          >
+            Print
+          </AppButton>
           <AppButton variant="secondary" @click="emit('done')">Done</AppButton>
         </div>
       </div>

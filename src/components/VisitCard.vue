@@ -8,7 +8,7 @@ import AppButton from './AppButton.vue'
 import NotePreview from './NotePreview.vue'
 
 const props = defineProps<{ visit: Visit; expanded: boolean; trashed: boolean }>()
-defineEmits<{ toggle: []; edit: []; delete: [] }>()
+defineEmits<{ toggle: []; edit: []; print: []; delete: [] }>()
 
 const SECTIONS = { complain: 'Complain', treatment: 'Treatment', footnote: 'Footnote' } as const
 
@@ -45,6 +45,16 @@ defineExpose({ focus: () => header.value!.focus() })
       <div class="actions">
         <AppButton variant="secondary" :disabled="trashed" :aria-label="`Edit visit of ${date}`" @click="$emit('edit')">
           Edit
+        </AppButton>
+        <AppButton
+          v-if="text.treatment"
+          variant="secondary"
+          :disabled="trashed"
+          :aria-label="`Print visit of ${date}`"
+          @mousedown.prevent
+          @click="$emit('print')"
+        >
+          Print
         </AppButton>
         <AppButton
           class="delete"
@@ -118,7 +128,7 @@ h3 {
   gap: var(--space-sm);
 }
 
-/* Apart from Edit, so that neither is pressed for the other. */
+/* Apart from the others, so that none is pressed for another. */
 .delete {
   margin-left: auto;
 }

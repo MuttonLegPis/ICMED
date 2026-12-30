@@ -8,6 +8,7 @@ import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 import DeleteDialog from './DeleteDialog.vue'
 import EmptyState from './EmptyState.vue'
+import PrintSheet from './PrintSheet.vue'
 import VisitCard from './VisitCard.vue'
 import VisitEditor from './VisitEditor.vue'
 
@@ -30,6 +31,7 @@ let unstored: string | undefined // the new one, until its first save
 const gone = ref<string>() // the written visit that the last re-read did not have
 let editor: InstanceType<typeof VisitEditor> | undefined // the writing card, while one is open
 const newButton = ref<InstanceType<typeof AppButton>>()
+const sheet = ref<InstanceType<typeof PrintSheet>>()
 
 const heading = ref<HTMLElement>()
 const failedBlock = ref<HTMLElement>()
@@ -174,6 +176,24 @@ const newVisit = () =>
 /** Saves what the writing card holds and leaves it open. False when it could not. */
 const save = async () => !writing.value || (await editor!.finish())
 
+// One path for every Print. id: the visit of that card; none means the whole case file.
+const printVisits = (id?: string) =>
+  once(async () => {
+    if (!visits.value || props.trashed) return
+    // What is typed is saved first, so that paper and screen agree.
+    if (writing.value && !(await editor!.finish())) return
+    const read = await props.refresh()
+    // The answer also reaches the props.
+    await nextTick()
+    // In Trash the page has its own notice.
+    if (!read) return props.trashed ? undefined : sheet.value?.fail()
+    // The written visit stays on screen also when the other unit deleted it.
+    const stored = visits.value.filter((v) => v.id !== gone.value)
+    const chosen = id ? stored.filter((v) => v.id === id) : stored
+    if (id && !chosen.length) return id === writing.value ? undefined : newButton.value?.$el.focus()
+    await sheet.value?.print(props.patient, chosen, !id)
+  })
+
 defineExpose({ reading, differs, show, newVisit, save })
 
 function editToday() {
@@ -247,6 +267,15 @@ const done = () =>
     <div class="title">
       <h2 ref="heading" tabindex="-1">Visits</h2>
       <AppButton
+        v-if="visits?.length"
+        variant="secondary"
+        :disabled="trashed"
+        @mousedown.prevent
+        @click="printVisits()"
+      >
+        Print case file
+      </AppButton>
+      <AppButton
         v-if="visits"
         ref="newButton"
         title="New visit (Ctrl+N)"
@@ -275,6 +304,7 @@ const done = () =>
           :trashed="trashed || visit.id === gone"
           @saved="saved"
           @done="done"
+          @print="printVisits(visit.id)"
         />
         <VisitCard
           v-else
@@ -284,10 +314,12 @@ const done = () =>
           :trashed="trashed"
           @toggle="toggle(visit.id)"
           @edit="edit(visit.id)"
+          @print="printVisits(visit.id)"
           @delete="askDelete(visit)"
         />
       </div>
     </template>
+    <PrintSheet ref="sheet" />
     <DeleteDialog
       v-if="deleting"
       title="Delete this visit?"
@@ -318,7 +350,13 @@ section {
 .title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+/* The buttons stay at the right. */
+.title h2 {
+  margin-right: auto;
 }
 
 .actions {

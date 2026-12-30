@@ -1,19 +1,35 @@
-/* The recovery code on paper. .print-sheet exists only during the recovery step of setup,
-   so nothing here touches any other print. */
+/* What goes on paper: the .print-sheet on body, which a case file fills (PrintSheet.vue) and setup uses
+   for the recovery code. Nothing else is ever printed, so the webview's own print gives no app screen. */
+
+/* Empty margin boxes replace the browser's date, title, address and page number. */
+@page {
+  size: A4;
+  margin: 15mm;
+  @top-left { content: ''; }
+  @top-center { content: ''; }
+  @top-right { content: ''; }
+  @bottom-left { content: ''; }
+  @bottom-center { content: ''; }
+  @bottom-right { content: ''; }
+}
+
 .print-sheet {
   display: none;
 }
 
 @media print {
-  body:has(> .print-sheet) > :not(.print-sheet) {
+  body > :not(.print-sheet) {
     display: none;
   }
 
+  /* A block: a long table has to break over pages. */
   .print-sheet {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-md);
-    padding: var(--space-xl);
+    display: block;
+  }
+
+  /* The lines of the recovery code. */
+  .print-sheet > p + p {
+    margin-top: var(--space-md);
   }
 
   .print-sheet .code {

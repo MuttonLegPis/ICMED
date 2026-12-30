@@ -15,6 +15,12 @@ const titleId = useId()
 const dialog = ref<HTMLElement>()
 // Read now: a field with autofocus takes focus before this dialog has mounted.
 const opener = document.activeElement as HTMLElement | null
+// Focusing a note box again would not bring its caret back, so that is kept too. An input keeps its own.
+const selection = getSelection()!
+const range =
+  opener?.closest('[contenteditable]') && selection.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined
+// A live range moves to the parent when its node is removed, so the nodes are kept apart.
+const ends = range ? [range.startContainer, range.endContainer] : []
 
 const focusable = () => [
   ...dialog.value!.querySelectorAll<HTMLElement>(
@@ -59,7 +65,12 @@ onUnmounted(() => {
   const top = stack.at(-1) === onKeydown
   stack.splice(stack.indexOf(onKeydown), 1)
   // A dialog closed from under another one must not take the focus out of it.
-  if (top) opener?.focus()
+  if (!top) return
+  opener?.focus()
+  if (range && ends.every((node) => node.isConnected)) {
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }
 })
 </script>
 

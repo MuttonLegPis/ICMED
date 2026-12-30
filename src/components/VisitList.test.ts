@@ -720,15 +720,16 @@ async function confirm(view: View) {
   await settle()
 }
 
-test('an open card has Edit then Delete; a collapsed card and the writing card have no Delete', async () => {
+test('an open card has Edit, Print, then Delete; a collapsed card and the writing card have no Delete', async () => {
   const { view } = await open(withPatient({ visits: older() }))
   const [open_, closed] = view.findAll('article')
   const actions = open_.findAll('button:not([aria-expanded])')
   expect(actions.map((b) => [b.text(), b.attributes('aria-label')])).toEqual([
     ['Edit', `Edit visit of ${B}`],
+    ['Print', `Print visit of ${B}`],
     ['Delete', `Delete visit of ${B}`],
   ])
-  expect(actions[1].classes()).toContain('delete')
+  expect(actions[2].classes()).toContain('delete')
   expect(closed.findAll('button:not([aria-expanded])')).toHaveLength(0)
   await editOn(view, B)
   expect(view.findAll('article')[0].findAll('button').some((b) => b.text() === 'Delete')).toBe(false)

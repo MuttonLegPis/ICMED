@@ -79,24 +79,7 @@ watch(text, (now) => {
   void search()
 })
 
-// AppDialog gives the focus back, but not the caret in a note box. Read before the field takes focus.
-// An input keeps its own selection, which a range of the document would take away.
-const selection = getSelection()!
-const range =
-  document.activeElement?.closest('[contenteditable]') && selection.rangeCount
-    ? selection.getRangeAt(0).cloneRange()
-    : undefined
-// A live range moves to the parent when its node is removed, so the nodes are kept apart.
-const ends = range ? [range.startContainer, range.endContainer] : []
-
-onUnmounted(() => {
-  shown = false
-  // AppDialog is a child, so it has given the focus back by now.
-  if (range && ends.every((node) => node.isConnected)) {
-    selection.removeAllRanges()
-    selection.addRange(range)
-  }
-})
+onUnmounted(() => (shown = false))
 
 function move(event: KeyboardEvent, by: number) {
   if (event.isComposing) return

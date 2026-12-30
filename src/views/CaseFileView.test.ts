@@ -552,7 +552,15 @@ test('nothing can be started on a case file in Trash', async () => {
   await headers(view)[1].trigger('click')
   await deletedElsewhere(adapter)
   const off = view.findAll('button').filter((b) => b.attributes('disabled') !== undefined)
-  expect(off.map((b) => b.text())).toEqual(['New visit', 'Edit', 'Delete', 'Edit', 'Delete', 'Delete case file'])
+  expect(off.map((b) => b.text())).toEqual([
+    'Print case file',
+    'New visit',
+    'Edit',
+    'Delete',
+    'Edit',
+    'Delete',
+    'Delete case file',
+  ])
   const read = vi.spyOn(adapter, 'getPatient')
   runShortcut('new')
   await flushPromises()

@@ -149,7 +149,7 @@ test('the toolbar is a labelled group, and tab order is the date, the buttons, D
       if (el.element.tagName === 'INPUT') return view.get(`label[for="${el.attributes('id')}"]`).text()
       return el.text() || view.get(`#${el.attributes('aria-labelledby')}`).text()
     })
-  expect(order).toEqual(['Visit date', 'Bold', 'Italic', 'Underline', 'Bullet list', 'Done', 'Complain', 'Treatment', 'Footnote'])
+  expect(order).toEqual(['Visit date', 'Bold', 'Italic', 'Underline', 'Bullet list', 'Print', 'Done', 'Complain', 'Treatment', 'Footnote'])
 })
 
 test('the tool row height is written while the card is open', async () => {
