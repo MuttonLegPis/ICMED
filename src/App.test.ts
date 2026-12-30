@@ -45,7 +45,7 @@ test('renders nothing until getSession answers', async () => {
 test.each<[SessionState, string]>([
   [{ kind: 'setup_required' }, 'Set up this PC'],
   [{ kind: 'locked', clinicId: 'vadodara' }, 'Vadodara Unit'],
-  [unlocked, 'Patients'],
+  [unlocked, 'Home'],
   [{ kind: 'startup_error', path: 'C:/ClinicData/clinic.db', code: 'E1' }, 'icmed could not open its records'],
 ])('session $kind shows its own screen', async (state, heading) => {
   expect((await start(answering(state))).get('h1').text()).toBe(heading)
@@ -59,7 +59,7 @@ test('a pushed session change updates the screen and the notice', async () => {
   const app = await start(adapter)
   adapter.emit(unlocked)
   await flushPromises()
-  expect(app.get('h1').text()).toBe('Patients')
+  expect(app.get('h1').text()).toBe('Home')
   expect(app.find('.notice[role="status"]').exists()).toBe(false)
   adapter.emit({ ...unlocked, notice: 'password_changed' })
   await flushPromises()
@@ -79,7 +79,7 @@ test('Home shows the unit, the heading and New patient', async () => {
   const app = await start(answering(unlocked))
   expect(app.get('header .unit').text()).toBe('Vasna Unit')
   expect(app.get('header').text()).toContain('Synced · just now')
-  expect(app.get('h1').text()).toBe('Patients')
+  expect(app.get('h1').text()).toBe('Home')
   expect(app.findAll('button').map((b) => b.text())).toContain('New patient')
 })
 
@@ -171,7 +171,7 @@ test('App listens for the close request once, and stops when unmounted', async (
 
 test('the app opens normally when listening for the close request fails', async () => {
   const adapter = answering(unlocked, new MemoryAdapter({ errors: { onCloseRequested: new AdapterError('internal') } }))
-  expect((await start(adapter)).get('h1').text()).toBe('Patients')
+  expect((await start(adapter)).get('h1').text()).toBe('Home')
 })
 
 // The window's X, pressed on an app whose records stand as `status` says. The test answers syncNow.
