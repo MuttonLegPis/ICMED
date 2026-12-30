@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 06
 current_phase_name: Recovery, Printing and Clinic-Day Check
 status: executing
-stopped_at: Completed 06-04-PLAN.md
-last_updated: "2026-12-30T19:58:28.400Z"
+stopped_at: Completed 06-05-PLAN.md
+last_updated: "2026-12-30T20:06:36.998Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 06 execution started
-state_head: 25ab9e904a7c3213bc04bd08013c3bf9290badaa
+state_head: 679e04c2f79e453bc1d299922431aa31303e54ec
 progress:
   total_phases: 6
   completed_phases: 4
   total_plans: 49
-  completed_plans: 43
+  completed_plans: 44
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 06 (Recovery, Printing and Clinic-Day Check) — EXECUTING
-Plan: 7 of 12
+Plan: 8 of 12
 Status: In progress
 Last activity: 2026-12-31 — Phase 06 execution started
 
@@ -97,6 +97,7 @@ Progress: [████████░░] 83%
 | Phase 06 P03 | 6 min | 2 tasks | 20 files |
 | Phase 06 P11 | 3 min | 1 tasks | 6 files |
 | Phase 6 P04 | 4min | 2 tasks | 7 files |
+| Phase 06 P05 | 7 min | 1 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -184,6 +185,8 @@ Recent decisions affecting current work:
 - [Phase 06]: The note preview and the list spinner are shared pieces: NotePreview.vue and ListSpinner.vue
 - [Phase 6]: 06-04: a failed read while the case file is in Trash keeps the Trash notice and the actions stay off
 - [Phase 6]: 06-04: the line for a single deleted visit counts only a re-read that began after the visit was stored
+- [Phase 06]: The newest seven backups count today's file, so after a backup six older ones stay however old (06-05)
+- [Phase 06]: A backup file carries the backup_failed mark set during its own copy; a restored database clears it at its first backup, and closing overwrites today's backup, so the restore procedure copies the chosen file (06-05)
 
 ### Pending Todos
 
@@ -218,6 +221,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T19:58:27.647Z
-Stopped at: Completed 06-04-PLAN.md
+Last session: 2026-12-30T20:06:36.224Z
+Stopped at: Completed 06-05-PLAN.md
 Resume file: None
