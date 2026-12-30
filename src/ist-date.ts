@@ -38,7 +38,15 @@ export function istToday(date = new Date()): string {
   return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)
 }
 
-/** "10:42 am". */
+const clock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  hour: 'numeric',
+  minute: '2-digit',
+  hourCycle: 'h12',
+})
+
+/** "10:42 am". Joined by hand, as the locale's space before "am" varies. */
 export function formatIstTime(date: Date): string {
-  return date && ''
+  const p = Object.fromEntries(clock.formatToParts(date).map((part) => [part.type, part.value]))
+  return `${p.hour}:${p.minute} ${p.dayPeriod}`
 }

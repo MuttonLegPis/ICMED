@@ -1139,7 +1139,7 @@ test('midnight reads nothing in All case files, or after Home was left', async (
   expect(today).toHaveBeenCalledTimes(1)
   expect(list).toHaveBeenCalledTimes(1)
   await click(view, "Today's visits")
-  await openRow(view, 0)
+  await click(view, 'New patient')
   today.mockClear()
   await pass(86_400_000)
   await focusWindow()

@@ -1,14 +1,31 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { CaseFileRow, CaseFileSort } from '../adapters/DataAdapter'
-import { formatShortDate } from '../ist-date'
-import { UNIT_NAMES } from '../types/session'
+import type { CaseFileRow, CaseFileSort, Patient, TodayRow } from '../adapters/DataAdapter'
+import { formatIstTime, formatShortDate } from '../ist-date'
+import { ageText, GENDER_LABELS } from '../patient'
+import { plainText, sanitize } from '../rich-text'
+import { UNIT_NAMES, type ClinicId } from '../types/session'
 import PatientCode from './PatientCode.vue'
 
 const COLUMNS: Record<CaseFileSort, string> = { name: 'Name', code: 'Code', lastVisit: 'Last visit', unit: 'Unit' }
 
-defineProps<{ patients: CaseFileRow[]; sort: CaseFileSort; descending: boolean; openedId?: string }>()
-const emit = defineEmits<{ open: [patient: CaseFileRow]; sort: [column: CaseFileSort] }>()
+// `today` picks the columns of Today's visits; `bothUnits` adds the Unit one there.
+defineProps<{
+  patients: (CaseFileRow | TodayRow)[]
+  today: boolean
+  bothUnits: boolean
+  sort: CaseFileSort
+  descending: boolean
+  openedId?: string
+}>()
+const emit = defineEmits<{ open: [patient: Patient]; sort: [column: CaseFileSort] }>()
+
+// Always in the same order, whichever unit saw the patient last.
+const unitNames = (units: ClinicId[]) =>
+  (Object.keys(UNIT_NAMES) as ClinicId[])
+    .filter((unit) => units.includes(unit))
+    .map((unit) => UNIT_NAMES[unit])
+    .join(', ')
 
 const date = (text: string) => formatShortDate(new Date(text))
 
@@ -22,9 +39,18 @@ defineExpose({ focus, row })
 </script>
 
 <template>
-  <table ref="table">
+  <table ref="table" :class="{ today }">
     <thead>
-      <tr>
+      <tr v-if="today">
+        <th scope="col">Time</th>
+        <th scope="col">Code</th>
+        <th scope="col">Name</th>
+        <th scope="col">Age</th>
+        <th scope="col">Gender</th>
+        <th v-if="bothUnits" scope="col">Unit</th>
+        <th scope="col">Treatment</th>
+      </tr>
+      <tr v-else>
         <th
           v-for="(label, column) in COLUMNS"
           :key="column"
@@ -46,17 +72,32 @@ defineExpose({ focus, row })
         :class="{ opened: patient.id === openedId }"
         @click="emit('open', patient)"
       >
-        <td class="name">
-          <button type="button" :data-id="patient.id">{{ patient.fullName }}</button>
-        </td>
-        <td><PatientCode :patient="patient" /></td>
-        <td>
-          <template v-if="patient.lastVisit">{{ date(patient.lastVisit) }}</template>
-          <span v-else class="muted">
-            {{ patient.openedDate ? `No visits (registered ${date(patient.openedDate)})` : 'No visits' }}
-          </span>
-        </td>
-        <td>{{ UNIT_NAMES[patient.clinicId] }}</td>
+        <template v-if="'visitDate' in patient">
+          <td>{{ formatIstTime(new Date(patient.visitDate)) }}</td>
+          <td><PatientCode :patient="patient" /></td>
+          <td class="name">
+            <button type="button" :data-id="patient.id">{{ patient.fullName }}</button>
+            <span v-if="patient.visitCount > 1" class="count muted">{{ patient.visitCount }} visits</span>
+          </td>
+          <td>{{ ageText(patient) }}</td>
+          <td>{{ GENDER_LABELS[patient.gender] }}</td>
+          <td v-if="bothUnits">{{ unitNames(patient.units) }}</td>
+          <!-- Text only: a note from the other unit is never run or rendered. -->
+          <td class="treatment">{{ plainText(sanitize(patient.treatment)) }}</td>
+        </template>
+        <template v-else>
+          <td class="name">
+            <button type="button" :data-id="patient.id">{{ patient.fullName }}</button>
+          </td>
+          <td><PatientCode :patient="patient" /></td>
+          <td>
+            <template v-if="patient.lastVisit">{{ date(patient.lastVisit) }}</template>
+            <span v-else class="muted">
+              {{ patient.openedDate ? `No visits (registered ${date(patient.openedDate)})` : 'No visits' }}
+            </span>
+          </td>
+          <td>{{ UNIT_NAMES[patient.clinicId] }}</td>
+        </template>
       </tr>
     </tbody>
   </table>
@@ -114,6 +155,23 @@ tr.opened td:first-child {
 
 .muted {
   color: var(--color-text-muted);
+}
+
+/* Today: the name and the treatment share the room that is left, and only the treatment is cut. */
+.today .name {
+  width: 30%;
+}
+
+.treatment {
+  width: 70%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.count {
+  margin-left: var(--space-sm);
+  white-space: nowrap;
 }
 
 button {

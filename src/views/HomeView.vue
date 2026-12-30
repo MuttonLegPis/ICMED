@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
-import { useAdapter, type CaseFileRow, type CaseFileSort } from '../adapters/DataAdapter'
+import { useAdapter, type CaseFileRow, type CaseFileSort, type Patient, type TodayRow } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PatientTable from '../components/PatientTable.vue'
 import RefreshNotice from '../components/RefreshNotice.vue'
 import SegmentedControl from '../components/SegmentedControl.vue'
-import { homeState } from '../home-state'
+import { homeState, type HomeState } from '../home-state'
+import { formatIstDate, istToday, msUntilIstMidnight } from '../ist-date'
 import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES, type ClinicId } from '../types/session'
 
 const PAGE = 50
 const UNITS: Record<ClinicId | 'all', string> = { ...UNIT_NAMES, all: 'All' }
+const TABS: Record<HomeState['tab'], string> = { today: "Today's visits", files: 'All case files' }
 
 interface Query {
+  tab: HomeState['tab']
   unit: ClinicId | 'all'
   sort: CaseFileSort
   descending: boolean
@@ -28,18 +31,27 @@ const router = useRouter()
 const home = computed(() => (session.value?.kind === 'unlocked' ? session.value : null))
 
 // What the controls hold, as they were left.
+const tab = ref(homeState.tab)
 const unit = ref<Query['unit']>(homeState.unit ?? home.value?.clinicId ?? 'all')
 const sort = ref(homeState.sort)
 const descending = ref(homeState.descending)
 const openedId = ref(homeState.openedId)
-const chosen = computed<Query>(() => ({ unit: unit.value, sort: sort.value, descending: descending.value }))
+const chosen = computed<Query>(() => ({
+  tab: tab.value,
+  unit: unit.value,
+  sort: sort.value,
+  descending: descending.value,
+}))
 
 // The last good answer and what it was asked for, so rows never stand under another caption or arrow.
 // `next` is where the next page starts: the rows read, which can be more than the rows kept.
-const list = shallowRef<{ query: Query; patients: CaseFileRow[]; next: number }>()
+// `day` is India's date when they were asked for.
+const list = shallowRef<{ query: Query; patients: (CaseFileRow | TodayRow)[]; next: number; day: string }>()
 const view = computed(() => list.value?.query ?? chosen.value)
 
-const tab = ref<HTMLButtonElement>()
+const nav = ref<HTMLElement>()
+const focusTab = (options?: FocusOptions) =>
+  nav.value?.querySelector<HTMLElement>('[aria-current="page"]')?.focus(options)
 const table = ref<InstanceType<typeof PatientTable>>()
 const end = ref<HTMLElement>()
 const failed = ref<{ offset: number; limit: number }>() // the request that did not answer
@@ -56,9 +68,15 @@ const { status } = useSyncStatus()
 const revision = () => status.value?.revision ?? 0
 let checked = 0 // the revision the shown rows were last read or compared at
 
-function read({ unit, sort, descending }: Query, offset: number, limit: number) {
-  return adapter.listCaseFiles({ unit: unit === 'all' ? null : unit, sort, descending, offset, limit })
+function read({ tab, unit, sort, descending }: Query, offset: number, limit: number) {
+  const of = unit === 'all' ? null : unit
+  return tab === 'today'
+    ? adapter.listTodaysVisits(of)
+    : adapter.listCaseFiles({ unit: of, sort, descending, offset, limit })
 }
+
+// Today's visits come all at once.
+const isLast = (query: Query, page: unknown[], limit: number) => query.tab === 'today' || page.length < limit
 
 /** The first page of what is chosen, or with an offset the next page of what is shown.
  * False when a later load or leaving the screen has made the answer useless. */
@@ -66,17 +84,21 @@ async function load(offset = 0, limit = PAGE, again = false) {
   const mine = ++request
   const query = offset ? list.value!.query : chosen.value
   const at = revision()
+  const day = istToday()
   loading = true
   spinning.value = again || offset > 0 || !list.value
   failed.value = undefined
   try {
     const page = await read(query, offset, limit)
     if (!shown || mine !== request) return false
+    // Midnight passed while it was on its way.
+    if (query.tab === 'today' && day !== istToday()) return load()
     const rows = offset ? list.value!.patients : []
     // Sync may have added patients ahead of this page, which then repeats rows that are shown.
     const have = new Set(rows.map((p) => p.id))
-    list.value = { query, patients: [...rows, ...page.filter((p) => !have.has(p.id))], next: offset + page.length }
-    ended = page.length < limit
+    const patients = [...rows, ...page.filter((p) => !have.has(p.id))]
+    list.value = { query, patients, next: offset + page.length, day }
+    ended = isLast(query, page, limit)
     if (!offset) {
       notice.value = undefined
       checked = at
@@ -99,6 +121,24 @@ function settled() {
   if (revision() !== checked) compare()
 }
 
+// A sleeping PC runs its timers late, so this also runs when the window gets focus.
+function renew() {
+  if (list.value?.query.tab !== 'today' || list.value.day === istToday()) return
+  // The rows go with the button that may have focus.
+  if (document.activeElement?.closest('tbody')) focusTab({ preventScroll: true })
+  // Yesterday's rows must not stand under Today's visits, also when the new read fails.
+  list.value = undefined
+  load()
+}
+
+let midnight: ReturnType<typeof setTimeout>
+function awaitMidnight() {
+  midnight = setTimeout(() => {
+    renew()
+    awaitMidnight()
+  }, msUntilIstMidnight())
+}
+
 // As many rows as are shown, and a page more at the end of the list, so a new last patient is found.
 const shownLimit = () => list.value!.patients.length + (ended ? PAGE : 0)
 
@@ -106,6 +146,8 @@ async function compare() {
   const rows = list.value
   // A running load compares when it ends.
   if (!rows || loading) return
+  // Another day's rows are not compared but replaced.
+  if (rows.query.tab === 'today' && rows.day !== istToday()) return renew()
   const at = revision()
   try {
     const fresh = await read(rows.query, 0, shownLimit())
@@ -130,19 +172,22 @@ async function refresh() {
   const { query } = list.value!
   const limit = shownLimit()
   const at = revision()
+  const day = istToday()
   loading = true
   try {
     const patients = await read(query, 0, limit)
     if (!shown || mine !== request) return
-    ended = patients.length < limit
-    list.value = { query, patients, next: patients.length }
+    ended = isLast(query, patients, limit)
+    list.value = { query, patients, next: patients.length, day }
     notice.value = undefined
     checked = at
     // A failed next page no longer matters; a failed new choice still does.
     if (failed.value?.offset) failed.value = undefined
     await nextTick()
     // The button went with the notice.
-    tab.value?.focus({ preventScroll: true })
+    focusTab({ preventScroll: true })
+    // The day may have turned while it was on its way.
+    renew()
   } catch {
     if (!shown || mine !== request) return
     notice.value = 'failed'
@@ -161,8 +206,10 @@ async function choose() {
   failedBlock.value?.scrollIntoView({ block: 'nearest' })
 }
 
-watch(unit, choose)
-watch([unit, sort, descending], ([unit, sort, descending]) => Object.assign(homeState, { unit, sort, descending }))
+watch([tab, unit], choose)
+watch([tab, unit, sort, descending], ([tab, unit, sort, descending]) =>
+  Object.assign(homeState, { tab, unit, sort, descending }),
+)
 
 function sortBy(column: CaseFileSort) {
   // After a failure the arrow still shows the old order, so the press starts from what is seen.
@@ -183,19 +230,27 @@ async function retry() {
   const rows = list.value!.patients
   const next = offset ? (rows[before] ?? rows.at(-1)) : rows[0]
   if (next) table.value?.focus(next.id)
-  else tab.value?.focus()
+  else focusTab()
 }
 
-function open(patient: CaseFileRow) {
+function open(patient: Patient) {
   openedId.value = homeState.openedId = patient.id
   router.push({ name: 'patient', params: { id: patient.id } })
 }
 
-const caption = computed(() =>
-  view.value.unit === 'all' ? 'Registered at either unit' : `Registered at ${UNITS[view.value.unit]}`,
-)
+const caption = computed(() => {
+  const { tab, unit } = view.value
+  if (tab === 'files') return unit === 'all' ? 'Registered at either unit' : `Registered at ${UNITS[unit]}`
+  const date = formatIstDate(new Date(list.value?.day ?? istToday()))
+  return `${date} · visits at ${unit === 'all' ? 'both units' : UNITS[unit]}`
+})
 const emptyBody = computed(() => {
-  const { unit } = view.value
+  const { tab, unit } = view.value
+  if (tab === 'today') {
+    return unit === 'all'
+      ? 'Visits written today at either unit will be listed here.'
+      : `Visits written at ${UNITS[unit]} today will be listed here.`
+  }
   return unit === 'all' || unit === home.value?.clinicId
     ? 'Select New patient to add the first one.'
     : `Patients registered at ${UNITS[unit]} will be listed here after sync.`
@@ -217,7 +272,9 @@ onMounted(async () => {
     if (loading || ended || failed.value || !list.value) return
     if (entries.some((entry) => entry.isIntersecting)) load(list.value.next)
   })
-  tab.value?.focus()
+  focusTab()
+  window.addEventListener('focus', renew)
+  awaitMidnight()
   // On the way back, the same number of rows in one request, so the old place exists again.
   const { count, scrollY, openedInView } = homeState
   if (!(await load(0, Math.max(PAGE, count))) || failed.value) return
@@ -231,6 +288,8 @@ onMounted(async () => {
 onUnmounted(() => {
   shown = false
   observer?.disconnect()
+  window.removeEventListener('focus', renew)
+  clearTimeout(midnight)
 })
 </script>
 
@@ -240,8 +299,17 @@ onUnmounted(() => {
     <main>
       <h1 class="visually-hidden">Home</h1>
       <div class="title">
-        <nav aria-label="Lists">
-          <button ref="tab" type="button" class="tab" aria-current="page">All case files</button>
+        <nav ref="nav" aria-label="Lists">
+          <button
+            v-for="(label, name) in TABS"
+            :key="name"
+            type="button"
+            class="tab"
+            :aria-current="name === tab ? 'page' : undefined"
+            @click="tab = name"
+          >
+            {{ label }}
+          </button>
         </nav>
         <AppButton @click="router.push({ name: 'patient-new' })">New patient</AppButton>
       </div>
@@ -251,11 +319,17 @@ onUnmounted(() => {
           <RefreshNotice v-if="notice" :failed="notice === 'failed'" @refresh="refresh" />
         </div>
         <p class="caption muted">{{ caption }}</p>
-        <EmptyState v-if="list && !list.patients.length" heading="No patients yet" :body="emptyBody" />
+        <EmptyState
+          v-if="list && !list.patients.length"
+          :heading="view.tab === 'today' ? 'No visits today' : 'No patients yet'"
+          :body="emptyBody"
+        />
         <PatientTable
           v-else
           ref="table"
           :patients="list?.patients ?? []"
+          :today="view.tab === 'today'"
+          :both-units="view.unit === 'all'"
           :sort="view.sort"
           :descending="view.descending"
           :opened-id="openedId"
@@ -267,7 +341,7 @@ onUnmounted(() => {
           <span class="text visually-hidden">Loading patients</span>
         </div>
         <div v-if="failed" ref="failedBlock" class="failed">
-          <p role="alert">Could not load patients.</p>
+          <p role="alert">{{ tab === 'today' ? 'Could not load visits.' : 'Could not load patients.' }}</p>
           <AppButton variant="secondary" @click="retry">Try again</AppButton>
         </div>
         <!-- When this comes into view, the next page is loaded. -->
