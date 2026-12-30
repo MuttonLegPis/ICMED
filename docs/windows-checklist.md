@@ -64,6 +64,7 @@ On the dev PC, the folder ending in `.dev` belongs to development runs, not to t
 ## 6. Recovery code without internet
 
 - [x] Choose **Forgot password?** and type the recovery code. Expected: Home opens with "Opened with the recovery code. Changes stay on this PC until you next log in with the password."
+- [ ] From the next installer on, the same step shows another text. Expected: Home opens with the banner "Not syncing: this session was opened with the recovery code. Select Enter password to send changes."
 - [x] Close and open the app. Expected: the password still works.
 
 ## 7. Password reset
@@ -77,6 +78,7 @@ node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit 
 
 - [x] Run the command. Expected: "Done: the login for unit ... is set."
 - [x] With the internet on, open the app and type the **old** password. Expected: it opens once, then shows "The password for this unit has changed. Next time you open the app, log in with the new password."
+- [ ] From the next installer on, the same step shows another text. Expected: the banner "Not syncing: the password for this unit has changed. Select Enter password and type the new one."
 - [x] Close the app, open it and type the old password. Expected: it is refused.
 - [x] Type the new password. Expected: Home opens.
 
@@ -100,8 +102,8 @@ node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit 
 ## 11. Visit notes
 
 Do this section only in the development build (`target/debug/icmed.exe`, with its own data folder), **never in the
-installed app**: a test patient there stays marked to be sent, reaches the real records once sync exists, and "Reset
-this PC" refuses while such rows exist.
+installed app**: sync exists now, so a test patient there would reach the real records, where it cannot be deleted
+yet.
 
 On the dev PC, open **PowerShell** in the project folder and run these one at a time. Choose a throwaway password when
 asked. The last command keeps running; leave its window open.
@@ -138,5 +140,71 @@ Set it up with unit ID `vasna` and that password, then register an invented pati
 - [x] While typing, end icmed in Task Manager. Open it again and log in. Expected: the note is there; at most the last 2 seconds of typing are missing.
 - [x] Set Windows Scale to 125%, then 150%, and open the case file with a visit that has a footnote and a **New visit**. Expected: text wraps, no button or "From" date is cut off, and there is no sideways scrolling. Set the scale back.
 - [x] If the doctor writes in Gujarati: type a sentence with the Gujarati keyboard, close and reopen. Expected: the letters appear as typed and are still there.
+- [ ] With the app logged in and the internet on, stop the server with Ctrl+C in the first window. Expected: within about a minute the header reads "Not syncing — saved on this PC".
+- [ ] Switch the network off as well. Expected: "Offline — Saving locally".
+- [ ] Switch the network on, then in the first window press the Up arrow and Enter to start the server again. Expected: "Synced" within about a minute.
 
 When you are done, stop the app and press Ctrl+C in the first window.
+
+## 12. Two PCs
+
+This section uses the development build and the **staging** server, never the installed app, because test records
+cannot be deleted yet. Use invented patients only. The staging database already holds made-up rows from the server
+test, so the lists are not empty after setup.
+
+To get there:
+
+1. Set both staging passwords. Open **PowerShell** in the project folder, run these one at a time and type each
+   password twice:
+
+   ```powershell
+   node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit vasna --staging
+   node --env-file="$HOME\.config\icmed\cloudflare.env" scripts/account.mjs --unit vadodara --staging
+   ```
+
+2. Close every copy of the app. In the same window, move the development data folders out of the way (an error that a
+   folder does not exist is fine):
+
+   ```powershell
+   Rename-Item "$env:LOCALAPPDATA\com.icmed.clinic.dev" ("com.icmed.clinic.dev.old-" + (Get-Date -Format yyyyMMddHHmmss))
+   Rename-Item "$env:LOCALAPPDATA\com.icmed.clinic.dev2" ("com.icmed.clinic.dev2.old-" + (Get-Date -Format yyyyMMddHHmmss))
+   ```
+
+3. Open **Git Bash** in the project folder and build for staging:
+
+   ```bash
+   source scripts/dev-env.sh
+   ICMED_API_URL=https://icmed-api-staging.ishaclinic.workers.dev npm run app:build
+   ```
+
+4. Copy `target/debug/icmed.exe` to the second Windows 11 PC. It is not signed: choose **More info**, then
+   **Run anyway**. Set up the first PC (PC A) as `vasna` and the second (PC B) as `vadodara`.
+
+Without a second PC: start the app on this PC, then start the same file again from PowerShell in the project folder
+with the two lines below. The second copy is PC B and has its own records. The clock and network lines then need a
+real second PC.
+
+```powershell
+$env:ICMED_DEV_COPY = "2"
+.\target\debug\icmed.exe
+```
+
+A patient registered on one PC is not in the other's "Recent patients" list; open it there with **Find by patient
+code**.
+
+- [ ] On PC A register a patient and write a visit with bold, italics, underline and bullets. Press nothing. Expected: within about a minute PC B opens it by its code, formatting intact.
+- [ ] Switch the network off on PC B. Expected: "Offline — Saving locally". Register a patient and write a visit there. Switch the network on. Expected: "Synced", and PC A has both, without a press.
+- [ ] Switch both PCs' networks off. Edit the same visit on PC A, and a minute later on PC B; press **Done** on each. Bring PC B online, wait for "Synced", then bring PC A online. Expected: both show PC B's text (press **Refresh** if it is offered).
+- [ ] Leave a case file open on PC B and edit one of its visits on PC A. Expected: PC B shows "Changes from the other unit", and nothing moves until **Refresh**.
+- [ ] With the app open on PC B, run the `vadodara` command of step 1 again on the dev PC with a new password. Expected: the banner "Not syncing: the password for this unit has changed. ..." within about a minute. Press **Enter password** and type the new one. Expected: "Synced", with the page as it was.
+- [ ] Set PC B's clock 5 minutes off by hand (Windows Settings > Time & language > Date & time). Expected: the clock banner within a minute, while sync goes on. Turn **Set time automatically** on again. Expected: the banner goes.
+- [ ] Write a visit and close the window at once. Expected: it closes by itself.
+- [ ] Switch the network off, write a visit and close the window. Expected: "1 change not sent. Close anyway?" (after at most 5 seconds). Choose **Close anyway**, open the app again and close it on the login screen. Expected: it closes without a question.
+- [ ] Let PC B sleep for some minutes while you write a visit on PC A, then wake it. Expected: PC B syncs again by itself and has the visit.
+- [ ] Set Windows Scale to 125%, then 150%, and scroll a case file while writing. Expected: the header stays on one line, the patient bar and the buttons under it stay below the header, a long patient name is cut with "…" and never pushes **Refresh** or **Edit patient** away, and nothing scrolls sideways. Set the scale back.
+- [ ] Read each header state, each banner, the password dialog and the close question as the doctor would. Expected: each is clear at a glance, "Offline" and "Not syncing" look different, and texts wrap and are never cut.
+
+When you are done, close the app on both PCs and delete the copied `icmed.exe` from PC B. **Build again without the
+setting before any other development work, because this exe talks to staging:** in a new Git Bash window run
+`source scripts/dev-env.sh` and `npm run app:build`. Then run the two commands of step 2 again, so the test records
+are not sent to the server on this PC.
