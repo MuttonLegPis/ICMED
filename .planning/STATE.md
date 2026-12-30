@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 05
 current_phase_name: Finding and Navigating
 status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-12-30T14:33:47.699Z"
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-12-30T14:53:44.156Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 05 execution started
-state_head: 1c9d85cc527d7214213d1c9fce9063a6a7619afd
+state_head: c84cc4340224a6b487e965eebeff9a7567edb4d9
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 37
-  completed_plans: 32
+  completed_plans: 33
 milestone_name: milestone
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 05 (Finding and Navigating) — EXECUTING
-Plan: 3 of 7
+Plan: 4 of 7
 Status: In progress
 Last activity: 2026-12-30 — Phase 05 execution started
 
@@ -85,6 +85,7 @@ Progress: [███████░░░] 67%
 | Phase 03 P05 | 8 min | 3 tasks | 9 files |
 | Phase 05 P01 | 13 min | 2 tasks | 22 files |
 | Phase 05 P02 | 1 min | 2 tasks | 4 files |
+| Phase 05 P03 | 19 min | 2 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -148,6 +149,8 @@ Recent decisions affecting current work:
 - [Phase 05]: The routed view is keyed by path, and a screen with unsaved text passes one guard to both onBeforeRouteLeave and onBeforeRouteUpdate
 - [Phase 05]: An ignored search answer does not count as answered, so Enter compares the field with the text of the results on screen
 - [Phase 05]: A dialog that must give back a caret copies the range at setup and restores it on unmount, after AppDialog has returned focus
+- [Phase 05]: The name scan joins no case files; last visits are read one by one up to 5,000 matches and in one pass above that
+- [Phase 05]: open_db sets a 64 MB SQLite page cache, or sorted lists take up to 750 ms at 100,000 patients
 
 ### Pending Todos
 
@@ -182,6 +185,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T14:33:47.125Z
-Stopped at: Completed 05-02-PLAN.md
+Last session: 2026-12-30T14:53:43.640Z
+Stopped at: Completed 05-03-PLAN.md
 Resume file: None

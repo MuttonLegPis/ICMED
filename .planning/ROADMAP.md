@@ -211,7 +211,7 @@ Plans:
   4. Typing a phone number, name or patient code finds the patient without noticeable delay
   5. `Ctrl+K` opens search, `Ctrl+N` starts a new case or visit, and `Ctrl+S` saves
 
-**Plans**: 2/7 plans executed
+**Plans**: 3/7 plans executed
 
 Plans:
 **Wave 1**
@@ -219,7 +219,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 05-02-PLAN.md — The search pop-up by keyboard, with the cursor back in its place
-- [ ] 05-03-PLAN.md — Search by name, spelling and mobile, and the sorted list of all case files, in the core and fast at full size
+- [x] 05-03-PLAN.md — Search by name, spelling and mobile, and the sorted list of all case files, in the core and fast at full size
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 05-04-PLAN.md — All case files on Home: sorting, unit filter and return to the same place
@@ -277,5 +277,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 2. Patients and Case Files | 6/6 | Complete    | 2026-12-29 |
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
 | 4. Cross-Unit Sync | 8/8 | In Progress | - |
-| 5. Finding and Navigating | 2/7 | In Progress | - |
+| 5. Finding and Navigating | 3/7 | In Progress | - |
 | 6. Recovery, Printing and Clinic-Day Check | 0/TBD | Not started | - |
