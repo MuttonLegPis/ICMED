@@ -493,7 +493,9 @@ fn apply_row(c: &Connection, change: &Change) -> rusqlite::Result<()> {
     }
 }
 
-/// Inserts a server row, or replaces the local one unless that one is newer.
+/// Inserts a server row, or replaces the local one unless that one is newer, or holds an unsent
+/// delete or restore that the server row does not know: the Worker takes it from the next push
+/// (the same test as its `moved`, with the local row as the pushed one).
 /// `table` and the column names are the fixed literals above; values are always bound.
 fn upsert(c: &Connection, table: &str, columns: &[(&str, &dyn ToSql)]) -> rusqlite::Result<()> {
     let names: Vec<&str> = columns.iter().map(|(name, _)| *name).collect();
@@ -504,7 +506,9 @@ fn upsert(c: &Connection, table: &str, columns: &[(&str, &dyn ToSql)]) -> rusqli
     let sql = format!(
         "INSERT INTO {table} ({}, sync_status) VALUES ({}, 'synced') \
          ON CONFLICT(id) DO UPDATE SET {}, sync_status = 'synced' \
-         WHERE excluded.updated_at >= {table}.updated_at",
+         WHERE excluded.updated_at >= {table}.updated_at AND NOT ({table}.sync_status = 'pending' \
+         AND (excluded.deleted_at IS NULL) <> ({table}.deleted_at IS NULL) \
+         AND (excluded.trash_group_id IS {table}.trash_group_id) = ({table}.deleted_at IS NULL))",
         names.join(", "),
         vec!["?"; names.len()].join(", "),
         updates.join(", "),

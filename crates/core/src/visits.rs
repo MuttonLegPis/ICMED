@@ -82,6 +82,7 @@ const TODAY: &str = "\
     ORDER BY v.visit_date DESC, v.id DESC";
 
 // One statement, so an interrupted save changes nothing. It never changes the unit or the case file.
+// A trashed visit takes the text too and stays trashed: a card open when the delete arrived saves.
 const SAVE: &str = concat!(
     "INSERT INTO visits (id, clinic_id, updated_at, case_file_id, visit_date, complain, treatment, footnote) \
      SELECT ?1, ?2, ?3, c.id, ?5, nullif(?6, ''), nullif(?7, ''), nullif(?8, '') \
@@ -90,7 +91,7 @@ const SAVE: &str = concat!(
      treatment = excluded.treatment, footnote = excluded.footnote, updated_at = ",
     newer_stamp!("excluded.updated_at", "visits.updated_at"),
     ", sync_status = 'pending' \
-     WHERE visits.deleted_at IS NULL AND visits.case_file_id = excluded.case_file_id \
+     WHERE visits.case_file_id = excluded.case_file_id \
      RETURNING id, clinic_id, ",
     text_columns!()
 );

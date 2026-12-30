@@ -501,7 +501,8 @@ impl ClinicCore {
 
     /// Changes a patient's details, never the code or the unit. With `keep_age` the stored age
     /// and its date stay, and `input.age` is not read. A save that changes no value writes
-    /// nothing, so it can never beat the other unit's edit.
+    /// nothing, so it can never beat the other unit's edit. A trashed patient takes the change
+    /// too and stays trashed, so a form open when the delete arrived saves.
     pub fn update_patient(
         &self,
         id: &str,
@@ -521,7 +522,7 @@ impl ClinicCore {
                  updated_at = ",
                 newer_stamp!("?9", "updated_at"),
                 ", sync_status = 'pending' \
-                 WHERE id = ?1 AND deleted_at IS NULL \
+                 WHERE id = ?1 \
                  AND (full_name IS NOT ?2 OR phone IS NOT ?3 OR gender IS NOT ?4 \
                       OR address IS NOT ?5 \
                       OR (NOT ?6 AND (age IS NOT ?7 OR age_recorded_on IS NOT ?8)))"
@@ -541,7 +542,7 @@ impl ClinicCore {
         // No row changed: nothing differs, or there is no such patient to edit.
         if changed == 0
             && !db.query_row(
-                "SELECT EXISTS (SELECT 1 FROM patients WHERE id = ?1 AND deleted_at IS NULL)",
+                "SELECT EXISTS (SELECT 1 FROM patients WHERE id = ?1)",
                 [id],
                 |r| r.get::<_, bool>(0),
             )?
