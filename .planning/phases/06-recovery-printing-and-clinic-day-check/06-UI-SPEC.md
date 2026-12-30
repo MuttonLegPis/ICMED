@@ -1,7 +1,8 @@
 ---
 phase: 6
 slug: recovery-printing-and-clinic-day-check
-status: draft
+status: approved
+reviewed_at: 2026-12-31
 shadcn_initialized: false
 preset: none
 created: 2026-12-31
@@ -141,12 +142,7 @@ One line, sticky, as built. Left to right: unit name, then 16px, then "Search", 
 - On its own page the button has `aria-current="page"`, the secondary background and a 2px accent border; pressing it does nothing.
 - They are on every screen with the header.
 
-**Width change to Phase 4.** The two buttons leave too little room at 1024px for the Phase 4 refused-record sentence (estimated; in Offline it would not fit at all). The header text becomes:
-
-- One patient: "Not synced: {name}"
-- More: "Not synced: {name} and {n} more"
-
-The full Phase 4 sentence ("Not synced: a record for {name}. Sync Now tries again.", same variants as built) moves to the `title` of the message. Only the name shrinks, with an ellipsis. All other Phase 4 header behaviour is unchanged (DEFAULT). Existing header tests change with it.
+**Width (user ruling, 2026-12-31).** The Phase 4 refused-record sentence stays in full, unchanged. When the two buttons leave too little room (likely at 1024px or 150%, not measured), the header may wrap onto a second line; nothing is cut off or scrolls sideways. `--header-height` becomes a minimum, and anything positioned below the sticky header (such as the writing card's tool block) must follow the real height.
 
 ### 2. Case file: print and delete actions
 
@@ -183,7 +179,7 @@ The full Phase 4 sentence ("Not synced: a record for {name}. Sync Now tries agai
 Header, then content (960px, 32px top):
 
 1. Link "Back": returns to the previous screen.
-2. `h1` "Trash", focused on open.
+2. `h1` "Trash", focused on open. Focal point: the table. A failed load shows "Could not load Trash." with "Try again", and no table or empty state.
 3. Muted "Deleted at either unit, newest first."; `RefreshNotice` on the right when sync changes the list (P4). Refresh keeps scroll and focuses the `h1`.
 4. Status line (`role="status"`), empty until a restore.
 5. Table.
@@ -211,7 +207,7 @@ One table, both units, newest deletion first. No tabs, filter, sorting, search o
 Header, then content (960px, 32px top):
 
 1. Link "Back": returns to the previous screen.
-2. `h1` "Settings", 24px, then `h2` "Clinic header".
+2. `h1` "Settings", a 24px gap, then `h2` "Clinic header" (Label). Focal point: the form and "Save settings".
 3. Muted "Printed at the top of the page from this PC. The other unit sets its own."
 4. Form, 400px, fields 16px apart, all optional:
 
@@ -237,7 +233,7 @@ Header, then content (960px, 32px top):
 **Order of steps,** one print at a time (a second press is ignored):
 
 1. Writing card open: `finish()` it. Save failed or date bad: stop; the card shows its message.
-2. Bring the screen up to date as Refresh does (P4), so paper and screen agree. Failure: "Could not print. Try again."
+2. Bring the screen up to date as Refresh does (P4), so paper and screen agree. If the case file is now in Trash: stop and show the screen 7 notice. Failure: "Could not print. Try again."
 3. Nothing to print: show the dialog below.
 4. Header empty and not yet asked in this app run: ask (D-14, D-19).
 5. Fill the sheet and call `window.print()`.
@@ -271,7 +267,7 @@ Escape does the same as "Close" or "Don't print". "Empty" means all three fields
 - Visits without Treatment text are left out (D-11).
 - Bold, italic, underline and bullets print (`.rich-text` with `sanitize`). Long unbroken text wraps.
 - A4, 15mm margins, empty `@page` margin boxes so no browser date, title, URL or page number prints (RESEARCH Pattern 5). The sheet's own padding is 0.
-- A date heading never ends a page (`break-after: avoid`). Long text flows onto further pages. Pages after the first repeat neither header nor name (DEFAULT).
+- A date heading never ends a page (`break-after: avoid`). Long text flows onto further pages. Every page after the first repeats the patient name (Label) at the top, not the clinic header (user ruling, 2026-12-31). This must keep browser date, URL and page number off the paper.
 - On paper only `.print-sheet` is visible, always: printing from any other path gives no app screen. Remove the sheet when the case file unmounts. The setup recovery-code print shares these rules and must still print.
 
 ### 7. The other unit deletes what is open (D-16)
@@ -314,7 +310,7 @@ Home lists and search drop trashed records as built.
 
 ### 9. Keyboard shortcuts
 
-Ctrl+P joins the one listener in `App.vue` (physical P key, `preventDefault` on every screen, key repeat ignored). Window setting `browserAcceleratorKeys: false` (RESEARCH).
+Ctrl+P joins the one listener in `App.vue` (physical P key, `preventDefault` on every screen, key repeat ignored). Window setting `browserAcceleratorKeys: false` (RESEARCH). Losing Ctrl+Plus/Minus zoom is accepted (user ruling, 2026-12-31).
 
 | Where | Ctrl+P | Ctrl+N | Ctrl+S |
 |-------|--------|--------|--------|
@@ -336,9 +332,9 @@ Ctrl+K works on Trash and Settings as elsewhere. `title` "Print (Ctrl+P)" goes o
 - Dialogs use `AppDialog`: trapped focus, Escape as stated, focus returns to the opener.
 - Reads are local: page frame first, no empty state before the answer. Trash uses the Phase 5 list spinner (one shared piece, not a copy).
 - No toasts, no undo, no new animations.
-- Layout holds at 1024x640 and at 125% and 150% scaling: no horizontal scrolling, one-line header.
+- Layout holds at 1024x640 and at 125% and 150% scaling: no horizontal scrolling; the header may use two lines.
 - Patient names and note text are never logged or put in error details.
-- Check on Windows 11: header at 150% with a "Not synced" name; real-keyboard Ctrl+P; "Save as PDF" on A4; no browser header or footer on paper; multi-page case file; recovery-code print still works.
+- Check on Windows 11: header at 150% with a "Not synced" message; real-keyboard Ctrl+P; "Save as PDF" on A4; no browser header or footer on paper; multi-page case file; recovery-code print still works.
 
 ---
 
@@ -371,8 +367,15 @@ Element ids: E1 header, E2 case file actions, E3 delete dialog, E4 Trash list, E
 | zero-one-many | E4, E6 | covered | Same layout for one or many; no counts |
 | overflow | E4, E6 | covered | Trash scrolls, all rows; print flows to more A4 pages |
 | long-text | E3, E4, E5, E7 | covered | Names wrap (`overflow-wrap: anywhere`); only Trash note lines are cut |
-| long-text | E1 header at 1024px and 150% | backstop | { statement: "The header stays one line with Search, Trash, Settings, status and sync button fully visible; only the refused name is cut", verification: backstop } |
-| long-text | E6 multi-page | backstop | { statement: "A long case file prints on A4 with no clipped text and no page ending on a date heading", verification: backstop } |
+| loading, error | E1 | covered | Sync states and messages are Phase 4's, unchanged; the new buttons only disable during a patient form save |
+| overflow | E1 | covered | Header wraps onto a second line |
+| loading, error | E2 case file load | covered | Phase 2 and 3 behaviour, unchanged; in-Trash case is screen 7 |
+| populated, partial, overflow, zero-one-many, long-text | E2 | covered | Phase 3 card list; actions per card as in screen 2 |
+| populated | E4, E6 | covered | Screens 4 and 6 |
+| loading, error | E6 | covered | Read is local; "Could not print. Try again." |
+| unclassified | E7, E8 | covered | Fixed text shown by state: screens 7 and 8 |
+| long-text | E1 header at 1024px and 150% | backstop | { statement: "At 1024px and 150% the header shows Search, Trash, Settings, status, sync button and the full refused-record sentence, wrapping to a second line if needed, without covering page content", verification: backstop } |
+| long-text | E6 multi-page | backstop | { statement: "A long case file prints on A4 with the patient name on every page, no clipped text and no page ending on a date heading", verification: backstop } |
 
 ---
 
