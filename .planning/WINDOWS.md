@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 2
+open_count: 0
 waived_count: 0
-fixed_count: 3
+fixed_count: 5
 total_count: 5
-last_updated: 2026-12-30T08:22:02.389Z
+last_updated: 2026-12-30T08:38:44.863Z
 ---
 
 # Broken Windows Ledger
@@ -18,8 +18,8 @@ last_updated: 2026-12-30T08:22:02.389Z
 | 1 | 01 | stub | src-tauri/src/commands.rs |  | an opened database always answers setup_required (plan 01-06) | fixed |  | 2026-12-28T05:53:31.241Z | 2026-12-28T06:29:15.374Z |
 | 2 | 2 | stub | src/views/PatientFormView.vue |  | Sends age: null, phone: '', address: ''; the three fields are not on the form yet (plan 02-02) | fixed |  | 2026-12-28T12:31:02.353Z | 2026-12-28T12:38:18.563Z |
 | 3 | 2 | stub | src/views/HomeView.vue |  | Empty state still says adding patients is not available in this version (plan 02-03 replaces it) | fixed |  | 2026-12-28T12:31:02.683Z | 2026-12-28T12:52:45.151Z |
-| 4 | 04 | unrun-verify | scripts/app-smoke.mjs |  | 04-07: app smoke test not run (off by user instruction); the close question is unproven in the real window | open |  | 2026-12-30T08:12:09.765Z |  |
-| 5 | 04 | unrun-verify | scripts/app-smoke.mjs |  | 04-08: app smoke test with two windows not run (off by user instruction); steps 0 to 6 are unproven, roadmap criteria not seen in real windows | open |  | 2026-12-30T08:22:02.389Z |  |
+| 4 | 04 | unrun-verify | scripts/app-smoke.mjs |  | 04-07: app smoke test not run (off by user instruction); the close question is unproven in the real window | fixed |  | 2026-12-30T08:12:09.765Z | 2026-12-30T08:38:44.534Z |
+| 5 | 04 | unrun-verify | scripts/app-smoke.mjs |  | 04-08: app smoke test with two windows not run (off by user instruction); steps 0 to 6 are unproven, roadmap criteria not seen in real windows | fixed |  | 2026-12-30T08:22:02.389Z | 2026-12-30T08:38:44.863Z |
 
 ````json
 [
@@ -69,10 +69,10 @@ last_updated: 2026-12-30T08:22:02.389Z
     "file": "scripts/app-smoke.mjs",
     "line": null,
     "description": "04-07: app smoke test not run (off by user instruction); the close question is unproven in the real window",
-    "status": "open",
+    "status": "fixed",
     "reason": "",
     "recorded_at": "2026-12-30T08:12:09.765Z",
-    "resolved_at": null,
+    "resolved_at": "2026-12-30T08:38:44.534Z",
     "milestone": "v1.0"
   },
   {
@@ -82,10 +82,10 @@ last_updated: 2026-12-30T08:22:02.389Z
     "file": "scripts/app-smoke.mjs",
     "line": null,
     "description": "04-08: app smoke test with two windows not run (off by user instruction); steps 0 to 6 are unproven, roadmap criteria not seen in real windows",
-    "status": "open",
+    "status": "fixed",
     "reason": "",
     "recorded_at": "2026-12-30T08:22:02.389Z",
-    "resolved_at": null,
+    "resolved_at": "2026-12-30T08:38:44.863Z",
     "milestone": "v1.0"
   }
 ]
