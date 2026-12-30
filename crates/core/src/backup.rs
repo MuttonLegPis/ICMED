@@ -4,7 +4,7 @@ use std::{
     fmt::Display,
     fs,
     path::{Path, PathBuf},
-    sync::PoisonError,
+    sync::{PoisonError, atomic::Ordering},
 };
 
 use chrono::{NaiveDate, TimeDelta};
@@ -50,7 +50,9 @@ impl ClinicCore {
         &self,
         db: &Connection,
     ) -> Result<(bool, Option<String>), CoreError> {
-        if meta_get(db, meta_key::BACKUP_FAILED)?.is_none() {
+        if meta_get(db, meta_key::BACKUP_FAILED)?.is_none()
+            && !self.backup_failed.load(Ordering::Relaxed)
+        {
             return Ok((false, None));
         }
         let newest = files(&self.backups()).map(|(day, _)| day).max();
@@ -73,8 +75,9 @@ impl ClinicCore {
             return;
         }
         *self.backup_day() = today.into();
-        // The mark says so.
-        let _ = self.write_backup(db, today);
+        // Also kept here: a disk too full for the mark would otherwise show nothing.
+        let failed = self.write_backup(db, today).is_err();
+        self.backup_failed.store(failed, Ordering::Relaxed);
     }
 
     fn write_backup(&self, db: &Connection, today: &str) -> Result<(), CoreError> {
@@ -85,18 +88,26 @@ impl ClinicCore {
         // Written beside the day's file, so a cut-off copy never replaces a good one.
         let temporary = folder.join("backup.tmp");
         let _ = fs::remove_file(&temporary);
-        db.execute(
-            "VACUUM INTO ?1",
-            [temporary.to_str().ok_or(CoreError::Internal)?],
-        )?;
-        // The copy took the mark with it, and a restore from it must not report a failure.
-        meta_delete(&Connection::open(&temporary)?, meta_key::BACKUP_FAILED)?;
-        rename_patiently(&temporary, &folder.join(file_name(today)))
-            .map_err(CoreError::DataFolder)?;
+        let written = copy_to(db, &temporary, &folder.join(file_name(today)));
+        if written.is_err() {
+            // Left behind, it would hold the space that saving needs, as one more copy of the records.
+            let _ = fs::remove_file(&temporary);
+        }
+        written?;
         meta_delete(db, meta_key::BACKUP_FAILED)?;
         prune(&folder, today);
         Ok(())
     }
+}
+
+fn copy_to(db: &Connection, temporary: &Path, file: &Path) -> Result<(), CoreError> {
+    db.execute(
+        "VACUUM INTO ?1",
+        [temporary.to_str().ok_or(CoreError::Internal)?],
+    )?;
+    // The copy took the mark with it, and a restore from it must not report a failure.
+    meta_delete(&Connection::open(temporary)?, meta_key::BACKUP_FAILED)?;
+    rename_patiently(temporary, file).map_err(CoreError::DataFolder)
 }
 
 fn file_name(day: impl Display) -> String {
@@ -291,10 +302,24 @@ mod tests {
         core.backup();
         drop(held);
         assert!(marked(&core));
+        assert_eq!(names(&backups(&folder)).len(), 1, "no temporary file left");
         assert_eq!(fs::read(&file).unwrap(), good);
         core.backup();
         assert!(!marked(&core));
         assert_eq!(patients(&file), "A,Newer");
+    }
+
+    #[test]
+    fn a_failure_that_cannot_be_marked_still_shows() {
+        let (_folder, core, _) = set_up();
+        let full = "CREATE TRIGGER full BEFORE INSERT ON app_meta \
+                    BEGIN SELECT RAISE(ABORT, 'full'); END";
+        core.db().execute_batch(full).unwrap();
+        core.backup();
+        assert!(core.backup_state(&core.db()).unwrap().0);
+        core.db().execute_batch("DROP TRIGGER full").unwrap();
+        core.backup();
+        assert!(!core.backup_state(&core.db()).unwrap().0);
     }
 
     #[test]

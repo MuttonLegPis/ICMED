@@ -3,7 +3,7 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::AtomicBool},
     thread,
     time::{Duration, Instant},
 };
@@ -62,6 +62,8 @@ pub struct ClinicCore {
     sync: Mutex<SyncMemory>,
     /// India's date of the last backup attempt of this run.
     pub(crate) backup_day: Mutex<String>,
+    /// Whether that attempt failed.
+    pub(crate) backup_failed: AtomicBool,
 }
 
 /// Lives in memory only, so it ends when the app closes (D-10).
@@ -182,6 +184,7 @@ impl ClinicCore {
             session: Mutex::default(),
             sync: Mutex::default(),
             backup_day: Mutex::default(),
+            backup_failed: AtomicBool::default(),
         })
     }
 
