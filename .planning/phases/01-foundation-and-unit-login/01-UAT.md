@@ -49,14 +49,15 @@ note: reported passed by the user on HEAD, after the WR-05 worker fix (5f5bcb7) 
 
 ### 9. On a Windows 11 build from HEAD, check offline login: wrong password refused, right password opens Home with the unit in the header, recovery code opens with its notice and the password still works afterwards, and login is asked again on reopen
 expected: The same results as UAT 2 and 5
-result: [pending]
+result: pass
+note: reported passed by the user on a Windows 11 build from HEAD.
 
 ## Summary
 
 total: 9
-passed: 8
+passed: 9
 issues: 0
-pending: 1
+pending: 0
 skipped: 0
 blocked: 0
 
