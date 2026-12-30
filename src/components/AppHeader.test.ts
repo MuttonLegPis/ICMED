@@ -498,3 +498,44 @@ test('Trash and Settings stand after Search, and are disabled while a patient fo
   for (const other of others) expect(other.attributes('disabled')).toBe('')
   saving.value = false
 })
+
+test('the unit name and the three buttons come first, then the sync group', async () => {
+  const header = await show(adapterWith())
+  expect([...header.get('header').element.children].map((c) => c.className)).toEqual(['unit', 'buttons', 'sync'])
+  expect(header.findAll('header button').map((b) => b.text())).toEqual(['Search', 'Trash', 'Settings', 'Sync Now'])
+})
+
+test('the measured height goes into --header-height, and the next header takes over', async () => {
+  const observers: { resized: () => void; watched?: Element; disconnect: () => void }[] = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      watched?: Element
+      disconnect = vi.fn()
+      constructor(public resized: () => void) {
+        observers.push(this)
+      }
+      observe(target: Element) {
+        this.watched = target
+      }
+    },
+  )
+  const height = () => document.documentElement.style.getPropertyValue('--header-height')
+  const tall = async (px: number) => {
+    const header = await show(adapterWith())
+    const observer = observers.at(-1)!
+    expect(observer.watched).toBe(header.get('header').element)
+    Object.defineProperty(observer.watched, 'offsetHeight', { value: px })
+    observer.resized()
+    return { header, observer }
+  }
+  const first = await tall(96)
+  expect(height()).toBe('96px')
+  await tall(48)
+  // The next screen's header mounts first, so leaving clears nothing.
+  first.header.unmount()
+  expect(first.observer.disconnect).toHaveBeenCalled()
+  expect(height()).toBe('48px')
+  document.documentElement.style.removeProperty('--header-height')
+  vi.unstubAllGlobals()
+})
