@@ -19,6 +19,7 @@ pub mod meta_key {
     pub const SETUP_COMPLETE: &str = "setup_complete";
     pub const PULL_CURSOR: &str = "pull_cursor";
     pub const PASSWORD_INVALIDATED: &str = "password_invalidated";
+    pub const BACKUP_FAILED: &str = "backup_failed";
 }
 
 pub fn open_db(path: &Path) -> Result<Connection, CoreError> {

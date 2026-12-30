@@ -357,14 +357,21 @@ async function reopen() {
   await logIn()
 }
 
-function rowsOf(id) {
-  const db = new DatabaseSync(join(localAppData, id, 'clinic.db'), { readOnly: true })
+function rowsIn(path) {
+  const db = new DatabaseSync(path, { readOnly: true })
   try {
     return Object.fromEntries(TABLES.map((table) => [table, db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()]))
   } finally {
     db.close()
   }
 }
+
+const rowsOf = (id) => rowsIn(join(localAppData, id, 'clinic.db'))
+
+// The first copy's backup of today, named with India's date.
+const todaysBackup = () =>
+  join(localAppData, DEV_ID, 'backups', `clinic-${new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)}.db`)
+const backedUp = (word) => existsSync(todaysBackup()) && rowsIn(todaysBackup()).visits.some((v) => v.complain?.includes(word))
 
 // The stored complaint of that same visit.
 const noteOf = (id) => rowsOf(id).visits.find((v) => v.complain?.includes(NOTE))?.complain ?? ''
@@ -562,8 +569,12 @@ try {
   ws.close()
   await stop(app)
   await worker.stop()
+  // Removed, so that only the next start can have written the one found below.
+  await rm(todaysBackup(), { force: true })
   ;({ app, ws } = await open())
   await waitFor(ws, 'Log in to Vasna')
+  // Nothing was closed and nobody has logged in.
+  await until('a backup written at the start', () => backedUp(NOTE))
 
   step('a wrong password is refused offline')
   await type(ws, 'input[type=password]', `${password}x`)
@@ -780,6 +791,7 @@ try {
   await press(ws, 'Done')
   await closesByItself()
   if (!(await pulled()).some((c) => c.row.complain?.includes('lastword'))) throw new Error('the Worker does not have the last word')
+  if (!backedUp('lastword')) throw new Error(`${todaysBackup()} does not have the last word`)
 
   step('6. Vasna started again beside Vadodara: both databases hold the same rows, all sent')
   await reopen()
