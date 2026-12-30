@@ -76,6 +76,26 @@ pub struct SearchResults {
     pub more: usize,
 }
 
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum CaseFileSort {
+    Name,
+    Code,
+    LastVisit,
+    Unit,
+}
+
+/// Which page of the case files, in what order.
+#[derive(Deserialize)]
+pub struct CaseFileQuery {
+    /// The registering unit. None means both.
+    pub unit: Option<String>,
+    pub sort: CaseFileSort,
+    pub descending: bool,
+    pub offset: u32,
+    pub limit: u32,
+}
+
 /// The newest visit, of either unit, in the case file `c` of the query around it.
 const LAST_VISIT: &str = "(SELECT max(v.visit_date) FROM visits v \
      WHERE v.case_file_id = c.id AND v.deleted_at IS NULL)";
@@ -638,6 +658,11 @@ impl ClinicCore {
         })
     }
 
+    /// One page of all case files.
+    pub fn list_case_files(&self, _query: &CaseFileQuery) -> Result<Vec<CaseFileRow>, CoreError> {
+        Ok(Vec::new())
+    }
+
     /// Patients of either unit who may be the one being registered. It only reads.
     pub fn find_patient_matches(
         &self,
@@ -1091,6 +1116,14 @@ mod tests {
         assert_eq!(code(core.list_recent_patients(0, 50)), "internal");
         assert_eq!(code(core.find_patient_by_code("1")), "internal");
         assert_eq!(code(core.search_patients("1")), "internal");
+        let list = CaseFileQuery {
+            unit: None,
+            sort: CaseFileSort::Name,
+            descending: false,
+            offset: 0,
+            limit: 50,
+        };
+        assert_eq!(code(core.list_case_files(&list)), "internal");
         assert_eq!(
             code(core.find_patient_matches("Test Patient", "")),
             "internal"
@@ -1942,6 +1975,265 @@ mod tests {
         assert_eq!(top(), (few, more + 1));
     }
 
+    /// The ids of one page of the case file list.
+    fn files(core: &ClinicCore, sort: CaseFileSort, descending: bool) -> Vec<String> {
+        page(core, None, sort, descending, 0, 50)
+            .into_iter()
+            .map(|row| row.patient.id)
+            .collect()
+    }
+
+    fn page(
+        core: &ClinicCore,
+        unit: Option<&str>,
+        sort: CaseFileSort,
+        descending: bool,
+        offset: u32,
+        limit: u32,
+    ) -> Vec<CaseFileRow> {
+        core.list_case_files(&CaseFileQuery {
+            unit: unit.map(Into::into),
+            sort,
+            descending,
+            offset,
+            limit,
+        })
+        .unwrap()
+    }
+
+    const SORTS: [CaseFileSort; 4] = [
+        CaseFileSort::Name,
+        CaseFileSort::Code,
+        CaseFileSort::LastVisit,
+        CaseFileSort::Unit,
+    ];
+
+    #[test]
+    fn case_files_sort_by_the_india_date_of_the_last_visit_or_registration() {
+        let (_folder, core) = pc("vasna");
+        for (id, code) in [
+            ("late", "VAS-0001"),
+            ("next-day", "VAS-0002"),
+            ("early", "VAS-0003"),
+            ("registered", "VAS-0004"),
+            ("neither", "VAS-0005"),
+            ("trashed-visit", "VAS-0006"),
+        ] {
+            insert(&core, id, Some(code), false);
+        }
+        // 18:29 and 18:31 UTC are two days in India.
+        visit(&core, "late", "2026-12-10T18:29:00.000Z");
+        visit(&core, "next-day", "2026-12-10T18:31:00.000Z");
+        visit(&core, "early", "2026-12-10T01:00:00.000Z");
+        case_file(&core, "registered", "2026-12-12");
+        visit(&core, "trashed-visit", "2026-12-01T05:00:00.000Z");
+        visit(&core, "trashed-visit", "2026-12-20T05:00:00.000Z");
+        sql(
+            &core,
+            "UPDATE visits SET deleted_at = 't', clinic_id = 'vadodara' \
+             WHERE visit_date = '2026-12-20T05:00:00.000Z'",
+        );
+        // late and early are one day, so the code decides, not the time.
+        assert_eq!(
+            files(&core, CaseFileSort::LastVisit, true),
+            [
+                "registered",
+                "next-day",
+                "late",
+                "early",
+                "trashed-visit",
+                "neither"
+            ]
+        );
+        assert_eq!(
+            files(&core, CaseFileSort::LastVisit, false),
+            [
+                "neither",
+                "trashed-visit",
+                "late",
+                "early",
+                "next-day",
+                "registered"
+            ]
+        );
+        let rows = page(&core, None, CaseFileSort::LastVisit, true, 1, 1);
+        assert_eq!(
+            rows[0].last_visit.as_deref(),
+            Some("2026-12-10T18:31:00.000Z")
+        );
+    }
+
+    #[test]
+    fn case_files_sort_by_name_code_and_unit_both_ways() {
+        let (_folder, core) = pc("vasna");
+        for (id, code, name) in [
+            ("asha-2", "VAS-10000", "asha"),
+            ("asha-1", "VAS-9999", "Asha"),
+            ("bina", "VAS-0003", "bina"),
+            ("chetan", "VAD-0005", "Chetan"),
+            ("gujarati-ka", "VAD-0006", "કમલ"),
+            ("gujarati-ra", "VAD-0001", "રમેશ"),
+        ] {
+            insert(&core, id, Some(code), false);
+            sql(
+                &core,
+                &format!("UPDATE patients SET full_name = '{name}' WHERE id = '{id}'"),
+            );
+        }
+        sql(
+            &core,
+            "UPDATE patients SET clinic_id = 'vadodara' WHERE patient_code LIKE 'VAD%'",
+        );
+        visit(&core, "bina", "2026-12-02T05:00:00.000Z");
+        visit(&core, "asha-2", "2026-12-03T05:00:00.000Z");
+        visit(&core, "gujarati-ka", "2026-12-04T05:00:00.000Z");
+        let names = [
+            "asha-1",
+            "asha-2",
+            "bina",
+            "chetan",
+            "gujarati-ka",
+            "gujarati-ra",
+        ];
+        assert_eq!(files(&core, CaseFileSort::Name, false), names);
+        // The two of one name keep their code order.
+        assert_eq!(
+            files(&core, CaseFileSort::Name, true),
+            [
+                "gujarati-ra",
+                "gujarati-ka",
+                "chetan",
+                "bina",
+                "asha-1",
+                "asha-2"
+            ]
+        );
+        assert_eq!(
+            files(&core, CaseFileSort::Code, false),
+            [
+                "gujarati-ra",
+                "chetan",
+                "gujarati-ka",
+                "bina",
+                "asha-1",
+                "asha-2"
+            ]
+        );
+        assert_eq!(
+            files(&core, CaseFileSort::Code, true),
+            [
+                "asha-2",
+                "asha-1",
+                "bina",
+                "gujarati-ka",
+                "chetan",
+                "gujarati-ra"
+            ]
+        );
+        // Within a unit the newest last visit stays first.
+        assert_eq!(
+            files(&core, CaseFileSort::Unit, false),
+            [
+                "gujarati-ka",
+                "gujarati-ra",
+                "chetan",
+                "asha-2",
+                "bina",
+                "asha-1"
+            ]
+        );
+        assert_eq!(
+            files(&core, CaseFileSort::Unit, true),
+            [
+                "asha-2",
+                "bina",
+                "asha-1",
+                "gujarati-ka",
+                "gujarati-ra",
+                "chetan"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_unit_filter_is_the_registering_unit() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "vasna", Some("VAS-0001"), false);
+        insert(&core, "vadodara", Some("VAD-0001"), false);
+        sql(
+            &core,
+            "UPDATE patients SET clinic_id = 'vadodara' WHERE id = 'vadodara'",
+        );
+        visit(&core, "vasna", "2026-12-02T05:00:00.000Z");
+        sql(&core, "UPDATE visits SET clinic_id = 'vadodara'");
+        let of = |unit| -> Vec<(String, Option<String>)> {
+            page(&core, unit, CaseFileSort::Code, false, 0, 50)
+                .into_iter()
+                .map(|row| (row.patient.id, row.last_visit))
+                .collect()
+        };
+        let vasna = ("vasna".into(), Some("2026-12-02T05:00:00.000Z".into()));
+        let vadodara = ("vadodara".into(), None);
+        assert_eq!(of(Some("vasna")), std::slice::from_ref(&vasna));
+        assert_eq!(of(Some("vadodara")), std::slice::from_ref(&vadodara));
+        assert_eq!(of(None), [vadodara, vasna]);
+        assert!(of(Some("x' OR 1=1")).is_empty());
+    }
+
+    #[test]
+    fn trashed_patients_are_not_listed_and_one_without_case_file_or_code_is() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "pulled", Some("VAS-0001"), false);
+        insert(&core, "no-code", None, false);
+        insert(&core, "trashed", Some("VAS-0002"), true);
+        for sort in SORTS {
+            let mut ids = files(&core, sort, false);
+            ids.sort();
+            assert_eq!(ids, ["no-code", "pulled"]);
+        }
+    }
+
+    #[test]
+    fn two_pages_of_case_files_miss_and_repeat_none_in_any_order() {
+        let (_folder, core) = pc("vasna");
+        for n in 0..60 {
+            // Names, codes, days and units are all shared, across the page boundary.
+            let id = format!("id-{n:02}");
+            let code = format!("VAS-{:04}", n / 4);
+            insert(&core, &id, Some(&code), false);
+            if n % 3 == 0 {
+                visit(&core, &id, "2026-12-02T05:00:00.000Z");
+            }
+        }
+        for sort in SORTS {
+            for descending in [false, true] {
+                let pages = [0, 50].map(|offset| page(&core, None, sort, descending, offset, 50));
+                assert_eq!((pages[0].len(), pages[1].len()), (50, 10));
+                let ids: std::collections::HashSet<_> = pages
+                    .into_iter()
+                    .flatten()
+                    .map(|row| row.patient.id)
+                    .collect();
+                assert_eq!(ids.len(), 60);
+            }
+        }
+    }
+
+    #[test]
+    fn the_page_names_a_sort_and_no_other_is_accepted() {
+        let query = |sort: &str| {
+            serde_json::from_value::<CaseFileQuery>(serde_json::json!({
+                "unit": null, "sort": sort, "descending": true, "offset": 0, "limit": 50
+            }))
+        };
+        for sort in ["name", "code", "lastVisit", "unit"] {
+            assert!(query(sort).is_ok(), "{sort}");
+        }
+        for sort in ["", "last_visit", "Name", "p.id"] {
+            assert!(query(sort).is_err(), "{sort}");
+        }
+    }
+
     /// Small and fixed, so every run times the same invented records.
     struct Invented(u64);
 
@@ -2073,6 +2365,19 @@ mod tests {
             timed(label, || {
                 core.search_patients(typed).unwrap();
             });
+        }
+        for (label, sort) in ["name", "code", "last visit", "unit"]
+            .into_iter()
+            .zip(SORTS)
+        {
+            for (way, descending) in [("up", false), ("down", true)] {
+                for unit in [None, Some("vasna")] {
+                    let of = unit.unwrap_or("both units");
+                    timed(&format!("list by {label}, {way}, {of}"), || {
+                        assert_eq!(page(&core, unit, sort, descending, 0, 50).len(), 50);
+                    });
+                }
+            }
         }
     }
 }

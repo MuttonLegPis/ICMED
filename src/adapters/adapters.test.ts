@@ -1,9 +1,10 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { AdapterError, type AdapterErrorCode } from './DataAdapter'
+import { AdapterError, type AdapterErrorCode, type CaseFileSort } from './DataAdapter'
 import { DesktopSqliteAdapter } from './desktop'
 import { createAdapter } from './index'
 import { MemoryAdapter } from './memory'
+import type { ClinicId } from '../types/session'
 
 afterEach(() => {
   clearMocks()
@@ -122,6 +123,23 @@ describe('MemoryAdapter', () => {
     expect((await adapter.searchPatients('shilpa')).patients.map((p) => p.lastVisit?.slice(0, 10) ?? null)).toEqual(
       expect.arrayContaining(['2026-12-01', null]),
     )
+  })
+
+  test('lists case files by the four keys, from one unit or both, a page at a time', async () => {
+    const adapter = new MemoryAdapter()
+    const add = (fullName: string) => adapter.registerPatient({ fullName, gender: 'female', age: null, phone: '', address: '' })
+    const bina = await add('bina')
+    await add('Asha')
+    adapter.saved.patients.push({ ...(await adapter.getPatient(bina)), id: 'vad', clinicId: 'vadodara', patientCode: 'VAD-0001', fullName: 'Chetan' })
+    await adapter.saveVisit({ id: 'v1', patientId: bina, date: '2099-01-01', complain: 'a', treatment: '', footnote: '' })
+    const names = async (sort: CaseFileSort, descending = false, unit: ClinicId | null = null, offset = 0) =>
+      (await adapter.listCaseFiles({ unit, sort, descending, offset, limit: 2 })).map((p) => p.fullName)
+    expect(await names('lastVisit', true)).toEqual(['bina', 'Chetan'])
+    expect(await names('lastVisit', true, null, 2)).toEqual(['Asha'])
+    expect(await names('name')).toEqual(['Asha', 'bina'])
+    expect(await names('code', true)).toEqual(['Asha', 'bina'])
+    expect(await names('unit')).toEqual(['Chetan', 'bina'])
+    expect(await names('name', false, 'vadodara')).toEqual(['Chetan'])
   })
 
   test('forced errors and emitted states reach the caller', async () => {
