@@ -7,7 +7,8 @@ const stack: object[] = []
 import { onMounted, onUnmounted, ref, useId } from 'vue'
 
 // A hand-made modal: jsdom support for the native dialog element is limited.
-defineProps<{ title: string }>()
+// top: held near the top of the window, so what is above growing content does not move.
+defineProps<{ title: string; top?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const titleId = useId()
@@ -54,7 +55,7 @@ onUnmounted(() => {
 <template>
   <!-- A backdrop click does nothing, so typed input is not lost. -->
   <div class="backdrop" @mousedown.self.prevent>
-    <div ref="dialog" class="dialog" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
+    <div ref="dialog" class="dialog" :class="{ top }" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
       <h2 :id="titleId">{{ title }}</h2>
       <slot />
     </div>
@@ -85,5 +86,10 @@ onUnmounted(() => {
   padding: var(--space-xl);
   background: var(--color-dominant);
   border-radius: var(--radius-card);
+}
+
+/* With the backdrop's padding this is --space-xl from the top of the window. */
+.top {
+  margin-top: calc(var(--space-xl) - var(--space-md));
 }
 </style>
