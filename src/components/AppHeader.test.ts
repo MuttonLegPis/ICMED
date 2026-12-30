@@ -448,7 +448,7 @@ describe('the password without closing the app', () => {
     await flushPromises()
 
     expect(app.find('[role="dialog"]').exists()).toBe(false)
-    expect(app.find('.notice').text()).not.toContain('Not syncing')
+    expect(app.find('.notice').exists()).toBe(false)
     expect(cycle).toHaveBeenCalledOnce()
     expect(document.activeElement).toBe(enter.element)
     expect(enter.text()).toBe('Sync Now')

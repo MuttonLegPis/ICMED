@@ -4,6 +4,7 @@ import { useAdapter } from '../adapters/DataAdapter'
 import { changes } from '../messages'
 import AppButton from './AppButton.vue'
 import NoticeBanner from './NoticeBanner.vue'
+import PasswordDialog from './PasswordDialog.vue'
 import { useSession } from '../session'
 import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES, type ClinicId, type Notice } from '../types/session'
@@ -64,6 +65,19 @@ async function syncNow() {
   pressing.value = false
 }
 
+// Without a password the same button asks for it (D-02).
+const asking = ref(false)
+
+function press() {
+  if (notice.value) asking.value = true
+  else void syncNow()
+}
+
+function unlocked() {
+  asking.value = false
+  void syncNow()
+}
+
 const state = computed(() => (pressing.value ? 'syncing' : status.value?.state))
 // Only these two are announced; the others change all day.
 const announced = computed(() => state.value === 'offline' || state.value === 'notSyncing')
@@ -93,7 +107,7 @@ const refused = computed(() => {
   return {
     name,
     before: `Not synced: ${others.length ? 'records' : 'a record'} for `,
-    after: `${others.length ? ` and ${others.length} more` : ''}. Sync Now tries again.`,
+    after: `${others.length ? ` and ${others.length} more` : ''}.${notice.value ? '' : ' Sync Now tries again.'}`,
   }
 })
 </script>
@@ -117,11 +131,15 @@ const refused = computed(() => {
       <span v-if="state && !announced && !(refused && state === 'synced')" class="state" :class="state">
         <span class="dot" aria-hidden="true" />{{ text }}
       </span>
-      <AppButton v-if="status" variant="secondary" @click="syncNow">Sync Now</AppButton>
+      <AppButton v-if="status" variant="secondary" @click="press">
+        {{ notice ? 'Enter password' : 'Sync Now' }}
+      </AppButton>
     </div>
   </header>
   <!-- Not in the header, so they scroll away with the page. -->
   <NoticeBanner v-for="banner in banners" :key="String(banner)">{{ banner }}</NoticeBanner>
+  <!-- Not in the header either: its stacking level would leave the patient bar over the dialog. -->
+  <PasswordDialog v-if="asking" :unit="UNIT_NAMES[clinicId]" @close="asking = false" @unlocked="unlocked" />
 </template>
 
 <style scoped>
