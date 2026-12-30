@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 05
 current_phase_name: Finding and Navigating
-status: planned
-stopped_at: Phase 5 UI-SPEC approved
-last_updated: "2026-12-30T14:11:37.025Z"
+status: executing
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-12-30T14:28:24.944Z"
 last_activity: 2026-12-30
-last_activity_desc: Phase 3 complete, transitioned to Phase 4
-state_head: 21e841b62eb58a65341bab26511ed490332975af
+last_activity_desc: Phase 05 execution started
+state_head: 2c04ebc9b6c8807cc0b25ff3bab9870ec07b93d4
 progress:
   total_phases: 6
   completed_phases: 3
   total_plans: 37
-  completed_plans: 30
+  completed_plans: 31
 milestone_name: milestone
 ---
 
@@ -24,14 +24,14 @@ milestone_name: milestone
 See: .planning/PROJECT.md (updated 2026-12-30)
 
 **Core value:** The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
-**Current focus:** Phase 4 — Cross-Unit Sync
+**Current focus:** Phase 05 — Finding and Navigating
 
 ## Current Position
 
-Phase: 05 (Finding and Navigating) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-30 — Phase 3 complete, transitioned to Phase 4
+Phase: 05 (Finding and Navigating) — EXECUTING
+Plan: 2 of 7
+Status: In progress
+Last activity: 2026-12-30 — Phase 05 execution started
 
 Progress: [███████░░░] 67%
 
@@ -83,6 +83,7 @@ Progress: [███████░░░] 67%
 | Phase 03 P03 | 2min | 2 tasks | 4 files |
 | Phase 03 P04 | 6min | 3 tasks | 12 files |
 | Phase 03 P05 | 8 min | 3 tasks | 9 files |
+| Phase 05 P01 | 13 min | 2 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -141,6 +142,9 @@ Recent decisions affecting current work:
 - [Phase 03]: Leaving the page and closing the window share one question and one pending answer, registered once in App.vue
 - [Phase 03]: A visit date must be exactly 10 characters as well as in range, because a six-digit year passes the string comparison
 - [Phase 03]: Checklist steps that write visits use the development build and a local Worker, never the installed app
+- [Phase 05]: LAST_VISIT is a subquery correlated on the case file alias c, so the list of 05-03 can select it directly
+- [Phase 05]: The window's X closes the search pop-up before asking, so the unsaved-visit question is never hidden under it
+- [Phase 05]: The routed view is keyed by path, and a screen with unsaved text passes one guard to both onBeforeRouteLeave and onBeforeRouteUpdate
 
 ### Pending Todos
 
@@ -175,6 +179,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-12-30T13:25:41.901Z
-Stopped at: Phase 5 UI-SPEC approved
-Resume file: .planning/phases/05-finding-and-navigating/05-UI-SPEC.md
+Last session: 2026-12-30T14:28:24.349Z
+Stopped at: Completed 05-01-PLAN.md
+Resume file: None
