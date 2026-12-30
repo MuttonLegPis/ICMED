@@ -213,6 +213,7 @@ pub async fn sync_now(
     state: State<'_, AppState>,
 ) -> Result<SyncStatus, CommandError> {
     blocking(core(&state)?, move |core| {
+        core.retry_refused();
         cycle(&app, core);
         core.sync_status()
     })

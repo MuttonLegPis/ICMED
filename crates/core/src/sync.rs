@@ -1,6 +1,10 @@
-use std::time::Instant;
+use std::{
+    collections::{BTreeMap, HashMap, VecDeque},
+    time::{Duration, Instant},
+};
 
-use rusqlite::{Connection, ToSql, params, params_from_iter, types::ValueRef};
+use chrono::{DateTime, TimeDelta, Utc};
+use rusqlite::{Connection, OptionalExtension, ToSql, params, params_from_iter, types::ValueRef};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -13,6 +17,10 @@ use crate::{
 // The Worker takes 25 rows and 1 MB. Full pushes of 25 reached its CPU limit, so stay below.
 const BATCH_ROWS: usize = 10;
 const BATCH_BYTES: usize = 512 * 1024;
+// A refused row is tried again after this long, which keeps resending within the daily quota.
+const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
+// This many single rows in a row with a server fault end a push pass: the server is failing.
+const FAULTS_END_A_PASS: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,7 +31,7 @@ pub enum SyncState {
     NotSyncing,
 }
 
-/// How sync stands. No Debug: it will hold patient names.
+/// How sync stands. No Debug: it holds patient names.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncStatus {
@@ -48,16 +56,51 @@ pub(crate) struct SyncMemory {
     last: Option<SyncState>,
     synced_at: Option<Instant>,
     revision: u64,
+    /// Rows the server will not take, blamed and named (D-03).
+    refused: HashMap<RowKey, Refused>,
+    /// Rows that got a server fault while nothing got through, so none is blamed: each with its
+    /// `updated_at`. They are tried last and alone, and one that fails again goes to the back.
+    aside: Vec<(RowKey, String)>,
+    clock_wrong: bool,
+}
+
+/// A row's table and id.
+type RowKey = (&'static str, String);
+
+/// The version the server refused, and when to try it again.
+struct Refused {
+    updated_at: String,
+    again: Instant,
+}
+
+impl Refused {
+    fn new(updated_at: &str) -> Self {
+        Self {
+            updated_at: updated_at.to_owned(),
+            again: Instant::now() + RETRY_AFTER,
+        }
+    }
+}
+
+/// Whether the PC's clock is more than 2 minutes from the server's, taken against the middle of
+/// the request. None if the server's time cannot be read.
+fn clock_off(sent: DateTime<Utc>, received: DateTime<Utc>, server: &str) -> Option<bool> {
+    let server = DateTime::parse_from_rfc3339(server).ok()?.to_utc();
+    let middle = sent + (received - sent) / 2;
+    Some((server - middle).abs() > TimeDelta::minutes(2))
 }
 
 impl ClinicCore {
-    /// Fails on a locked app: the status will hold patient names.
+    /// Fails on a locked app: the status holds patient names.
     pub fn sync_status(&self) -> Result<SyncStatus, CoreError> {
         let can_sync = self.has_password()?;
-        let unsent = count_pending(&self.db())?;
-        // Every unsent row, until there are refused rows to take off.
-        let waiting = unsent;
-        let memory = self.sync_memory();
+        let db = self.db();
+        let unsent = count_pending(&db)?;
+        let mut memory = self.sync_memory();
+        let refused = refused_patients(&db, &mut memory.refused)?;
+        drop(db);
+        // What is left in `refused` is pending, so it is part of `unsent`.
+        let waiting = unsent - memory.refused.len() as u64;
         let state = match memory.last {
             _ if !can_sync => SyncState::NotSyncing,
             // Never Synced while a row is still on its way: the doctor stops looking.
@@ -70,10 +113,25 @@ impl ClinicCore {
             waiting,
             unsent,
             seconds_since_sync: memory.synced_at.map(|at| at.elapsed().as_secs()),
-            refused: Vec::new(),
-            clock_wrong: false,
+            refused,
+            clock_wrong: memory.clock_wrong,
             revision: memory.revision,
         })
+    }
+
+    /// Every refused row is due again.
+    pub fn retry_refused(&self) {
+        let now = Instant::now();
+        for row in self.sync_memory().refused.values_mut() {
+            row.again = now;
+        }
+    }
+
+    /// Compares the server's time in an answer with the PC's clock (D-07). Nothing is corrected.
+    pub(crate) fn note_clock(&self, sent: DateTime<Utc>, server_time: &str) {
+        if let Some(wrong) = clock_off(sent, Utc::now(), server_time) {
+            self.sync_memory().clock_wrong = wrong;
+        }
     }
 
     /// One cycle: sends the rows that are pending now, then pulls what is new. A cycle that
@@ -123,32 +181,189 @@ impl ClinicCore {
         memory.last = Some(last);
     }
 
-    /// The outer error is this PC's, the inner one the server's.
+    /// The outer error is this PC's, the inner one the server's: the first of the two passes.
     fn exchange(&self, token: &Secret) -> Result<Result<(), ServerError>, CoreError> {
-        let pending = read_pending(&self.db())?;
-        let mut rows = pending.as_slice();
-        while !rows.is_empty() {
-            let (batch, rest) = rows.split_at(batch_len(rows));
-            match self.server.push(token.expose(), batch) {
-                Ok(result) => {
-                    settle(&mut self.db(), batch, &result)?;
-                    if !result.rejected.is_empty() {
-                        self.sync_memory().revision += 1;
-                    }
-                }
-                Err(error) => return Ok(Err(error)),
-            }
-            rows = rest;
+        let pushed = self.push_pending(token)?;
+        if matches!(
+            pushed,
+            Err(ServerError::Unreachable | ServerError::Unauthorized)
+        ) {
+            return Ok(pushed);
         }
         let cursor = meta_get(&self.db(), meta_key::PULL_CURSOR)?;
         let since = cursor.and_then(|c| c.parse().ok()).unwrap_or(0);
         // Our own pushed rows come back too: a view compares before it says anything changed.
-        self.download(token.expose(), since, |rows| {
+        let pulled = self.download(token.expose(), since, |rows| {
             if rows > 0 {
                 self.sync_memory().revision += 1;
             }
-        })
+        })?;
+        Ok(pushed.and(pulled))
     }
+
+    /// Sends what is due. A batch that fails is sent again row by row, so that one bad row does
+    /// not stop the others. No answer or a 401 ends the pass at once; any other fault is given
+    /// only if nothing got through.
+    fn push_pending(&self, token: &Secret) -> Result<Result<(), ServerError>, CoreError> {
+        let pending = read_pending(&self.db())?;
+        let (batched, alone) = split(&mut self.sync_memory(), pending);
+        let mut queue = VecDeque::new();
+        let mut rows = batched.as_slice();
+        while !rows.is_empty() {
+            let (batch, rest) = rows.split_at(batch_len(rows));
+            queue.push_back(batch);
+            rows = rest;
+        }
+        queue.extend(alone.chunks(1));
+
+        let (mut through, mut faults) = (false, 0);
+        // Single rows that got a server fault in this pass, not yet blamed.
+        let mut failed = Vec::new();
+        let (mut fault, mut ended) = (None, None);
+        while faults < FAULTS_END_A_PASS
+            && let Some(batch) = queue.pop_front()
+        {
+            match self.server.push(token.expose(), batch) {
+                Ok(result) => {
+                    settle(&mut self.db(), batch, &result)?;
+                    let mut memory = self.sync_memory();
+                    for change in batch {
+                        let (table, id, _) = parts(change);
+                        let key = (table, id.to_owned());
+                        memory.refused.remove(&key);
+                        memory.aside.retain(|(other, _)| *other != key);
+                    }
+                    if !result.rejected.is_empty() {
+                        memory.revision += 1;
+                    }
+                    (through, faults) = (true, 0);
+                }
+                Err(error @ (ServerError::Unreachable | ServerError::Unauthorized)) => {
+                    ended = Some(error);
+                    break;
+                }
+                Err(_) if batch.len() > 1 => {
+                    for row in batch.chunks(1).rev() {
+                        queue.push_front(row);
+                    }
+                }
+                Err(error) => {
+                    let (table, id, updated_at) = parts(&batch[0]);
+                    let key = (table, id.to_owned());
+                    let mut memory = self.sync_memory();
+                    memory.aside.retain(|(other, _)| *other != key);
+                    // A row that is already named stays named, whatever it gets now.
+                    if error == ServerError::Refused || memory.refused.contains_key(&key) {
+                        memory.refused.insert(key, Refused::new(updated_at));
+                    } else {
+                        failed.push((key, updated_at.to_owned()));
+                        fault = Some(error);
+                    }
+                    faults = if error == ServerError::Refused {
+                        0
+                    } else {
+                        faults + 1
+                    };
+                }
+            }
+        }
+
+        let mut memory = self.sync_memory();
+        if ended.is_none() && through {
+            // The server works, so it is these rows it cannot take.
+            for (key, updated_at) in failed {
+                memory.refused.insert(key, Refused::new(&updated_at));
+            }
+            return Ok(Ok(()));
+        }
+        memory.aside.extend(failed);
+        Ok(ended.or(fault).map_or(Ok(()), Err))
+    }
+}
+
+/// A row's table, id and `updated_at`. The table is a literal from here, so it may go into SQL.
+fn parts(change: &Change) -> (&'static str, &str, &str) {
+    match change {
+        Change::Patients { row, .. } => ("patients", &row.id, &row.updated_at),
+        Change::CaseFiles { row, .. } => ("case_files", &row.id, &row.updated_at),
+        Change::Visits { row, .. } => ("visits", &row.id, &row.updated_at),
+    }
+}
+
+/// The pending rows for the batches, and those that go alone after them: refused ones that were
+/// edited or are due, then the ones set aside. Forgets what is no longer pending.
+fn split(memory: &mut SyncMemory, pending: Vec<Change>) -> (Vec<Change>, Vec<Change>) {
+    let stamps: HashMap<RowKey, &str> = pending
+        .iter()
+        .map(|change| {
+            let (table, id, updated_at) = parts(change);
+            ((table, id.to_owned()), updated_at)
+        })
+        .collect();
+    memory.refused.retain(|key, _| stamps.contains_key(key));
+    memory
+        .aside
+        .retain(|(key, updated_at)| stamps.get(key) == Some(&updated_at.as_str()));
+    let places: HashMap<&RowKey, usize> = memory
+        .aside
+        .iter()
+        .enumerate()
+        .map(|(place, (key, _))| (key, place))
+        .collect();
+
+    let now = Instant::now();
+    let (mut batched, mut alone, mut aside) = (Vec::new(), Vec::new(), Vec::new());
+    for change in pending {
+        let (table, id, updated_at) = parts(&change);
+        let key = (table, id.to_owned());
+        if let Some(row) = memory.refused.get(&key) {
+            if row.updated_at != updated_at || row.again <= now {
+                alone.push(change);
+            }
+        } else if let Some(&place) = places.get(&key) {
+            aside.push((place, change));
+        } else {
+            batched.push(change);
+        }
+    }
+    aside.sort_by_key(|(place, _)| *place);
+    alone.extend(aside.into_iter().map(|(_, change)| change));
+    (batched, alone)
+}
+
+/// The patients of the refused rows, each patient once. Rows that are no longer pending are
+/// forgotten.
+fn refused_patients(
+    c: &Connection,
+    refused: &mut HashMap<RowKey, Refused>,
+) -> Result<Vec<String>, CoreError> {
+    let mut patients = BTreeMap::new();
+    let mut gone = Vec::new();
+    for key @ (table, id) in refused.keys() {
+        let from = match *table {
+            "patients" => "patients x LEFT JOIN patients p ON p.id = x.id",
+            "case_files" => "case_files x LEFT JOIN patients p ON p.id = x.patient_id",
+            _ => {
+                "visits x LEFT JOIN case_files f ON f.id = x.case_file_id \
+                 LEFT JOIN patients p ON p.id = f.patient_id"
+            }
+        };
+        let sql = format!(
+            "SELECT p.id, p.full_name FROM {from} WHERE x.id = ?1 AND x.sync_status = 'pending'"
+        );
+        let found: Option<(Option<String>, Option<String>)> = c
+            .query_row(&sql, [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        match found {
+            // A row whose patient is not here is refused all the same, without a name.
+            Some((patient, name)) => patients.extend(patient.zip(name)),
+            None => gone.push(key.clone()),
+        }
+    }
+    for key in gone {
+        refused.remove(&key);
+    }
+    Ok(patients.into_values().collect())
 }
 
 /// Every unsent row, parents first, oldest edit first.
@@ -194,15 +409,11 @@ fn settle(c: &mut Connection, batch: &[Change], result: &PushResult) -> Result<(
     let tx = c.transaction()?;
     // The names that go into SQL are the batch's own, never the server's.
     for change in batch {
-        let (table, id, updated_at) = match change {
-            Change::Patients { row, .. } => ("patients", &row.id, &row.updated_at),
-            Change::CaseFiles { row, .. } => ("case_files", &row.id, &row.updated_at),
-            Change::Visits { row, .. } => ("visits", &row.id, &row.updated_at),
-        };
+        let (table, id, updated_at) = parts(change);
         if result
             .accepted
             .iter()
-            .any(|a| a.table == table && a.id == *id)
+            .any(|a| a.table == table && a.id == id)
         {
             let sql = format!(
                 "UPDATE {table} SET sync_status = 'synced' WHERE id = ?1 AND updated_at = ?2"

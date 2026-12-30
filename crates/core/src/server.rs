@@ -71,6 +71,8 @@ pub enum ServerError {
     Unreachable,
     #[error("the server gave an unusable answer")]
     Failed,
+    #[error("the server refused the records")]
+    Refused,
 }
 
 /// Blocking calls: never make them, or create the client, on an async runtime thread.
@@ -152,9 +154,13 @@ impl ServerApi for HttpServerApi {
             .timeout(SYNC_TIMEOUT)
             .json(&json!({"changes": changes}));
         let (status, body) = send(request)?;
+        // Only the Worker's own body, so that a proxy page can never blame a record.
         match status {
             200 => parse(&body),
             401 => Err(ServerError::Unauthorized),
+            400 if is_error(&body, "invalid_request") => Err(ServerError::Refused),
+            409 if is_error(&body, "constraint_violation") => Err(ServerError::Refused),
+            413 if is_error(&body, "too_large") => Err(ServerError::Refused),
             _ => Err(ServerError::Failed),
         }
     }
@@ -387,6 +393,33 @@ mod tests {
         ] {
             let (api, _received) = answer(status, r#"{"error":"x"}"#);
             assert_eq!(api.push("tok", &[]).err(), Some(expected), "{status}");
+        }
+    }
+
+    #[test]
+    fn only_the_workers_own_refusal_of_a_push_is_refused() {
+        for (status, code) in [
+            ("400 Bad Request", "invalid_request"),
+            ("409 Conflict", "constraint_violation"),
+            ("413 Payload Too Large", "too_large"),
+        ] {
+            let workers = json!({"error": code}).to_string();
+            for (body, expected) in [
+                (workers.as_str(), ServerError::Refused),
+                (
+                    "<html>Please sign in to the Wi-Fi</html>",
+                    ServerError::Failed,
+                ),
+                (r#"{"error":"x"}"#, ServerError::Failed),
+                ("", ServerError::Failed),
+            ] {
+                let (api, _received) = answer(status, body);
+                assert_eq!(
+                    api.push("tok", &[]).err(),
+                    Some(expected),
+                    "{status} {body}"
+                );
+            }
         }
     }
 

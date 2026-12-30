@@ -9,6 +9,21 @@ fn format(instant: DateTime<Utc>) -> String {
     instant.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
+/// SQL for the stamp of an edit: `new`, or 1 ms after `stored` if that is later. Sync compares
+/// these stamps, so an edit must never look older than the version it replaces.
+macro_rules! newer_stamp {
+    ($new:literal, $stored:literal) => {
+        concat!(
+            "max(",
+            $new,
+            ", coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', ",
+            $stored,
+            ", '+0.001 seconds'), ''))"
+        )
+    };
+}
+pub(crate) use newer_stamp;
+
 /// UTC with milliseconds and a Z. Last-edit-wins compares these as strings.
 pub fn now_utc() -> String {
     format(Utc::now())
@@ -60,6 +75,16 @@ mod tests {
             .map(|c| if c.is_ascii_digit() { '0' } else { c })
             .collect();
         assert_eq!(shape, "0000-00-00T00:00:00.000Z", "{now}");
+    }
+
+    #[test]
+    fn an_edit_in_the_same_millisecond_is_stamped_one_later() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let sql = concat!("SELECT ", newer_stamp!("?1", "?1"));
+        let next: String = c
+            .query_row(sql, ["2026-12-30T10:00:00.000Z"], |r| r.get(0))
+            .unwrap();
+        assert_eq!(next, "2026-12-30T10:00:00.001Z");
     }
 
     #[test]

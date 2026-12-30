@@ -20,6 +20,7 @@ use crate::{
     db::count_pending,
     db::{meta_get, meta_key},
     model::{Change, PullPage, PushResult, RowRef},
+    sync::clock_off,
     time::ist_today,
 };
 
@@ -51,6 +52,10 @@ pub(crate) struct Cloud {
     /// Every pull says there is more, and its cursor stays.
     stuck_cursor: AtomicBool,
     internet: AtomicBool,
+    /// A push that holds one of these ids fails like this.
+    bad: Mutex<Vec<(String, ServerError)>>,
+    /// The time a pull gives as the server's.
+    server_time: Mutex<Option<String>>,
     /// How often the internet was asked for.
     asked: AtomicUsize,
     /// The named call ("login", "push" or "pull") fails like this.
@@ -136,6 +141,13 @@ impl ServerApi for Cloud {
         }
         self.pushes.lock().unwrap().push(log);
         self.check("push")?;
+        let bad = self.bad.lock().unwrap().clone();
+        for change in changes {
+            let value = serde_json::to_value(change).unwrap();
+            if let Some((_, error)) = bad.iter().find(|(id, _)| value["row"]["id"] == id.as_str()) {
+                return Err(*error);
+            }
+        }
         let hold = self.hold.lock().unwrap().take();
         if let Some((arrive, released)) = hold {
             arrive.send(()).unwrap();
@@ -187,8 +199,9 @@ impl ServerApi for Cloud {
                 change
             })
             .collect();
-        let page =
-            json!({"changes": changes, "cursor": cursor, "has_more": has_more, "server_time": "t"});
+        let server_time = self.server_time.lock().unwrap().clone();
+        let page = json!({"changes": changes, "cursor": cursor, "has_more": has_more,
+            "server_time": server_time.unwrap_or_else(|| "t".into())});
         Ok(serde_json::from_value(page).unwrap())
     }
 
@@ -755,4 +768,524 @@ fn sync_status_of_a_locked_app_is_an_error() {
     drop(core);
     let core = ClinicCore::new(folder.db(), cloud.clone()).unwrap();
     assert_eq!(code(core.sync_status()), "internal");
+}
+
+/// Every column of one stored row, `sync_status` among them.
+fn row(core: &ClinicCore, table: &str, id: &str) -> Vec<(String, rusqlite::types::Value)> {
+    let db = core.db();
+    let mut query = db
+        .prepare(&format!("SELECT * FROM {table} WHERE id = ?1"))
+        .unwrap();
+    let names: Vec<String> = query.column_names().map(String::from).collect();
+    query
+        .query_row([id], |r| {
+            names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| Ok((name.clone(), r.get(i)?)))
+                .collect()
+        })
+        .unwrap()
+}
+
+/// The row is the same on both PCs, and neither has anything left to send of it.
+fn assert_same(a: &ClinicCore, b: &ClinicCore, table: &str, id: &str) {
+    let here = row(a, table, id);
+    assert_eq!(here, row(b, table, id), "{table}");
+    let synced = ("sync_status".into(), "synced".to_owned().into());
+    assert!(here.contains(&synced), "{here:?}");
+}
+
+fn stamp(core: &ClinicCore, table: &str, id: &str) -> String {
+    let sql = format!("SELECT updated_at FROM {table} WHERE id = ?1");
+    core.db().query_row(&sql, [id], |r| r.get(0)).unwrap()
+}
+
+fn set_stamp(core: &ClinicCore, table: &str, id: &str, at: &str) {
+    let sql = format!("UPDATE {table} SET updated_at = ?2 WHERE id = ?1");
+    core.db().execute(&sql, [id, at]).unwrap();
+}
+
+fn an_hour_ahead() -> String {
+    (chrono::Utc::now() + chrono::TimeDelta::hours(1))
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+fn rename(core: &ClinicCore, patient_id: &str, name: &str) {
+    let details = PatientInput {
+        full_name: name.into(),
+        gender: "female".into(),
+        age: None,
+        phone: String::new(),
+        address: String::new(),
+    };
+    core.update_patient(patient_id, &details, true).unwrap();
+}
+
+/// Two PCs that both hold one patient with one visit.
+#[allow(clippy::type_complexity)]
+fn shared_visit() -> ((Folder, ClinicCore), (Folder, ClinicCore), String, String) {
+    let (_cloud, vasna, vadodara) = two_pcs();
+    let (patient, id) = written(&vasna.1, "start");
+    cycle(&vasna.1);
+    cycle(&vadodara.1);
+    (vasna, vadodara, patient, id)
+}
+
+#[test]
+fn the_newer_edit_wins_when_the_older_one_uploads_later() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    save(&vasna, &patient, &id, "older edit");
+    save(&vadodara, &patient, &id, "newer edit");
+    cycle(&vadodara);
+    let before = status(&vasna).revision;
+    // Losing is not an error (D-06).
+    cycle(&vasna);
+    assert!(status(&vasna).revision > before);
+    assert_eq!(state(&vasna), SyncState::Synced);
+    assert_eq!(visit(&vasna, &patient).complain, "newer edit");
+    assert_same(&vasna, &vadodara, "visits", &id);
+}
+
+#[test]
+fn the_newer_edit_wins_when_it_uploads_last() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    save(&vadodara, &patient, &id, "older edit");
+    save(&vasna, &patient, &id, "newer edit");
+    cycle(&vadodara);
+    cycle(&vasna);
+    cycle(&vadodara);
+    assert_eq!(visit(&vadodara, &patient).complain, "newer edit");
+    assert_same(&vasna, &vadodara, "visits", &id);
+}
+
+#[test]
+fn edits_with_the_same_time_end_as_the_one_that_reached_the_server_first() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    save(&vasna, &patient, &id, "second to arrive");
+    save(&vadodara, &patient, &id, "first to arrive");
+    let at = an_hour_ahead();
+    set_stamp(&vasna, "visits", &id, &at);
+    set_stamp(&vadodara, "visits", &id, &at);
+    cycle(&vadodara);
+    cycle(&vasna);
+    cycle(&vadodara);
+    assert_eq!(visit(&vasna, &patient).complain, "first to arrive");
+    assert_same(&vasna, &vadodara, "visits", &id);
+}
+
+#[test]
+fn a_save_here_beats_a_pulled_row_stamped_an_hour_ahead() {
+    let ((_a, vasna), (_b, vadodara), patient, id) = shared_visit();
+    // As a PC whose clock is an hour fast writes them.
+    save(&vasna, &patient, &id, "from the fast clock");
+    rename(&vasna, &patient, "Fast Clock");
+    let ahead = an_hour_ahead();
+    set_stamp(&vasna, "visits", &id, &ahead);
+    set_stamp(&vasna, "patients", &patient, &ahead);
+    cycle(&vasna);
+    cycle(&vadodara);
+    assert_eq!(stamp(&vadodara, "visits", &id), ahead);
+
+    save(&vadodara, &patient, &id, "saved here");
+    rename(&vadodara, &patient, "Saved Here");
+    assert!(stamp(&vadodara, "visits", &id) > ahead);
+    assert!(stamp(&vadodara, "patients", &patient) > ahead);
+    cycle(&vadodara);
+    cycle(&vasna);
+    assert_eq!(visit(&vasna, &patient).complain, "saved here");
+    assert_eq!(vasna.get_patient(&patient).unwrap().full_name, "Saved Here");
+    assert_same(&vasna, &vadodara, "visits", &id);
+    assert_same(&vasna, &vadodara, "patients", &patient);
+}
+
+#[test]
+fn a_stored_time_that_cannot_be_read_counts_as_none() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let (patient, id) = written(&core, "note");
+    set_stamp(&core, "visits", &id, "t");
+    set_stamp(&core, "patients", &patient, "t");
+    let before = crate::time::now_utc();
+    save(&core, &patient, &id, "edited");
+    rename(&core, &patient, "Edited");
+    let after = crate::time::now_utc();
+    for at in [
+        stamp(&core, "visits", &id),
+        stamp(&core, "patients", &patient),
+    ] {
+        assert!(before <= at && at <= after, "{before} {at} {after}");
+    }
+}
+
+#[test]
+fn the_stamp_keeps_its_form_across_a_second_and_a_year() {
+    let cloud = Arc::new(Cloud::default());
+    let (_folder, core) = pc(&cloud, "vasna");
+    let (patient, id) = written(&core, "note");
+    for (stored, next) in [
+        ("2099-03-05T10:00:00.000Z", "2099-03-05T10:00:00.001Z"),
+        ("2099-03-05T10:00:00.999Z", "2099-03-05T10:00:01.000Z"),
+        ("2099-12-31T23:59:59.999Z", "2100-01-01T00:00:00.000Z"),
+    ] {
+        set_stamp(&core, "visits", &id, stored);
+        set_stamp(&core, "patients", &patient, stored);
+        save(&core, &patient, &id, "edited");
+        rename(&core, &patient, "Edited");
+        assert_eq!(stamp(&core, "visits", &id), next);
+        assert_eq!(stamp(&core, "patients", &patient), next);
+    }
+}
+
+#[test]
+fn a_day_written_offline_goes_up_in_the_first_cycle() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    cloud.silent.store(true, SeqCst);
+    let patients: Vec<String> = (0..3)
+        .map(|i| register(&vasna, &format!("Patient {i}")))
+        .collect();
+    let visits: Vec<(usize, String)> = [0, 1, 2, 0].map(|who| (who, new_id())).into();
+    for (who, id) in &visits {
+        save(&vasna, &patients[*who], id, "offline note");
+    }
+    cycle(&vasna);
+    assert_eq!(state(&vasna), SyncState::Offline);
+    assert_eq!(pending(&vasna), 10);
+
+    cloud.silent.store(false, SeqCst);
+    cycle(&vasna);
+    assert_eq!(pending(&vasna), 0);
+    cycle(&vadodara);
+    for id in &patients {
+        assert_same(&vasna, &vadodara, "patients", id);
+    }
+    for (_, id) in &visits {
+        assert_same(&vasna, &vadodara, "visits", id);
+    }
+}
+
+fn refuse(cloud: &Cloud, ids: &[&str], error: ServerError) {
+    *cloud.bad.lock().unwrap() = ids.iter().map(|id| (id.to_string(), error)).collect();
+}
+
+fn case_file(core: &ClinicCore, patient_id: &str) -> String {
+    let sql = "SELECT id FROM case_files WHERE patient_id = ?1";
+    core.db()
+        .query_row(sql, [patient_id], |r| r.get(0))
+        .unwrap()
+}
+
+/// The names in the status.
+fn named(core: &ClinicCore) -> Vec<String> {
+    let mut names = status(core).refused;
+    names.sort();
+    names
+}
+
+/// The ids of each push since the last call.
+fn sent(cloud: &Cloud) -> Vec<Vec<String>> {
+    let pushes = std::mem::take(&mut *cloud.pushes.lock().unwrap());
+    let ids = |push: Vec<(String, String)>| push.into_iter().map(|(_, id)| id).collect();
+    pushes.into_iter().map(ids).collect()
+}
+
+fn one_pc() -> (Arc<Cloud>, Folder, ClinicCore) {
+    let cloud = Arc::new(Cloud::default());
+    let (folder, core) = pc(&cloud, "vasna");
+    (cloud, folder, core)
+}
+
+#[test]
+fn one_refused_row_does_not_stop_the_others() {
+    let (cloud, _folder, core) = one_pc();
+    let patient = register(&core, "Test Patient");
+    let visits: Vec<String> = (0..4).map(|_| new_id()).collect();
+    for id in &visits {
+        save(&core, &patient, id, "note");
+    }
+    let before = row(&core, "visits", &visits[1]);
+    refuse(&cloud, &[&visits[1]], ServerError::Refused);
+    cycle(&core);
+    assert_eq!(pending(&core), 1);
+    assert_eq!(cloud.rows.lock().unwrap().len(), 5);
+    assert_eq!(row(&core, "visits", &visits[1]), before);
+    let now = status(&core);
+    assert_eq!(
+        (now.state, now.waiting, now.unsent),
+        (SyncState::Synced, 0, 1)
+    );
+    assert_eq!(now.refused, ["Test Patient"]);
+}
+
+#[test]
+fn a_refused_row_is_named_by_its_patient_once() {
+    for table in ["patients", "case_files", "visits"] {
+        let (cloud, _folder, core) = one_pc();
+        let (patient, visit) = written(&core, "note");
+        let id = match table {
+            "patients" => patient.clone(),
+            "case_files" => case_file(&core, &patient),
+            _ => visit,
+        };
+        refuse(&cloud, &[&id], ServerError::Refused);
+        cycle(&core);
+        assert_eq!(named(&core), ["Test Patient"], "{table}");
+    }
+
+    let (cloud, _folder, core) = one_pc();
+    let (first, visit) = written(&core, "note");
+    let second = register(&core, "Test Patient");
+    let ids = [
+        first.clone(),
+        case_file(&core, &first),
+        visit,
+        case_file(&core, &second),
+    ];
+    refuse(
+        &cloud,
+        &ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        ServerError::Refused,
+    );
+    cycle(&core);
+    assert_eq!(status(&core).unsent, 4);
+    assert_eq!(named(&core), ["Test Patient", "Test Patient"]);
+}
+
+#[test]
+fn a_refused_row_is_tried_again_alone_when_edited_asked_or_due() {
+    let (cloud, _folder, core) = one_pc();
+    let (patient, id) = written(&core, "note");
+    refuse(&cloud, &[&id], ServerError::Refused);
+    cycle(&core);
+    sent(&cloud);
+    cycle(&core);
+    assert!(sent(&cloud).is_empty(), "not sent while nothing changed");
+
+    // Edited, beside a new row: it goes alone, after the batch.
+    save(&core, &patient, &id, "edited");
+    let other = register(&core, "Other Patient");
+    cycle(&core);
+    let file = case_file(&core, &other);
+    assert_eq!(sent(&cloud), [vec![other, file], vec![id.clone()]]);
+
+    core.retry_refused();
+    cycle(&core);
+    assert_eq!(sent(&cloud), [[id.clone()]]);
+    cycle(&core);
+    assert!(sent(&cloud).is_empty(), "once");
+
+    let mut memory = core.sync_memory();
+    let refused = memory.refused.values_mut().next().expect("a refused row");
+    let wait = refused.again.duration_since(std::time::Instant::now());
+    assert!(
+        wait > Duration::from_secs(590) && wait <= Duration::from_secs(600),
+        "{wait:?}"
+    );
+    refused.again = std::time::Instant::now();
+    drop(memory);
+    cycle(&core);
+    assert_eq!(sent(&cloud), [[id]]);
+}
+
+#[test]
+fn an_accepted_row_is_no_longer_named() {
+    let (cloud, _folder, core) = one_pc();
+    let (_, id) = written(&core, "note");
+    refuse(&cloud, &[&id], ServerError::Refused);
+    cycle(&core);
+    assert_eq!(named(&core), ["Test Patient"]);
+    refuse(&cloud, &[], ServerError::Refused);
+    core.retry_refused();
+    cycle(&core);
+    assert!(named(&core).is_empty());
+    assert_eq!(status(&core).unsent, 0);
+}
+
+#[test]
+fn a_newer_version_from_the_other_unit_ends_the_refusal() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let (patient, id) = written(&vasna, "start");
+    cycle(&vasna);
+    cycle(&vadodara);
+    save(&vasna, &patient, &id, "refused edit");
+    refuse(&cloud, &[&id], ServerError::Refused);
+    cycle(&vasna);
+    assert_eq!(named(&vasna), ["Test Patient"]);
+    refuse(&cloud, &[], ServerError::Refused);
+    save(&vadodara, &patient, &id, "newer edit");
+    cycle(&vadodara);
+    cycle(&vasna);
+    assert!(named(&vasna).is_empty());
+    assert_eq!(status(&vasna).unsent, 0);
+    assert_eq!(visit(&vasna, &patient).complain, "newer edit");
+}
+
+#[test]
+fn a_row_that_gets_a_500_while_others_get_through_is_set_aside_like_a_refused_one() {
+    let (cloud, _folder, core) = one_pc();
+    let (_, id) = written(&core, "note");
+    refuse(&cloud, &[&id], ServerError::Failed);
+    cycle(&core);
+    let now = status(&core);
+    assert_eq!(
+        (now.state, now.waiting, now.unsent),
+        (SyncState::Synced, 0, 1)
+    );
+    assert_eq!(now.refused, ["Test Patient"]);
+    sent(&cloud);
+    cycle(&core);
+    assert!(sent(&cloud).is_empty());
+    // Tried again with nothing else to send, it stays named.
+    core.retry_refused();
+    cycle(&core);
+    assert_eq!(sent(&cloud), [[id]]);
+    assert_eq!(named(&core), ["Test Patient"]);
+    assert_eq!(state(&core), SyncState::Synced);
+}
+
+#[test]
+fn a_server_that_fails_every_push_blames_no_record() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let theirs = register(&vadodara, "Their Patient");
+    cycle(&vadodara);
+    for i in 0..3 {
+        register(&vasna, &format!("Patient {i}"));
+    }
+    cloud.set_fault(Some(("push", ServerError::Failed)));
+    sent(&cloud);
+    cycle(&vasna);
+    assert_eq!(sent(&cloud).len(), 4, "the batch and three single rows");
+    assert!(named(&vasna).is_empty());
+    assert_eq!(state(&vasna), SyncState::NotSyncing);
+    assert_eq!(pending(&vasna), 6);
+    assert_eq!(
+        vasna.get_patient(&theirs).unwrap().full_name,
+        "Their Patient"
+    );
+}
+
+#[test]
+fn rows_that_keep_failing_do_not_hold_back_later_ones() {
+    for bad in [3, 4] {
+        let (cloud, _folder, core) = one_pc();
+        let patients: Vec<String> = (0..bad)
+            .map(|i| register(&core, &format!("Patient {i}")))
+            .collect();
+        // With the case files, 20 good rows.
+        for _ in 0..20 - bad {
+            save(&core, &patients[0], &new_id(), "note");
+        }
+        // The patients are the oldest rows, and go first.
+        let ids: Vec<&str> = patients.iter().map(String::as_str).collect();
+        refuse(&cloud, &ids, ServerError::Failed);
+        cycle(&core);
+        assert!(named(&core).is_empty(), "{bad}: nothing got through yet");
+        assert_eq!(state(&core), SyncState::NotSyncing, "{bad}");
+        cycle(&core);
+        assert_eq!(pending(&core), bad, "{bad}");
+        assert_eq!(named(&core).len() as u64, bad);
+        assert_eq!(state(&core), SyncState::Synced, "{bad}");
+    }
+}
+
+#[test]
+fn rows_left_after_an_outage_get_their_turn() {
+    let (cloud, _folder, core) = one_pc();
+    let patients: Vec<String> = (0..3)
+        .map(|i| register(&core, &format!("Patient {i}")))
+        .collect();
+    cloud.set_fault(Some(("push", ServerError::Failed)));
+    cycle(&core);
+    cycle(&core);
+    cloud.set_fault(None);
+    let ids: Vec<&str> = patients.iter().map(String::as_str).collect();
+    refuse(&cloud, &ids, ServerError::Failed);
+    // Nothing new is written, so only rows that were set aside are left to try.
+    cycle(&core);
+    cycle(&core);
+    assert_eq!(pending(&core), 3, "the case files went");
+    assert_eq!(named(&core).len(), 3);
+}
+
+#[test]
+fn no_answer_or_a_401_in_the_middle_of_a_pass_ends_the_cycle() {
+    for error in [ServerError::Unreachable, ServerError::Unauthorized] {
+        let (cloud, _folder, core) = one_pc();
+        let patients: Vec<String> = (0..4)
+            .map(|i| register(&core, &format!("Patient {i}")))
+            .collect();
+        *cloud.bad.lock().unwrap() = vec![
+            (patients[1].clone(), ServerError::Failed),
+            (patients[2].clone(), error),
+        ];
+        let pulls = cloud.calls().2;
+        cycle(&core);
+        let pushes = sent(&cloud);
+        assert_eq!(pushes.len(), 4, "{error}: the batch and three rows");
+        assert_eq!(cloud.calls().2, pulls, "{error}: no pull");
+        assert!(named(&core).is_empty(), "{error}");
+        assert_eq!(pending(&core), 7, "{error}");
+    }
+}
+
+#[test]
+fn a_single_row_that_gets_a_500_is_sent_once() {
+    let (cloud, _folder, core) = one_pc();
+    let patient = register(&core, "Test Patient");
+    cycle(&core);
+    let id = new_id();
+    save(&core, &patient, &id, "note");
+    refuse(&cloud, &[&id], ServerError::Failed);
+    sent(&cloud);
+    cycle(&core);
+    assert_eq!(sent(&cloud), [[id]]);
+    assert_eq!(state(&core), SyncState::NotSyncing);
+    assert!(named(&core).is_empty());
+}
+
+#[test]
+fn the_clock_is_wrong_only_beyond_two_minutes() {
+    let at = |time: &str| chrono::DateTime::parse_from_rfc3339(time).unwrap().to_utc();
+    // The middle of the request is 10:00:00.000.
+    let (sent, received) = (
+        at("2026-12-30T09:59:58.000Z"),
+        at("2026-12-30T10:00:02.000Z"),
+    );
+    for (server, off) in [
+        ("2026-12-30T10:02:00.000Z", false),
+        ("2026-12-30T10:02:00.001Z", true),
+        ("2026-12-30T09:58:00.000Z", false),
+        ("2026-12-30T09:57:59.999Z", true),
+    ] {
+        assert_eq!(clock_off(sent, received, server), Some(off), "{server}");
+    }
+    assert_eq!(clock_off(sent, received, "t"), None);
+}
+
+#[test]
+fn sync_status_tells_of_a_wrong_clock_and_sync_goes_on() {
+    let (cloud, (_a, vasna), (_b, vadodara)) = two_pcs();
+    let says = |offset: chrono::TimeDelta| {
+        let time = (chrono::Utc::now() + offset).to_rfc3339();
+        *cloud.server_time.lock().unwrap() = Some(time);
+    };
+    let (patient, id) = written(&vadodara, "note");
+    cycle(&vadodara);
+    assert!(!status(&vasna).clock_wrong);
+    says(chrono::TimeDelta::hours(1));
+    written(&vasna, "from here");
+    let stamps = stamp(&vadodara, "visits", &id);
+    cycle(&vasna);
+    assert!(status(&vasna).clock_wrong);
+    assert_eq!(pending(&vasna), 0);
+    assert_eq!(visit(&vasna, &patient).complain, "note");
+    assert_eq!(stamp(&vasna, "visits", &id), stamps);
+
+    // A time that cannot be read changes nothing.
+    *cloud.server_time.lock().unwrap() = None;
+    cycle(&vasna);
+    assert!(status(&vasna).clock_wrong);
+    says(chrono::TimeDelta::zero());
+    cycle(&vasna);
+    assert!(!status(&vasna).clock_wrong);
 }

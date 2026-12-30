@@ -6,7 +6,7 @@ use uuid::{Uuid, Variant};
 
 use crate::{
     ClinicCore, CoreError,
-    time::{ist_today, now_utc, on_ist_date},
+    time::{ist_today, newer_stamp, now_utc, on_ist_date},
 };
 
 // The Worker's limit (worker/src/schema.ts), in UTF-16 units: a longer box could never sync.
@@ -61,8 +61,9 @@ const SAVE: &str = concat!(
      SELECT ?1, ?2, ?3, c.id, ?5, nullif(?6, ''), nullif(?7, ''), nullif(?8, '') \
      FROM case_files c WHERE c.patient_id = ?4 \
      ON CONFLICT(id) DO UPDATE SET visit_date = excluded.visit_date, complain = excluded.complain, \
-     treatment = excluded.treatment, footnote = excluded.footnote, updated_at = excluded.updated_at, \
-     sync_status = 'pending' \
+     treatment = excluded.treatment, footnote = excluded.footnote, updated_at = ",
+    newer_stamp!("excluded.updated_at", "visits.updated_at"),
+    ", sync_status = 'pending' \
      WHERE visits.deleted_at IS NULL AND visits.case_file_id = excluded.case_file_id \
      RETURNING id, clinic_id, ",
     text_columns!()

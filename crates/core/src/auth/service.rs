@@ -263,7 +263,9 @@ impl ClinicCore {
                 ServerError::InvalidCredentials => CoreError::InvalidCredentials,
                 ServerError::LockedOut => CoreError::LockedOut,
                 ServerError::Unreachable => CoreError::ServerUnreachable,
-                ServerError::Unauthorized | ServerError::Failed => CoreError::ServerFailed,
+                ServerError::Unauthorized | ServerError::Failed | ServerError::Refused => {
+                    CoreError::ServerFailed
+                }
             })?;
         let token = Token::new(&login);
         on_progress(0);
@@ -300,10 +302,12 @@ impl ClinicCore {
         mut on_page: impl FnMut(u64),
     ) -> Result<Result<(), ServerError>, CoreError> {
         loop {
+            let sent = Utc::now();
             let page = match self.server.pull(token, since) {
                 Ok(page) => page,
                 Err(error) => return Ok(Err(error)),
             };
+            self.note_clock(sent, &page.server_time);
             apply_page(&mut self.db(), &page)?;
             on_page(page.changes.len() as u64);
             if !page.has_more {
