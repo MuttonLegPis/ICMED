@@ -95,6 +95,24 @@ describe('AppDialog', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  test('gives the caret in a note back, also after it took the selection', () => {
+    const note = document.body.appendChild(document.createElement('div'))
+    note.setAttribute('contenteditable', 'true')
+    note.tabIndex = 0
+    note.textContent = 'mild cough'
+    note.focus()
+    getSelection()!.collapse(note.firstChild, 4)
+    const dialog = mount(AppDialog, {
+      props: { title: 'Nothing to print' },
+      slots: { default: () => h('button', 'Close') },
+      attachTo: document.body,
+    })
+    getSelection()!.removeAllRanges()
+    dialog.unmount()
+    expect(document.activeElement).toBe(note)
+    expect([getSelection()!.anchorNode, getSelection()!.anchorOffset]).toEqual([note.firstChild, 4])
+  })
+
   test('only the upper of two dialogs gets Escape and Tab, and the lower one again once it is alone', () => {
     const lower = open(() => [h('button', 'Lower')]).dialog
     const lowerButton = lower.get('button').element
