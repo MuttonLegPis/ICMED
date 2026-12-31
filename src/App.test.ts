@@ -797,6 +797,19 @@ test('a save that finishes while the X question is open keeps the window, and X 
   await expect(x()).resolves.toBe(true)
 })
 
+test('after a reset, Home starts on the unit the PC is then set up as', async () => {
+  const adapter = answering(unlocked)
+  const app = await start(adapter)
+  // Any choice on Home, here the other tab, keeps the unit filter too.
+  await app.findAll('nav button').find((b) => b.text() === 'All case files')!.trigger('click')
+  await flushPromises()
+  adapter.emit({ kind: 'setup_required' })
+  await flushPromises()
+  adapter.emit({ kind: 'unlocked', clinicId: 'vadodara', notice: null })
+  await flushPromises()
+  expect(app.get<HTMLInputElement>('input[type="radio"]:checked').element.value).toBe('vadodara')
+})
+
 test('the window X on an open Leave question renames its button to what it will now do', async () => {
   const page = await twoPatients()
   const x = vi.mocked(page.adapter.onCloseRequested).mock.calls[0]![0]

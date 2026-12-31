@@ -6,6 +6,7 @@ import { mayClose } from './before-close'
 import AppButton from './components/AppButton.vue'
 import AppDialog from './components/AppDialog.vue'
 import SearchDialog from './components/SearchDialog.vue'
+import { resetHomeState } from './home-state'
 import { notSentTitle, sendingTitle } from './messages'
 import { useSession } from './session'
 import { runShortcut, saving, searchOpen } from './shortcuts'
@@ -34,6 +35,8 @@ const unit = computed(() => (session.value?.kind === 'unlocked' ? session.value.
 setSession(null)
 watch(screen, (name) => {
   searchOpen.value = false
+  // A reset PC may be set up as the other unit, so nothing of this Home is kept (D-10).
+  if (name === 'setup') resetHomeState()
   if (name) router.replace({ name })
 })
 
