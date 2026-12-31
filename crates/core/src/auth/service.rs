@@ -375,6 +375,8 @@ impl ClinicCore {
                 token: None,
             }));
         }
+        // A session is open behind the password dialog, not behind the login screen.
+        let dialog = self.session().open.is_some();
         let login =
             self.server
                 .login(&account.username, password)
@@ -385,6 +387,13 @@ impl ClinicCore {
                         CoreError::WrongPassword
                     }
                     ServerError::LockedOut => CoreError::LockedOut,
+                    // The server's fault, not this PC's connection (D-10). At the login screen
+                    // with a good local hash, retyping the password opens without the server.
+                    _ if (dialog || account.password_invalidated)
+                        && self.server.internet_works() =>
+                    {
+                        CoreError::ServerFailed
+                    }
                     _ if account.password_invalidated => CoreError::PasswordChangedOffline,
                     _ => CoreError::WrongPasswordOffline,
                 })?;

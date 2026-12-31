@@ -257,6 +257,7 @@ On a changed form, a field the doctor did not touch is saved with the value stor
 | Password dialog: empty field | "Enter the password." |
 | Password dialog: wrong password, server agrees | "Wrong password. Try again." (the dialog has no unit ID field) |
 | Password dialog: wrong password, server unreachable | "Wrong password. If it was changed recently, connect to the internet and try again." |
+| Password dialog: the internet works but the server does not answer properly | "The server had a problem. Try again in a few minutes." (also at the login screen once the password is known to have changed) |
 | Password dialog: old password marked invalid, offline | "This password was changed. Connect to the internet and use the new password, or use the recovery code." |
 | Password dialog: unreachable, server error, locked out, internal | Existing `src/messages.ts` texts for the adapter error |
 | Refresh or re-read failed | "Could not refresh. Try again." |

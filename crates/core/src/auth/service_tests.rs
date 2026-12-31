@@ -33,6 +33,7 @@ pub(crate) struct Fake {
     stuck_cursor: AtomicBool,
     logins: AtomicUsize,
     hold: Mutex<Option<Arc<Barrier>>>,
+    online: AtomicBool,
 }
 
 impl Fake {
@@ -45,6 +46,7 @@ impl Fake {
             stuck_cursor: AtomicBool::new(false),
             logins: AtomicUsize::new(0),
             hold: Mutex::new(None),
+            online: AtomicBool::new(false),
         })
     }
 
@@ -130,7 +132,7 @@ impl ServerApi for Fake {
     }
 
     fn internet_works(&self) -> bool {
-        false
+        self.online.load(Ordering::SeqCst)
     }
 }
 
@@ -424,6 +426,33 @@ fn a_wrong_password_reports_what_the_server_said() {
         assert_eq!(code(core.login_with_password("guess")), expected);
         assert_eq!(core.session_state(), locked());
     }
+}
+
+// A server fault on a PC that is online must not send the doctor after the internet connection.
+#[test]
+fn a_server_fault_with_the_internet_up_is_not_reported_as_offline() {
+    let (folder, server, core, recovery) = next_start();
+    server.online.store(true, Ordering::SeqCst);
+
+    // The password dialog, over a session opened with the recovery code.
+    core.login_with_recovery_code(&recovery).unwrap();
+    for error in [ServerError::Failed, ServerError::Unreachable] {
+        server.fail_logins(Some(error));
+        assert_eq!(code(core.login_with_password("new-pass")), "server_error");
+    }
+
+    // Once the old password is known to be dead, at the login screen too.
+    run(
+        &folder,
+        "INSERT INTO app_meta (key, value) VALUES ('password_invalidated', '1')",
+    );
+    let core = restart(&folder, &server, core);
+    assert_eq!(code(core.login_with_password("new-pass")), "server_error");
+    server.online.store(false, Ordering::SeqCst);
+    assert_eq!(
+        code(core.login_with_password("new-pass")),
+        "password_changed_offline"
+    );
 }
 
 #[test]
