@@ -19,6 +19,7 @@ test('only an https staging host or a local run is accepted', () => {
     'https://x.icmed-api-staging.example.workers.dev',
     'https://icmed-api-staging@icmed-api.example.workers.dev',
     'http://icmed-api-staging.example.workers.dev',
+    'https://icmed-api-staging.example.com',
   ]) {
     assert.throws(staging(url), /--staging needs/, String(url))
   }

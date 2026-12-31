@@ -22,7 +22,8 @@ export function checkTarget({ local, staging, url }) {
     return
   }
   const target = URL.parse(url ?? '')
-  if (target?.protocol !== 'https:' || target.hostname.split('.')[0] !== 'icmed-api-staging') {
+  const host = target?.hostname ?? ''
+  if (target?.protocol !== 'https:' || host.split('.')[0] !== 'icmed-api-staging' || !host.endsWith('.workers.dev')) {
     throw new Error('--staging needs --url https://icmed-api-staging.SUBDOMAIN.workers.dev')
   }
 }
