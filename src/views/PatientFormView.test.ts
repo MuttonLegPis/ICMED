@@ -609,7 +609,7 @@ test('a save keeps the other unit’s change in every field that was not touched
   update.mockClear()
   await field(view, 'Address (optional)').setValue('3 Lake Road')
   await submit(view)
-  expect(update.mock.calls[0]![1]).toMatchObject({
+  await expect(adapter.getPatient('p12')).resolves.toMatchObject({
     fullName: 'Asha Shah',
     gender: 'other',
     phone: '9000000000',
@@ -620,11 +620,23 @@ test('a save keeps the other unit’s change in every field that was not touched
 
 test('an edit of a patient moved to Trash meanwhile is still saved', async () => {
   const { view, adapter, update } = await startEdit()
+  await adapter.updatePatient(
+    'p12',
+    { fullName: 'Asha Shah', gender: 'female', age: null, phone: '9000000000', address: '12 Station Road' },
+    true,
+  )
   await adapter.deleteCaseFile('p12')
+  update.mockClear()
   await field(view, 'Address (optional)').setValue('3 Lake Road')
   await submit(view)
   expect(update).toHaveBeenCalledOnce()
-  expect(update.mock.calls[0]![1]).toMatchObject({ fullName: 'Asha Patel', address: '3 Lake Road' })
+  const [row] = await adapter.listTrash()
+  await adapter.restore(row!.groupId)
+  await expect(adapter.getPatient('p12')).resolves.toMatchObject({
+    fullName: 'Asha Shah',
+    phone: '9000000000',
+    address: '3 Lake Road',
+  })
 })
 
 test('a blank stored name is stopped at its field although nothing was changed', async () => {

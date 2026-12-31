@@ -44,6 +44,9 @@ export interface PatientInput {
   address: string // '' means none
 }
 
+/** The fields an edit form did not touch: the stored value stays, whatever the input holds. */
+export type Untouched = Partial<Record<'name' | 'gender' | 'phone' | 'address', boolean>>
+
 export interface CaseFileRow extends Patient {
   lastVisit: string | null // UTC instant of the newest visit, at either unit
 }
@@ -163,8 +166,8 @@ export interface DataAdapter {
   listTodaysVisits(unit: ClinicId | null): Promise<TodayRow[]>
   /** Patients of both units who may be the one being registered. */
   findPatientMatches(name: string, phone: string): Promise<PatientMatches>
-  /** With keepAge, the stored age and its date stay and input.age is ignored. */
-  updatePatient(id: string, input: PatientInput, keepAge: boolean): Promise<void>
+  /** With keepAge, the stored age and its date stay and input.age is ignored; untouched fields stay too. */
+  updatePatient(id: string, input: PatientInput, keepAge: boolean, untouched?: Untouched): Promise<void>
   /** Both units' visits of one patient, newest first. */
   listVisits(patientId: string): Promise<Visit[]>
   /** Adds the visit, or changes the one with the same id. */

@@ -5,7 +5,7 @@ use std::{sync::Arc, thread, time::Duration};
 use icmed_core::{
     CaseFileQuery, CaseFileRow, ClinicCore, ClinicHeader, CoreError, PatientInput, PatientMatches,
     PatientRecord, SearchResults, SessionState, SetupStarted, SyncStatus, TodayRow, TokenOutcome,
-    TrashRow, VisitInput, VisitRecord,
+    TrashRow, Untouched, VisitInput, VisitRecord,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, async_runtime::spawn_blocking, ipc::Channel};
@@ -174,10 +174,11 @@ pub async fn update_patient(
     id: String,
     input: PatientInput,
     keep_age: bool,
+    untouched: Option<Untouched>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     blocking(core(&state)?, move |core| {
-        core.update_patient(&id, &input, keep_age)
+        core.edit_patient(&id, &input, keep_age, &untouched.unwrap_or_default())
     })
     .await
 }

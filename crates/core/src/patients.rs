@@ -24,6 +24,16 @@ pub struct PatientInput {
     pub address: String,
 }
 
+/// The fields an edit form did not touch: the stored value stays, whatever the input holds.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Untouched {
+    pub name: bool,
+    pub gender: bool,
+    pub phone: bool,
+    pub address: bool,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PatientRecord {
@@ -499,15 +509,27 @@ impl ClinicCore {
         Ok(meta.id)
     }
 
-    /// Changes a patient's details, never the code or the unit. With `keep_age` the stored age
-    /// and its date stay, and `input.age` is not read. A save that changes no value writes
-    /// nothing, so it can never beat the other unit's edit. A trashed patient takes the change
-    /// too and stays trashed, so a form open when the delete arrived saves.
+    /// Writes the whole form: `edit_patient` with every field touched.
     pub fn update_patient(
         &self,
         id: &str,
         input: &PatientInput,
         keep_age: bool,
+    ) -> Result<(), CoreError> {
+        self.edit_patient(id, input, keep_age, &Untouched::default())
+    }
+
+    /// Changes a patient's details, never the code or the unit. With `keep_age` the stored age
+    /// and its date stay, and `input.age` is not read; the `untouched` fields stay as stored too,
+    /// so the other unit's correction survives a form opened before it. A save that changes no value writes
+    /// nothing, so it can never beat the other unit's edit. A trashed patient takes the change
+    /// too and stays trashed, so a form open when the delete arrived saves.
+    pub fn edit_patient(
+        &self,
+        id: &str,
+        input: &PatientInput,
+        keep_age: bool,
+        untouched: &Untouched,
     ) -> Result<(), CoreError> {
         // Only for the session check: a locked app changes nothing.
         self.new_row_meta()?;
@@ -516,15 +538,18 @@ impl ClinicCore {
         // IS NOT, because these values can be null.
         let changed = db.execute(
             concat!(
-                "UPDATE patients SET full_name = ?2, phone = ?3, gender = ?4, address = ?5, \
+                "UPDATE patients SET full_name = CASE WHEN ?10 THEN full_name ELSE ?2 END, \
+                 phone = CASE WHEN ?12 THEN phone ELSE ?3 END, \
+                 gender = CASE WHEN ?11 THEN gender ELSE ?4 END, \
+                 address = CASE WHEN ?13 THEN address ELSE ?5 END, \
                  age = CASE WHEN ?6 THEN age ELSE ?7 END, \
                  age_recorded_on = CASE WHEN ?6 THEN age_recorded_on ELSE ?8 END, \
                  updated_at = ",
                 newer_stamp!("?9", "updated_at"),
                 ", sync_status = 'pending' \
                  WHERE id = ?1 \
-                 AND (full_name IS NOT ?2 OR phone IS NOT ?3 OR gender IS NOT ?4 \
-                      OR address IS NOT ?5 \
+                 AND ((NOT ?10 AND full_name IS NOT ?2) OR (NOT ?12 AND phone IS NOT ?3) \
+                      OR (NOT ?11 AND gender IS NOT ?4) OR (NOT ?13 AND address IS NOT ?5) \
                       OR (NOT ?6 AND (age IS NOT ?7 OR age_recorded_on IS NOT ?8)))"
             ),
             params![
@@ -537,6 +562,10 @@ impl ClinicCore {
                 patient.age,
                 patient.age.map(|_| ist_today()),
                 now_utc(),
+                untouched.name,
+                untouched.gender,
+                untouched.phone,
+                untouched.address,
             ],
         )?;
         // No row changed: nothing differs, or there is no such patient to edit.
@@ -1401,6 +1430,36 @@ mod tests {
             "internal"
         );
         assert_eq!(stored(&core), before);
+    }
+
+    #[test]
+    fn a_field_the_form_did_not_touch_keeps_what_is_stored_also_in_trash() {
+        let (_folder, core) = pc("vasna");
+        let id = register(&core, &input("Test Patient")).id;
+        // The other unit's corrections and its delete arrive while the form is open.
+        sql(
+            &core,
+            "UPDATE patients SET full_name = 'Right Name', gender = 'male', phone = '9000000000'",
+        );
+        core.delete_case_file(&id).unwrap();
+        let form = PatientInput {
+            address: "2 New Road".into(),
+            ..input("Test Patient")
+        };
+        let untouched = Untouched {
+            name: true,
+            gender: true,
+            phone: true,
+            address: false,
+        };
+        core.edit_patient(&id, &form, true, &untouched).unwrap();
+        assert_eq!(
+            text(
+                &core,
+                "SELECT full_name || '|' || gender || '|' || phone || '|' || address FROM patients"
+            ),
+            "Right Name|male|9000000000|2 New Road"
+        );
     }
 
     #[test]

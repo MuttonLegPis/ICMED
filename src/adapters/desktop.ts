@@ -17,6 +17,7 @@ import {
   type SyncStatus,
   type TodayRow,
   type TrashRow,
+  type Untouched,
   type Visit,
   type VisitInput,
 } from './DataAdapter'
@@ -75,8 +76,8 @@ export class DesktopSqliteAdapter implements DataAdapter {
   listCaseFiles = (query: CaseFileQuery) => call<CaseFileRow[]>('list_case_files', { query })
   listTodaysVisits = (unit: ClinicId | null) => call<TodayRow[]>('list_todays_visits', { unit })
   findPatientMatches = (name: string, phone: string) => call<PatientMatches>('find_patient_matches', { name, phone })
-  updatePatient = (id: string, input: PatientInput, keepAge: boolean) =>
-    call<void>('update_patient', { id, input, keepAge })
+  updatePatient = (id: string, input: PatientInput, keepAge: boolean, untouched?: Untouched) =>
+    call<void>('update_patient', { id, input, keepAge, untouched })
   listVisits = (patientId: string) => call<Visit[]>('list_visits', { patientId })
   saveVisit = (input: VisitInput) => call<Visit>('save_visit', { input })
   deleteVisit = (id: string) => call<void>('delete_visit', { id })

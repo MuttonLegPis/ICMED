@@ -17,7 +17,7 @@ pub use db::open_db;
 pub use error::CoreError;
 pub use patients::{
     CaseFileQuery, CaseFileRow, CaseFileSort, PatientInput, PatientMatches, PatientRecord,
-    SearchResults,
+    SearchResults, Untouched,
 };
 pub use rusqlite::Connection;
 pub use server::{HttpServerApi, LoginOk, Secret, ServerApi, ServerError, ServerUser};

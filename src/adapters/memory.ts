@@ -10,6 +10,7 @@ import {
   type DataAdapter,
   type Patient,
   type PatientInput,
+  type Untouched,
   type PatientMatches,
   type SearchResults,
   type SyncStatus,
@@ -200,15 +201,15 @@ export class MemoryAdapter implements DataAdapter {
     return id
   }
 
-  async updatePatient(id: string, input: PatientInput, keepAge: boolean) {
+  async updatePatient(id: string, input: PatientInput, keepAge: boolean, untouched: Untouched = {}) {
     this.check('updatePatient')
     const patient = this.data.patients.find((p) => p.id === id)
     if (!patient) throw new AdapterError('internal')
     Object.assign(patient, {
-      fullName: input.fullName.trim(),
-      gender: input.gender,
-      phone: input.phone.trim() || null,
-      address: input.address.trim() || null,
+      ...(!untouched.name && { fullName: input.fullName.trim() }),
+      ...(!untouched.gender && { gender: input.gender }),
+      ...(!untouched.phone && { phone: input.phone.trim() || null }),
+      ...(!untouched.address && { address: input.address.trim() || null }),
       ...(!keepAge && { age: input.age, ageRecordedOn: input.age === null ? null : istToday() }),
     })
   }
