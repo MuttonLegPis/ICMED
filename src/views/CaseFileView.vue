@@ -257,11 +257,6 @@ h1 {
   overflow-wrap: anywhere;
 }
 
-/* A long name wraps inside the bar, so nothing is hidden behind an ellipsis. */
-h1.name {
-  white-space: normal;
-}
-
 main {
   display: flex;
   flex-direction: column;
