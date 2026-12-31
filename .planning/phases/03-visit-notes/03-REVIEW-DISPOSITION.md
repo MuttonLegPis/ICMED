@@ -25,9 +25,9 @@ findings:
     title: "Pasting preformatted text joins its lines"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: fixed
     title: "The window's close button reuses an open \"Leave without saving\" dialog"
-open: 1
+open: 0
 total: 6
 recorded: 2026-12-29T21:05:06.431Z
 ---
@@ -41,7 +41,7 @@ recorded: 2026-12-29T21:05:06.431Z
 | WR-02 | warning | fixed | 03-REVIEW-FIX.md |
 | WR-03 | warning | fixed | 03-REVIEW-FIX.md |
 | WR-04 | warning | fixed | 03-REVIEW-FIX.md |
-| IN-01 | info | open | - |
+| IN-01 | info | fixed | d0e151b |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
