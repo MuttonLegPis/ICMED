@@ -472,10 +472,12 @@ impl ClinicCore {
 
         let mut db = self.db();
         let tx = db.transaction()?;
-        // Trashed patients count too, so a number is never given out again (D-16).
+        // Trashed patients count too, so a number is never given out again (D-16). A number this
+        // long was not written by this app, and SQLite's largest would leave no next one.
         let last: i64 = tx.query_row(
             "SELECT coalesce(max(CAST(substr(patient_code, 5) AS INTEGER)), 0) \
-             FROM patients WHERE patient_code GLOB ?1",
+             FROM patients WHERE patient_code GLOB ?1 \
+             AND CAST(substr(patient_code, 5) AS INTEGER) < 1000000000",
             [format!("{prefix}-[0-9]*")],
             |r| r.get(0),
         )?;
@@ -1434,6 +1436,15 @@ mod tests {
             "internal"
         );
         assert_eq!(stored(&core), before);
+    }
+
+    // Only a row written outside this app can hold such a code; it must not stop registration.
+    #[test]
+    fn a_code_too_long_to_be_a_number_is_not_counted() {
+        let (_folder, core) = pc("vasna");
+        insert(&core, "bad", Some("VAS-99999999999999999999"), false);
+        insert(&core, "last", Some("VAS-0007"), false);
+        assert_eq!(next_code(&core), "VAS-0008");
     }
 
     #[test]
