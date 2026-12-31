@@ -11,6 +11,10 @@ fn format(instant: DateTime<Utc>) -> String {
 
 /// SQL for the stamp of an edit: `new`, or 1 ms after `stored` if that is later. Sync compares
 /// these stamps, so an edit must never look older than the version it replaces.
+// shortcut: once a row is stamped ahead of real time, its later stamps count saves, not time. Until
+// real time passes it, the unit that saved fewer times loses even if its edit is newer, and of two
+// single saves the second to reach the server is dropped. Fixing it needs a server-corrected time or
+// a revision counter in the sync protocol (D-07), if a PC with a fast clock ever costs real text.
 macro_rules! newer_stamp {
     ($new:literal, $stored:literal) => {
         concat!(
