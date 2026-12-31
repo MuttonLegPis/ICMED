@@ -55,6 +55,12 @@ hides file endings, the three show as `clinic`, `clinic.db-wal` and
 2. Connect to the internet.
 3. Wait until the top of the screen says **Synced**.
 
+**If icmed asks to be set up,** do not set it up: the copy is not in place.
+Close icmed (section 2), move the new `clinic.db`, `clinic.db-wal` and
+`clinic.db-shm` into another new folder as in section 3, and do section 4 again.
+The file must be named exactly `clinic.db`, not `clinic.db.db`; turn on
+**View > Show > File name extensions** to see this.
+
 Do not register a patient or write a note before it says Synced. Until then a new
 patient can get a code that is already in use.
 
