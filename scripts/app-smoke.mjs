@@ -4,7 +4,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -12,6 +12,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { seedLocalLogin } from './account.mjs'
+import { moveAside, putBack } from './aside.mjs'
 import { startLocalWorker } from './wrangler.mjs'
 
 const DEV_ID = 'com.icmed.clinic.dev'
@@ -248,6 +249,8 @@ if (!existsSync(exe)) throw new Error(`${exe} is missing; run npm run app:build`
 
 const state = mkdtempSync(join(tmpdir(), 'icmed-app-smoke-'))
 let worker, app, ws, other, token
+// The development data folders that were moved out of the way.
+const moved = []
 
 async function logIn() {
   await type(ws, 'input[type=password]', password)
@@ -616,7 +619,7 @@ try {
 
   // Move the development folders aside instead of deleting them, so the user's data survives.
   step('move the development data folders aside')
-  for (const dir of dataDirs) if (existsSync(dir)) renameSync(dir, `${dir}.smoke-backup-${Date.now()}`)
+  moveAside(dataDirs, moved)
 
   step('set up this PC in the window')
   ;({ app, ws } = await open())
@@ -1216,6 +1219,7 @@ try {
   other?.ws.close()
   await stop(other?.app)
   await worker?.stop()
+  await putBack(moved)
   // Windows can hold the database files for a moment after the processes end.
   await rm(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => console.error(`left behind: ${state}`))
 }
