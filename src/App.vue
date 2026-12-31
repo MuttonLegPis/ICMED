@@ -44,7 +44,8 @@ async function openPatient(patient: CaseFileRow) {
   searchOpen.value = false
   // So the pop-up has given the focus back to the note before leaving it may ask.
   await nextTick()
-  if (route.name === 'patient' && route.params.id === patient.id) return
+  // Already there; a case file that could not be read is read again.
+  if (route.name === 'patient' && route.params.id === patient.id) return runShortcut('reopen')
   await router.push({ name: 'patient', params: { id: patient.id } })
 }
 

@@ -810,6 +810,17 @@ test('after a reset, Home starts on the unit the PC is then set up as', async ()
   expect(app.get<HTMLInputElement>('input[type="radio"]:checked').element.value).toBe('vadodara')
 })
 
+test('choosing the case file that could not be opened reads it again', async () => {
+  const page = await twoPatients()
+  vi.spyOn(page.adapter, 'getPatient').mockRejectedValueOnce(new AdapterError('internal'))
+  await page.open('12')
+  expect(page.heading()).toBe('This case file could not be opened.')
+  await page.open('12')
+  expect(page.heading()).toBe('Asha Patel')
+  expect(document.activeElement).toBe(page.app.get('h1').element)
+  expect(page.app.text()).toContain('cough of Asha')
+})
+
 test('the window X on an open Leave question renames its button to what it will now do', async () => {
   const page = await twoPatients()
   const x = vi.mocked(page.adapter.onCloseRequested).mock.calls[0]![0]

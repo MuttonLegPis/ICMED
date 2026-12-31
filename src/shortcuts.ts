@@ -6,7 +6,8 @@ export const searchOpen = ref(false)
 /** True while a patient form shows "Saving…": no key and no Search then. */
 export const saving = ref(false)
 
-type Key = 'new' | 'save' | 'print'
+// 'reopen' is not a key: search runs it for the case file that is already open.
+type Key = 'new' | 'save' | 'print' | 'reopen'
 const actions: Partial<Record<Key, () => void>> = {}
 
 /** Registers what the screen does on Ctrl+N, Ctrl+S or Ctrl+P, from mount until unmount. */

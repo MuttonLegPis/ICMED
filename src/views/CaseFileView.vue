@@ -37,6 +37,7 @@ let reads = 0
 
 useShortcut('new', () => list.value?.newVisit())
 useShortcut('print', () => list.value?.print())
+useShortcut('reopen', () => failed.value && load())
 
 function read() {
   reads++
@@ -102,6 +103,18 @@ async function pressRefresh() {
   heading.value?.focus({ preventScroll: true })
 }
 
+// The first read, and another when the first did not give the patient.
+async function load() {
+  failed.value = undefined
+  try {
+    patient.value = await adapter.getPatient(String(route.params.id))
+  } catch (error) {
+    failed.value = error instanceof AdapterError && error.code === 'in_trash' ? 'trashed' : 'unread'
+  }
+  await nextTick()
+  heading.value?.focus()
+}
+
 const deleting = ref(false) // the question about the whole case file is open
 
 async function askDelete() {
@@ -127,13 +140,7 @@ onMounted(async () => {
     document.documentElement.style.setProperty('--bar-height', `${bar.value?.offsetHeight ?? 0}px`)
   })
   if (bar.value) observer.observe(bar.value)
-  try {
-    patient.value = await adapter.getPatient(String(route.params.id))
-  } catch (error) {
-    failed.value = error instanceof AdapterError && error.code === 'in_trash' ? 'trashed' : 'unread'
-  }
-  await nextTick()
-  heading.value?.focus()
+  await load()
 })
 onUnmounted(() => {
   shown = false

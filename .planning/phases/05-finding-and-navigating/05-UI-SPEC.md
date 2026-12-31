@@ -240,7 +240,7 @@ Exactly four columns: Name, Code, Last visit, Unit (the registering unit, R5). M
 - Note being written: it is saved first. If the save fails, the Phase 3 "This visit is not saved" dialog asks; "Stay on this page" returns focus to the box.
 - Patient form with changes: the Phase 2 "Discard what you typed?" dialog asks.
 - **From one case file to another patient, the screen must start completely fresh** and the two protections above must still run. The built router reuses the view when only the id or a shared component changes (CODE: `CaseFileView` loads only on mount; both patient form routes share `PatientFormView`), so the views must be keyed by path and the guards must also cover a change of id. Nothing of the previous patient may remain.
-- Choosing the patient whose case file is already open just closes the pop-up.
+- Choosing the patient whose case file is already open just closes the pop-up. If that case file could not be opened, it is read again (review IN-03).
 - The new case file focuses the patient name (P2). "Back to patients" goes to Home.
 
 **Speed:** results appear within 200 ms of a keystroke with 100,000 patients and 300,000 visits (DEFAULT). No spinner.
