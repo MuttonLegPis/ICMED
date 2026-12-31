@@ -83,6 +83,14 @@ const TODAY: &str = "\
 
 // One statement, so an interrupted save changes nothing. It never changes the unit or the case file.
 // A trashed visit takes the text too and stays trashed: a card open when the delete arrived saves.
+// A save that changes no value writes nothing, so it can never beat the other unit's edit.
+// What a save that wrote nothing answers with: the visit, if it is this patient's.
+const STORED: &str = concat!(
+    "SELECT v.id, v.clinic_id, ",
+    text_columns!(),
+    " FROM visits v JOIN case_files c ON c.id = v.case_file_id WHERE v.id = ?1 AND c.patient_id = ?2"
+);
+
 const SAVE: &str = concat!(
     "INSERT INTO visits (id, clinic_id, updated_at, case_file_id, visit_date, complain, treatment, footnote) \
      SELECT ?1, ?2, ?3, c.id, ?5, nullif(?6, ''), nullif(?7, ''), nullif(?8, '') \
@@ -92,6 +100,8 @@ const SAVE: &str = concat!(
     newer_stamp!("excluded.updated_at", "visits.updated_at"),
     ", sync_status = 'pending' \
      WHERE visits.case_file_id = excluded.case_file_id \
+       AND (visits.visit_date IS NOT excluded.visit_date OR visits.complain IS NOT excluded.complain \
+            OR visits.treatment IS NOT excluded.treatment OR visits.footnote IS NOT excluded.footnote) \
      RETURNING id, clinic_id, ",
     text_columns!()
 );
@@ -189,22 +199,30 @@ impl ClinicCore {
         {
             return Err(CoreError::Internal);
         }
-        db.query_row(
-            SAVE,
-            params![
-                input.id,
-                meta.clinic_id,
-                meta.updated_at,
-                input.patient_id,
-                visit_date,
-                input.complain,
-                input.treatment,
-                input.footnote,
-            ],
-            record,
-        )
-        .optional()?
-        .ok_or(CoreError::Internal)
+        let written = db
+            .query_row(
+                SAVE,
+                params![
+                    input.id,
+                    meta.clinic_id,
+                    meta.updated_at,
+                    input.patient_id,
+                    visit_date,
+                    input.complain,
+                    input.treatment,
+                    input.footnote,
+                ],
+                record,
+            )
+            .optional()?;
+        // No row written: nothing differs, or the id belongs to another patient's visit.
+        match written {
+            Some(visit) => Ok(visit),
+            None => db
+                .query_row(STORED, params![input.id, input.patient_id], record)
+                .optional()?
+                .ok_or(CoreError::Internal),
+        }
     }
 }
 
@@ -390,6 +408,28 @@ mod tests {
             };
             assert_eq!(save(&core, &sent).visit_date, stored, "{date}");
         }
+    }
+
+    // An unchanged save must not beat the other unit's edit at sync.
+    #[test]
+    fn saving_the_same_text_again_writes_nothing() {
+        let (_folder, core) = pc("vasna");
+        let patient = patient(&core);
+        let sent = input(&patient);
+        save(&core, &sent);
+        sql(
+            &core,
+            "UPDATE visits SET updated_at = '2020-01-01T00:00:00.000Z', sync_status = 'synced'",
+        );
+        let before = dump(&core, "visits", "");
+        assert_eq!(save(&core, &sent).complain, "<b>cough</b>");
+        assert_eq!(dump(&core, "visits", ""), before);
+        // Another patient's id is still refused, changed or not.
+        let other = VisitInput {
+            patient_id: self::patient(&core),
+            ..sent
+        };
+        refused(&core, &other, "another patient");
     }
 
     #[test]
