@@ -9,10 +9,11 @@ import { Writable } from 'node:stream'
 import { runWrangler } from './wrangler.mjs'
 
 const UNITS = ['vasna', 'vadodara']
-const TARGETS = {
+export const TARGETS = {
   local: ['--local'],
   staging: ['--env', 'staging', '--remote'],
-  production: ['--remote'],
+  // Named, so a CLOUDFLARE_ENV left in the shell cannot send --production elsewhere.
+  production: ['--env=', '--remote'],
 }
 const USAGE = 'Usage: node scripts/account.mjs --unit vasna|vadodara --local|--staging|--production'
 

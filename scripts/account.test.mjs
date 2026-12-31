@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { buildAccountSql, checkPasswords, parseArgs, startedDirectly } from './account.mjs'
+import { buildAccountSql, checkPasswords, parseArgs, startedDirectly, TARGETS } from './account.mjs'
 
 // The fixed check value shared with the Worker tests and the Rust client.
 const account = {
@@ -90,4 +90,8 @@ test('a script still runs where Node has no import.meta.main', () => {
   assert.ok(startedDirectly({ filename: process.argv[1] }))
   assert.ok(!startedDirectly({ filename: script }))
   assert.ok(!startedDirectly({ main: false, filename: process.argv[1] }))
+})
+
+test('the production target names the top-level environment, whatever CLOUDFLARE_ENV says', () => {
+  assert.deepEqual(TARGETS.production, ['--env=', '--remote'])
 })
