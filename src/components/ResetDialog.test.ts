@@ -83,7 +83,7 @@ test.each([
   [new AdapterError('wrong_secret'), 'Wrong password or recovery code.'],
   [
     new AdapterError('pending_changes', 3),
-    'Cannot reset. 3 changes on this PC have not been uploaded yet. Connect to the internet and log in with the password first.',
+    'Cannot reset. 3 changes on this PC have not been uploaded yet. Connect to the internet and log in with the password first. If the number does not go down, contact the developer.',
   ],
 ])('a refused reset (%s) shows why and clears the secret', async (error, message) => {
   const { view } = await open({ errors: { resetPc: error } })

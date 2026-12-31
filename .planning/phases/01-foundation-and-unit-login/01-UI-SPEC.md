@@ -241,7 +241,7 @@ Opening a second copy of the app focuses the first window and shows no message.
 | Login: old password marked invalid, offline | "This password was changed. Connect to the internet and use the new password, or use the recovery code." |
 | Wrong recovery code | "That code is not correct. Check each character and try again." |
 | Reset: wrong password or code | "Wrong password or recovery code." |
-| Reset: unsent changes | "Cannot reset. {n} changes on this PC have not been uploaded yet. Connect to the internet and log in with the password first." |
+| Reset: unsent changes | "Cannot reset. {n} changes on this PC have not been uploaded yet. Connect to the internet and log in with the password first. If the number does not go down, contact the developer." |
 
 The 15-minute message applies only if the Worker reports a lockout.
 
