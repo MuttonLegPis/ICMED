@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { useAdapter, type Patient } from '../adapters/DataAdapter'
+import { AdapterError, useAdapter, type Patient, type PatientInput } from '../adapters/DataAdapter'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import DiscardDialog from '../components/DiscardDialog.vue'
@@ -100,6 +100,24 @@ function leave(yes: boolean) {
   answer.value = undefined
 }
 
+// The other unit may have changed the patient since the form opened: a field not touched here
+// takes what is stored now. The age needs none of this, as keepAge leaves it alone.
+async function takeUntouched(id: string, input: PatientInput) {
+  let fresh: Patient
+  try {
+    fresh = await adapter.getPatient(id)
+  } catch (e) {
+    // shortcut: a patient moved to Trash meanwhile cannot be read, and the core still saves the
+    // edit, so the form is written as it is; a partial update in the core would close this.
+    if (e instanceof AdapterError && e.code === 'in_trash') return
+    throw e
+  }
+  if (form.name === opened.name) input.fullName = fresh.fullName
+  if (form.gender === opened.gender) input.gender = fresh.gender
+  if (form.phone === opened.phone) input.phone = fresh.phone ?? ''
+  if (form.address === opened.address) input.address = fresh.address ?? ''
+}
+
 // The messages only; the core checks everything again.
 async function save() {
   if (busy.value) return
@@ -133,7 +151,10 @@ async function save() {
   try {
     if (id) {
       // An unchanged form is not written: it may be older than the other unit's edit.
-      if (changed()) await adapter.updatePatient(id, input, keepAge)
+      if (changed()) {
+        await takeUntouched(id, input)
+        await adapter.updatePatient(id, input, keepAge)
+      }
       saved = id
     } else {
       saved = await adapter.registerPatient(input)

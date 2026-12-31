@@ -224,6 +224,8 @@ Order on window close: the Phase 3 save of the open card runs first. Then, only 
 
 "Save changes" on an unchanged form returns to the case file exactly as a normal save does, with no message. No visual change.
 
+On a changed form, a field the doctor did not touch is saved with the value stored at that moment, so a change from the other unit stays (review WR-03). No message.
+
 ---
 
 ## Interaction and Accessibility

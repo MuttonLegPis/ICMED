@@ -599,6 +599,34 @@ test('an unchanged form opened before the other unit’s edit arrived overwrites
   expect(view.text()).toContain('2 New Road')
 })
 
+test('a save keeps the other unit’s change in every field that was not touched', async () => {
+  const { view, adapter, update } = await startEdit()
+  await adapter.updatePatient(
+    'p12',
+    { fullName: 'Asha Shah', gender: 'other', age: null, phone: '9000000000', address: '2 New Road' },
+    false,
+  )
+  update.mockClear()
+  await field(view, 'Address (optional)').setValue('3 Lake Road')
+  await submit(view)
+  expect(update.mock.calls[0]![1]).toMatchObject({
+    fullName: 'Asha Shah',
+    gender: 'other',
+    phone: '9000000000',
+    address: '3 Lake Road',
+  })
+  expect(update.mock.calls[0]![2]).toBe(true)
+})
+
+test('an edit of a patient moved to Trash meanwhile is still saved', async () => {
+  const { view, adapter, update } = await startEdit()
+  await adapter.deleteCaseFile('p12')
+  await field(view, 'Address (optional)').setValue('3 Lake Road')
+  await submit(view)
+  expect(update).toHaveBeenCalledOnce()
+  expect(update.mock.calls[0]![1]).toMatchObject({ fullName: 'Asha Patel', address: '3 Lake Road' })
+})
+
 test('a blank stored name is stopped at its field although nothing was changed', async () => {
   const { view, router, update } = await startEdit({ fullName: '  ' })
   await submit(view)
