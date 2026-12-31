@@ -267,7 +267,7 @@ const CANDIDATES: &str = "\
 
 /// The patients of `sql`, which starts with `CANDIDATES`, that `rank` accepts: the lowest rank
 /// first, then the newest last visit by India date (the registration date when there is none),
-/// then VAD before VAS and the code's number as a number.
+/// then VAD before VAS and the code's number as a number, then the name.
 fn ranked(
     db: &Connection,
     sql: &str,
@@ -282,14 +282,17 @@ fn ranked(
         let code: Option<String> = row.get(1)?;
         let code = code.as_deref().and_then(|code| code.split_once('-'));
         let code = code.map(|(unit, number)| (unit.to_string(), number.parse::<u64>().ok()));
-        matches.push((rank, code, row.get::<_, String>(0)?));
+        let name = row.get::<_, String>(2)?.to_lowercase();
+        matches.push((rank, code, name, row.get::<_, String>(0)?));
     }
     let ids: Vec<&str> = matches.iter().map(|(.., id)| id.as_str()).collect();
     let visits = last_visits(db, &ids)?;
     let mut matches: Vec<_> = matches
         .into_iter()
         .zip(visits)
-        .map(|((rank, code, id), (instant, day))| (rank, Reverse(day), code, id, instant))
+        .map(|((rank, code, name, id), (instant, day))| {
+            (rank, Reverse(day), code, name, id, instant)
+        })
         .collect();
     matches.sort();
     Ok(matches
@@ -623,7 +626,8 @@ impl ClinicCore {
         let sql = format!(
             "SELECT p.id, {LAST_VISIT} FROM patients p \
              LEFT JOIN case_files c ON c.patient_id = p.id \
-             WHERE p.patient_code = ?1 AND p.deleted_at IS NULL ORDER BY p.id"
+             WHERE p.patient_code = ?1 AND p.deleted_at IS NULL \
+             ORDER BY p.full_name COLLATE NOCASE, p.id"
         );
         let mut by_code = db.prepare(&sql)?;
         for code in &codes {
@@ -1430,6 +1434,30 @@ mod tests {
             "internal"
         );
         assert_eq!(stored(&core), before);
+    }
+
+    #[test]
+    fn search_ties_on_day_and_code_go_by_name() {
+        let (_folder, core) = pc("vasna");
+        // The ids run against the names, so an order by id cannot pass.
+        for (id, code, name) in [
+            ("a", None, "Zed Shah"),
+            ("b", None, "amit Shah"),
+            ("c", Some("VAS-0005"), "Zed Rao"),
+            ("d", Some("VAS-0005"), "amit Rao"),
+        ] {
+            insert(&core, id, code, false);
+            sql(
+                &core,
+                &format!("UPDATE patients SET full_name = '{name}' WHERE id = '{id}'"),
+            );
+        }
+        let names = |text: &str| -> Vec<String> {
+            let found = core.search_patients(text).unwrap().patients;
+            found.into_iter().map(|row| row.patient.full_name).collect()
+        };
+        assert_eq!(names("shah"), ["amit Shah", "Zed Shah"]);
+        assert_eq!(names("5"), ["amit Rao", "Zed Rao"]);
     }
 
     #[test]
