@@ -182,6 +182,8 @@ async function mayLeave(leave: string) {
   // A locked app must not be held on this screen.
   if (session.value?.kind !== 'unlocked') return true
   if (!pending && (await flush())) return true
+  // The window X can ask while Leave still waits: one answer then does both, so the button says so.
+  if (asking.value) asking.value.leave = leave
   return (pending ??= new Promise<boolean>((answer) => (asking.value = { leave, answer })))
 }
 

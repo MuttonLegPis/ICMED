@@ -796,3 +796,19 @@ test('a save that finishes while the X question is open keeps the window, and X 
   expect(answers).toEqual([false])
   await expect(x()).resolves.toBe(true)
 })
+
+test('the window X on an open Leave question renames its button to what it will now do', async () => {
+  const page = await twoPatients()
+  const x = vi.mocked(page.adapter.onCloseRequested).mock.calls[0]![0]
+  vi.spyOn(page.adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+  await page.open('12')
+  await page.click('New visit')
+  await page.write('mild cough')
+  await page.open('13')
+  expect(page.button('Leave without saving')).toBeDefined()
+  void x()
+  await flushPromises()
+  expect(page.button('Leave without saving')).toBeUndefined()
+  expect(page.button('Close without saving')).toBeDefined()
+})
+
