@@ -123,15 +123,12 @@ const text = computed(() => {
   }
 })
 
-// The patient whose record the server refused (D-03), split so that only the name is cut.
+// The patient whose record the server refused (D-03).
 const refused = computed(() => {
   const [name, ...others] = status.value?.refused ?? []
-  if (name === undefined) return null
-  return {
-    name,
-    before: `Not synced: ${others.length ? 'records' : 'a record'} for `,
-    after: `${others.length ? ` and ${others.length} more` : ''}.${notice.value ? '' : ' Sync Now tries again.'}`,
-  }
+  if (name === undefined) return ''
+  const who = `${others.length ? 'records' : 'a record'} for ${name}${others.length ? ` and ${others.length} more` : ''}`
+  return `Not synced: ${who}.${notice.value ? '' : ' Sync Now tries again.'}`
 })
 </script>
 
@@ -175,11 +172,7 @@ const refused = computed(() => {
       <span class="live" role="status">
         <span v-if="refused" class="refused">
           <span class="dot" aria-hidden="true" />
-          <span class="message">
-            <span>{{ refused.before }}</span>
-            <span class="name" :title="refused.name">{{ refused.name }}</span>
-            <span>{{ refused.after }}</span>
-          </span>
+          <span class="message">{{ refused }}</span>
         </span>
         <span v-if="announced" class="state" :class="state"><span class="dot" aria-hidden="true" />{{ text }}</span>
       </span>
@@ -261,25 +254,15 @@ header {
   flex-shrink: 0;
 }
 
-/* Only the name may shrink; pre keeps the spaces on both sides of it. */
+/* A long name wraps the message onto more lines, so nothing is cut off. */
 .refused,
-.message,
-.name {
+.message {
   min-width: 0;
 }
 
 .message {
-  display: flex;
-  white-space: pre;
-}
-
-.message > :not(.name) {
-  flex-shrink: 0;
-}
-
-.name {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .dot {

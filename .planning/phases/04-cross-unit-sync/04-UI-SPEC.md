@@ -74,7 +74,7 @@ Exceptions: none. Sizes that are not spacing:
 
 | Item | Value |
 |------|-------|
-| Header height | 48px (`--header-height`), one line, never wraps |
+| Header height | 48px (`--header-height`) as one line; taller when its items or the record-not-synced message wrap |
 | Buttons | 40px (`--control-height`), header buttons included |
 | Status dot | 8px circle (`var(--space-sm)`); hollow form has a 2px border (`--accent-line-width`) |
 
@@ -149,7 +149,7 @@ One line. Left: unit name, as built. Right, in this order, 16px apart: record-no
 
 - One patient: "Not synced: a record for {name}. Sync Now tries again."
 - More: "Not synced: records for {name} and {n} more. Sync Now tries again." ({n} counts the other patients.)
-- A long name is cut with an ellipsis (full name in `title`); the rest of the sentence is never cut.
+- A long name wraps the message onto more lines and the header grows with it; nothing is cut off.
 - While it shows and the state is Synced, the "Synced" status is hidden, so the header never claims everything is synced. In other states both show.
 - In the two no-password states the button reads "Enter password", so the message ends after the name or count and "Sync Now tries again." is left out.
 - It disappears by itself when the record is accepted. No dismiss button. The record stays on this PC and stays readable and editable.
@@ -272,7 +272,7 @@ Element ids: E1 header status, E2 Sync Now / Enter password, E3 record-not-synce
 - E1: the right side of the header is empty before the first status answer; if reading the status fails, the last status stays.
 - E2 loading: after a press the status reads "Syncing…" at once, for at least 1 second and until the cycle ends; the button is never disabled.
 - E2 error: a failed cycle shows Offline or "Not syncing — saved on this PC", and the button stays available to retry.
-- E3: names one patient, or one patient and {n} more; a long name is cut with an ellipsis and the rest of the sentence is never cut.
+- E3: names one patient, or one patient and {n} more; a long name wraps the message onto more lines and nothing is cut off.
 - E4 empty: no banner and no reserved space when no condition holds.
 - E4 partial: password or recovery banner and clock banner can show together, password or recovery first.
 - E4 long text: banner text wraps inside the full-width banner; the page scrolls vertically only.

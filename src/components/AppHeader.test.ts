@@ -246,7 +246,6 @@ describe('a record that could not sync', () => {
     const header = await show(adapterWith({ refused }))
     expect(message(header).text()).toBe(text)
     expect(message(header).get('.dot').attributes('aria-hidden')).toBe('true')
-    expect(message(header).get('[title]').attributes('title')).toBe('Asha Patel')
   })
 
   test('hides Synced while it shows', async () => {
@@ -272,7 +271,6 @@ describe('a record that could not sync', () => {
     const header = await show(adapterWith({ refused: [name] }))
     expect(header.find('img').exists()).toBe(false)
     expect(message(header).text()).toContain(name)
-    expect(message(header).get('[title]').attributes('title')).toBe(name)
   })
 })
 
