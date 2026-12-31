@@ -1,5 +1,7 @@
 # Checklist for 1.0.0-beta.1
 
+Sync, Trash, printing, backup and screen checks (S, A, T, P, B, K): reported "all as expected" by the user on 2026-12-31.
+
 Go top to bottom. Tick a line when you see the **Expected** result. If you see something else, write it under the line.
 Each line has a number, so you can report it by number. Never write a password or recovery code in this file.
 
@@ -33,61 +35,61 @@ then **Run anyway**.
 **4. Set up each PC**, with internet on: PC A as `vasna`, PC B as `vadodara`. The first download can take a minute,
 and made-up records from the server test will already be listed.
 
-- [ ] **S1** At the recovery code step on PC A, press **Print code**. Keep the code until testing ends. Expected: the page has only the code, the unit, the date and "Keep this away from the clinic PC".
-- [ ] **S2** Finish setup on both. Expected: the header shows the unit, and Home shows "No visits today".
+- [x] **S1** At the recovery code step on PC A, press **Print code**. Keep the code until testing ends. Expected: the page has only the code, the unit, the date and "Keep this away from the clinic PC".
+- [x] **S2** Finish setup on both. Expected: the header shows the unit, and Home shows "No visits today".
 
 ## Sync between the two PCs
 
-- [ ] **A1** PC A: register a patient and write a visit using bold, italics, underline and bullets. Press nothing else. Expected: within about a minute PC B can open it (Ctrl+K, search the name), with the same formatting.
-- [ ] **A2** PC B: turn the network off. Expected: "Offline — Saving locally". Register a patient and write a visit. Turn the network on. Expected: "Synced", and PC A has both.
-- [ ] **A3** Turn both networks off. Edit the same visit on PC A, then a minute later on PC B; press **Done** on each. Turn PC B's network on, wait for "Synced", then PC A's. Expected: both show PC B's text (press **Refresh** if offered).
-- [ ] **A4** Keep a case file open on PC B and edit one of its visits on PC A. Expected: PC B shows "Changes from the other unit", and nothing moves until you press **Refresh**.
-- [ ] **A5** Set PC B's clock 5 minutes wrong (Windows Settings > Time & language > Date & time). Expected: a clock warning within a minute. Turn **Set time automatically** back on. Expected: the warning goes.
-- [ ] **A6** Let PC B sleep for a few minutes while you write a visit on PC A. Wake PC B. Expected: it gets the visit by itself.
-- [ ] **A7** Write a visit and close the window at once. Expected: it just closes.
-- [ ] **A8** Turn the network off, write a visit, close the window. Expected: within 5 seconds, "1 change not sent. Close anyway?". Choose **Close anyway**, open the app, and close it on the login screen. Expected: it closes without asking. Turn the network on.
-- [ ] **A9** With PC B open, run the `vadodara` command of step 1 on PC A with a new password. Expected: on PC B, "Not syncing: the password for this unit has changed. ..." within a minute. Press **Enter password**, type the new one. Expected: "Synced".
-- [ ] **A10** PC B: close the app, turn the network off, open it, choose **Forgot password?** and type PC B's recovery code. Expected: "Not syncing: this session was opened with the recovery code. ..." Turn the network on, press **Enter password**. Expected: "Synced".
+- [x] **A1** PC A: register a patient and write a visit using bold, italics, underline and bullets. Press nothing else. Expected: within about a minute PC B can open it (Ctrl+K, search the name), with the same formatting.
+- [x] **A2** PC B: turn the network off. Expected: "Offline — Saving locally". Register a patient and write a visit. Turn the network on. Expected: "Synced", and PC A has both.
+- [x] **A3** Turn both networks off. Edit the same visit on PC A, then a minute later on PC B; press **Done** on each. Turn PC B's network on, wait for "Synced", then PC A's. Expected: both show PC B's text (press **Refresh** if offered).
+- [x] **A4** Keep a case file open on PC B and edit one of its visits on PC A. Expected: PC B shows "Changes from the other unit", and nothing moves until you press **Refresh**.
+- [x] **A5** Set PC B's clock 5 minutes wrong (Windows Settings > Time & language > Date & time). Expected: a clock warning within a minute. Turn **Set time automatically** back on. Expected: the warning goes.
+- [x] **A6** Let PC B sleep for a few minutes while you write a visit on PC A. Wake PC B. Expected: it gets the visit by itself.
+- [x] **A7** Write a visit and close the window at once. Expected: it just closes.
+- [x] **A8** Turn the network off, write a visit, close the window. Expected: within 5 seconds, "1 change not sent. Close anyway?". Choose **Close anyway**, open the app, and close it on the login screen. Expected: it closes without asking. Turn the network on.
+- [x] **A9** With PC B open, run the `vadodara` command of step 1 on PC A with a new password. Expected: on PC B, "Not syncing: the password for this unit has changed. ..." within a minute. Press **Enter password**, type the new one. Expected: "Synced".
+- [x] **A10** PC B: close the app, turn the network off, open it, choose **Forgot password?** and type PC B's recovery code. Expected: "Not syncing: this session was opened with the recovery code. ..." Turn the network on, press **Enter password**. Expected: "Synced".
 
 ## Trash
 
-- [ ] **T1** PC B network off; edit a visit of a case file there. PC A: **Delete case file** for that patient. PC B network on. Expected: the case file is in **Trash** on both. **Restore** on PC B brings it back on both, with the edit.
-- [ ] **T2** Type in a visit on PC B while PC A deletes that visit. Expected: PC B keeps the card open with "Moved to Trash at the other unit. What you type is still saved, and restoring brings it back." and still says "Saved". After **Restore**, the typed text is there.
-- [ ] **T3** Leave a case file open on PC B and delete the whole case file on PC A. Expected: PC B shows "Moved to Trash at the other unit" with **Open Trash**; **New visit**, **Print case file**, **Edit** and **Delete** are greyed out.
-- [ ] **T4** Delete a case file that has a long patient name and a long note, then open **Trash**. Expected: columns Name, Code, Deleted, Note and **Restore**; long names wrap, long note lines end in "…", and nothing scrolls sideways.
+- [x] **T1** PC B network off; edit a visit of a case file there. PC A: **Delete case file** for that patient. PC B network on. Expected: the case file is in **Trash** on both. **Restore** on PC B brings it back on both, with the edit.
+- [x] **T2** Type in a visit on PC B while PC A deletes that visit. Expected: PC B keeps the card open with "Moved to Trash at the other unit. What you type is still saved, and restoring brings it back." and still says "Saved". After **Restore**, the typed text is there.
+- [x] **T3** Leave a case file open on PC B and delete the whole case file on PC A. Expected: PC B shows "Moved to Trash at the other unit" with **Open Trash**; **New visit**, **Print case file**, **Edit** and **Delete** are greyed out.
+- [x] **T4** Delete a case file that has a long patient name and a long note, then open **Trash**. Expected: columns Name, Code, Deleted, Note and **Restore**; long names wrap, long note lines end in "…", and nothing scrolls sideways.
 
 ## Printing (on paper)
 
-- [ ] **P1** PC A: in **Settings**, type a clinic name, a three-line address and a phone number. On PC B print any visit. Expected: PC B's **Settings** is still empty, it asks about the empty header the first time, and not the second.
-- [ ] **P2** PC A: press **Print** on one visit. Expected on paper: clinic header, patient name, visit date, Treatment, and nothing else. No date, web address, title or page number at the edges.
-- [ ] **P3** Press **Print case file** on one with three pages or more. Expected: patient name on every page, no text cut off, no page ending on a date.
-- [ ] **P4** In the same print dialog, choose **Save as PDF** and open the file. Expected: it looks like the paper.
-- [ ] **P5** Press Ctrl+P: (a) with the cursor in a note, (b) on a case file with no card open, (c) on Home, (d) on the login screen. Expected: (a) one print dialog with that visit, (b) one with the whole case file, (c) and (d) nothing. After closing a dialog the cursor is where it was.
-- [ ] **P6** Right-click the page and choose **Print**, if the menu has it. Expected: one blank page in the preview.
-- [ ] **P7** If the doctor writes in Gujarati: print a Gujarati name and Treatment. Expected: the letters are as typed.
+- [x] **P1** PC A: in **Settings**, type a clinic name, a three-line address and a phone number. On PC B print any visit. Expected: PC B's **Settings** is still empty, it asks about the empty header the first time, and not the second.
+- [x] **P2** PC A: press **Print** on one visit. Expected on paper: clinic header, patient name, visit date, Treatment, and nothing else. No date, web address, title or page number at the edges.
+- [x] **P3** Press **Print case file** on one with three pages or more. Expected: patient name on every page, no text cut off, no page ending on a date.
+- [x] **P4** In the same print dialog, choose **Save as PDF** and open the file. Expected: it looks like the paper.
+- [x] **P5** Press Ctrl+P: (a) with the cursor in a note, (b) on a case file with no card open, (c) on Home, (d) on the login screen. Expected: (a) one print dialog with that visit, (b) one with the whole case file, (c) and (d) nothing. After closing a dialog the cursor is where it was.
+- [x] **P6** Right-click the page and choose **Print**, if the menu has it. Expected: one blank page in the preview.
+- [x] **P7** If the doctor writes in Gujarati: print a Gujarati name and Treatment. Expected: the letters are as typed.
 
 ## Backups (do these on PC B)
 
 Today's backup is a file in `%LOCALAPPDATA%\com.icmed.clinic.dev\backups`.
 
-- [ ] **B1** Write a visit and close the app. Expected: today's backup file was changed just now.
-- [ ] **B2** Open icmed, wait 5 minutes, turn the network off, write a visit, close and choose **Close anyway**. Expected: the file's time is this close. Turn the network on.
-- [ ] **B3** Open icmed, wait 5 minutes, write a visit and, with icmed still open, **sign out** of Windows. Sign in and check the file **before** opening icmed. Expected: its time is the sign-out.
-- [ ] **B4** The same as B3 with **Shut down**. Expected: its time is the shutdown.
-- [ ] **B5** Close icmed. Rename the `backups` folder to `backups-kept`, create an empty file named `backups` (no ending), open icmed. Expected: within a minute, "Backup failed. There is no backup on this PC yet. ...".
-- [ ] **B6** Close icmed, delete that file, rename the folder back, then open, close and open icmed. Expected: the warning is gone.
-- [ ] **B7** Follow `docs/restore-backup.md` (open it on PC A) with the oldest file in `backups`, up to "Synced". Wherever it says `com.icmed.clinic`, use `com.icmed.clinic.dev`. Expected: every step is as written, and records sent since that day come back.
+- [x] **B1** Write a visit and close the app. Expected: today's backup file was changed just now.
+- [x] **B2** Open icmed, wait 5 minutes, turn the network off, write a visit, close and choose **Close anyway**. Expected: the file's time is this close. Turn the network on.
+- [x] **B3** Open icmed, wait 5 minutes, write a visit and, with icmed still open, **sign out** of Windows. Sign in and check the file **before** opening icmed. Expected: its time is the sign-out.
+- [x] **B4** The same as B3 with **Shut down**. Expected: its time is the shutdown.
+- [x] **B5** Close icmed. Rename the `backups` folder to `backups-kept`, create an empty file named `backups` (no ending), open icmed. Expected: within a minute, "Backup failed. There is no backup on this PC yet. ...".
+- [x] **B6** Close icmed, delete that file, rename the folder back, then open, close and open icmed. Expected: the warning is gone.
+- [x] **B7** Follow `docs/restore-backup.md` (open it on PC A) with the oldest file in `backups`, up to "Synced". Wherever it says `com.icmed.clinic`, use `com.icmed.clinic.dev`. Expected: every step is as written, and records sent since that day come back.
 
 ## Keys, search and screen size
 
-- [ ] **K1** Press Ctrl+K, Ctrl+N and Ctrl+S in a note, in **Visit date**, in **Address** and on the login screen. Expected: only icmed reacts; no new window, save page or browser search.
-- [ ] **K2** Put the cursor mid-word in a note, press Ctrl+K, then Escape, and type. Expected: the letters go in at that place.
-- [ ] **K3** In a note, press Ctrl+B, type, press Ctrl+B again; same with Ctrl+I and Ctrl+U. Expected: bold, italics, underline. With a Gujarati keyboard, if used, the same.
-- [ ] **K4** Search by part of a name, by a different spelling and by four digits of a mobile number (also a Gujarati name, if used). Expected: the right patient, without a wait.
-- [ ] **K5** Scroll to a patient far down in **All case files**, open it, press **Back to patients**. Expected: the same place, with the row marked.
-- [ ] **K6** Make the window as small as it goes and set Windows Scale to 125% (Settings > System > Display). Look at Home (**Today's visits** > **All**, and **All case files**), the search pop-up, a case file while writing, **Trash** and **Settings**, with a long patient name. Expected: all header buttons reachable (a second line is fine), nothing cut off or covered, no sideways scrolling.
-- [ ] **K7** The same at 150%. Then set the scale back.
-- [ ] **K8** Look over the messages you saw while testing. Expected: each was clear at a glance, "Offline" and "Not syncing" looked different, and no text was cut.
+- [x] **K1** Press Ctrl+K, Ctrl+N and Ctrl+S in a note, in **Visit date**, in **Address** and on the login screen. Expected: only icmed reacts; no new window, save page or browser search.
+- [x] **K2** Put the cursor mid-word in a note, press Ctrl+K, then Escape, and type. Expected: the letters go in at that place.
+- [x] **K3** In a note, press Ctrl+B, type, press Ctrl+B again; same with Ctrl+I and Ctrl+U. Expected: bold, italics, underline. With a Gujarati keyboard, if used, the same.
+- [x] **K4** Search by part of a name, by a different spelling and by four digits of a mobile number (also a Gujarati name, if used). Expected: the right patient, without a wait.
+- [x] **K5** Scroll to a patient far down in **All case files**, open it, press **Back to patients**. Expected: the same place, with the row marked.
+- [x] **K6** Make the window as small as it goes and set Windows Scale to 125% (Settings > System > Display). Look at Home (**Today's visits** > **All**, and **All case files**), the search pop-up, a case file while writing, **Trash** and **Settings**, with a long patient name. Expected: all header buttons reachable (a second line is fine), nothing cut off or covered, no sideways scrolling.
+- [x] **K7** The same at 150%. Then set the scale back.
+- [x] **K8** Look over the messages you saw while testing. Expected: each was clear at a glance, "Offline" and "Not syncing" looked different, and no text was cut.
 
 ## Finish
 
