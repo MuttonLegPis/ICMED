@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -214,6 +214,13 @@ impl ClinicCore {
     fn push_pending(&self, token: &Secret) -> Result<Result<(), ServerError>, CoreError> {
         let pending = read_pending(&self.db())?;
         let (batched, alone) = split(&mut self.sync_memory(), pending);
+        // Rows that had already failed before this pass.
+        let before: HashSet<RowKey> = self
+            .sync_memory()
+            .aside
+            .iter()
+            .map(|(key, _)| key.clone())
+            .collect();
         let mut queue = VecDeque::new();
         let mut rows = batched.as_slice();
         while !rows.is_empty() {
@@ -226,6 +233,8 @@ impl ClinicCore {
         let (mut through, mut faults) = (false, 0);
         // Single rows that got a server fault in this pass, not yet blamed.
         let mut failed = Vec::new();
+        // How many of those failed before something got through.
+        let mut proven = 0;
         let (mut fault, mut ended) = (None, None);
         while faults < FAULTS_END_A_PASS
             && let Some(batch) = queue.pop_front()
@@ -244,6 +253,7 @@ impl ClinicCore {
                         memory.revision += 1;
                     }
                     (through, faults) = (true, 0);
+                    proven = failed.len();
                 }
                 Err(error @ (ServerError::Unreachable | ServerError::Unauthorized)) => {
                     ended = Some(error);
@@ -277,7 +287,17 @@ impl ClinicCore {
 
         let mut memory = self.sync_memory();
         if ended.is_none() && through {
-            // The server works, so it is these rows it cannot take.
+            // The server works, so it is these rows it cannot take. Not so for new ones in a run
+            // that ended the pass: there the server started failing.
+            // shortcut: a server that fails only on the last one or two rows still gets them
+            // named; they look like bad rows until something else gets through.
+            if faults == FAULTS_END_A_PASS {
+                let run = failed.split_off(proven);
+                let (again, new): (Vec<_>, Vec<_>) =
+                    run.into_iter().partition(|(key, _)| before.contains(key));
+                failed.extend(again);
+                memory.aside.extend(new);
+            }
             for (key, updated_at) in failed {
                 memory.refused.insert(key, Refused::new(&updated_at));
             }

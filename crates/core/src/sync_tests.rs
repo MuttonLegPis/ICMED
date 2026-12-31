@@ -54,6 +54,8 @@ pub(crate) struct Cloud {
     internet: AtomicBool,
     /// A push that holds one of these ids fails like this.
     bad: Mutex<Vec<(String, ServerError)>>,
+    /// Only this many more pushes are answered; every one after them gets a server fault.
+    pushes_left: Mutex<Option<usize>>,
     /// The time a pull gives as the server's.
     server_time: Mutex<Option<String>>,
     /// How often the internet was asked for.
@@ -141,6 +143,9 @@ impl ServerApi for Cloud {
         }
         self.pushes.lock().unwrap().push(log);
         self.check("push")?;
+        if let Some(left) = self.pushes_left.lock().unwrap().as_mut() {
+            *left = left.checked_sub(1).ok_or(ServerError::Failed)?;
+        }
         let bad = self.bad.lock().unwrap().clone();
         for change in changes {
             let value = serde_json::to_value(change).unwrap();
@@ -1163,6 +1168,26 @@ fn a_server_that_fails_every_push_blames_no_record() {
         vasna.get_patient(&theirs).unwrap().full_name,
         "Their Patient"
     );
+}
+
+#[test]
+fn a_server_that_starts_failing_mid_pass_blames_no_record() {
+    let (cloud, _folder, core) = one_pc();
+    for i in 0..10 {
+        register(&core, &format!("Patient {i}"));
+    }
+    // The first batch of 10 gets through, and nothing after it.
+    *cloud.pushes_left.lock().unwrap() = Some(1);
+    sent(&cloud);
+    cycle(&core);
+    assert_eq!(sent(&cloud).len(), 5, "two batches and three single rows");
+    assert!(named(&core).is_empty());
+    assert_eq!(pending(&core), 10);
+    cycle(&core);
+    assert!(named(&core).is_empty(), "still failing");
+    *cloud.pushes_left.lock().unwrap() = None;
+    cycle(&core);
+    assert_eq!(pending(&core), 0);
 }
 
 #[test]
