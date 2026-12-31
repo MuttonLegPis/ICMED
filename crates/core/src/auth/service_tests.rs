@@ -708,6 +708,20 @@ fn a_reset_that_cannot_rename_the_file_changes_nothing() {
 }
 
 #[test]
+fn a_reset_whose_new_file_does_not_open_puts_the_old_records_back() {
+    let (folder, _server, core, _) = next_start();
+    let failed = core.replace_database(&mut core.db(), |path| {
+        fs::write(path, "half made").unwrap();
+        fs::write(path.with_extension("db-wal"), "its log").unwrap();
+        Err(CoreError::Internal)
+    });
+    assert_eq!(code(failed), "internal");
+    assert!(kept_files(&folder).is_empty());
+    assert_eq!(core.login_with_password(PASSWORD).unwrap(), unlocked(None));
+    assert_eq!(row_counts(&folder.db()), "1 1 1");
+}
+
+#[test]
 fn a_reset_never_replaces_an_earlier_kept_file() {
     let (folder, _server, core, _) = next_start();
     for seconds in -1..30 {

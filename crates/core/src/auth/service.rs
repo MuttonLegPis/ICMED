@@ -499,7 +499,7 @@ impl ClinicCore {
             if pending > 0 {
                 return Err(CoreError::PendingChanges(pending));
             }
-            self.replace_database(&mut db)?;
+            self.replace_database(&mut db, open_db)?;
         }
         let mut session = self.session();
         *session = Session {
@@ -511,7 +511,12 @@ impl ClinicCore {
 
     /// Renames the records file aside, never deleting it, and opens an empty one. On failure
     /// the old file stays in use.
-    fn replace_database(&self, db: &mut Connection) -> Result<(), CoreError> {
+    fn replace_database(
+        &self,
+        db: &mut Connection,
+        // `open_db`, but for the test of a new file that does not open.
+        open_new: impl FnOnce(&Path) -> Result<Connection, CoreError>,
+    ) -> Result<(), CoreError> {
         let name = format!("clinic-reset-{}.db", Utc::now().format("%Y%m%dT%H%M%SZ"));
         let kept = self.db_path.with_file_name(name);
         // A rename would replace an existing file.
@@ -533,7 +538,7 @@ impl ClinicCore {
             *db = open_db(&self.db_path)?;
             return Err(CoreError::Internal);
         }
-        match open_db(&self.db_path) {
+        match open_new(&self.db_path) {
             Ok(new) => {
                 *db = new;
                 Ok(())

@@ -380,6 +380,39 @@ test.each<SessionState>([
   expect(page.dialogs()).toHaveLength(0)
 })
 
+// Keep open after "Close without saving": the card stays, and must still save and still ask.
+test('Keep open after closing without saving leaves a card that asks again and then saves', async () => {
+  const page = await twoPatients()
+  const x = vi.mocked(page.adapter.onCloseRequested).mock.calls[0]![0]
+  page.adapter.syncStatus = { ...page.adapter.syncStatus, unsent: 1 }
+  vi.spyOn(page.adapter, 'syncNow').mockReturnValue(new Promise(() => {}))
+  const save = vi.spyOn(page.adapter, 'saveVisit').mockRejectedValue(new AdapterError('internal'))
+  await page.open('12')
+  await page.click('New visit')
+  await page.write('mild cough')
+  const answers: boolean[] = []
+  const press = async () => {
+    void x().then((close) => answers.push(close))
+    await flushPromises()
+  }
+  await press()
+  await page.click('Close without saving')
+  await page.click('Keep open')
+  expect(answers).toEqual([false])
+  expect(page.box().innerHTML).toBe('mild cough')
+
+  // Still unsaved, so the next X asks the same question again.
+  await press()
+  expect(page.dialog().get('h2').text()).toBe('This visit is not saved')
+  await page.click('Stay on this page')
+  expect(answers).toEqual([false, false])
+
+  save.mockRestore()
+  const stored = vi.spyOn(page.adapter, 'saveVisit')
+  await page.click('Done')
+  expect(stored).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ patientId: 'a', complain: 'mild cough' }))
+})
+
 test.each(['saves', 'fails'])('the open note is saved before anything is counted: when the save %s', async (how) => {
   const patients = [
     {
