@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { buildAccountSql, checkPasswords, parseArgs } from './account.mjs'
+import { buildAccountSql, checkPasswords, parseArgs, startedDirectly } from './account.mjs'
 
 // The fixed check value shared with the Worker tests and the Rust client.
 const account = {
@@ -84,4 +84,10 @@ test('without a terminal it stops and says so', () => {
   const result = run('--unit', 'vasna', '--local')
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /terminal is needed/)
+})
+
+test('a script still runs where Node has no import.meta.main', () => {
+  assert.ok(startedDirectly({ filename: process.argv[1] }))
+  assert.ok(!startedDirectly({ filename: script }))
+  assert.ok(!startedDirectly({ main: false, filename: process.argv[1] }))
 })

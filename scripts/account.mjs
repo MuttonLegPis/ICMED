@@ -75,6 +75,11 @@ export function seedLocalLogin(password, persistTo, unit = 'vasna') {
   if (result.status !== 0) throw new Error('seed account: wrangler d1 execute failed')
 }
 
+// import.meta.main is missing before Node 22.18 and 24.2, where a script did nothing and exited 0.
+export function startedDirectly(meta) {
+  return meta.main ?? process.argv[1] === meta.filename
+}
+
 function askHidden(question) {
   process.stdout.write(question)
   // readline puts the terminal in raw mode and writes to a sink, so nothing typed is shown.
@@ -125,7 +130,7 @@ async function main() {
   console.log(`Done: the login for unit "${unit}" (${target}) is set.`)
 }
 
-if (import.meta.main) {
+if (startedDirectly(import.meta)) {
   await main().catch((error) => {
     console.error(error.message)
     process.exitCode = 1

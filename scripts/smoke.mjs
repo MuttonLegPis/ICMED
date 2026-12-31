@@ -8,7 +8,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { buildAccountSql } from './account.mjs'
+import { buildAccountSql, startedDirectly } from './account.mjs'
 import { runWrangler, startLocalWorker } from './wrangler.mjs'
 
 const ROWS = 1200
@@ -155,7 +155,7 @@ async function main() {
   }
 }
 
-if (import.meta.main) {
+if (startedDirectly(import.meta)) {
   await main().catch((error) => {
     console.error(`FAILED: ${error.message}`)
     process.exitCode = 1
