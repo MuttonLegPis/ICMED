@@ -426,8 +426,11 @@ describe('the password without closing the app', () => {
   test.each<[AdapterErrorCode, string]>([
     ['invalid_credentials', 'Wrong password. Try again.'],
     ['wrong_password', 'Wrong password. Try again.'],
-    ['wrong_password_offline', 'Wrong password. Try again.'],
-    ['password_changed_offline', 'Wrong password. Try again.'],
+    ['wrong_password_offline', 'Wrong password. If it was changed recently, connect to the internet and try again.'],
+    [
+      'password_changed_offline',
+      'This password was changed. Connect to the internet and use the new password, or use the recovery code.',
+    ],
     ['server_unreachable', 'Cannot reach the server. Check the internet connection and try again.'],
     ['server_error', 'The server had a problem. Try again in a few minutes.'],
     ['locked_out', 'Too many wrong attempts. Wait 15 minutes, then try again.'],

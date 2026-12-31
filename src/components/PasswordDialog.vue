@@ -7,9 +7,6 @@ import AppButton from './AppButton.vue'
 import AppDialog from './AppDialog.vue'
 import PasswordField from './PasswordField.vue'
 
-// The dialog asks for one thing, so every credential failure reads the same.
-const WRONG = ['invalid_credentials', 'wrong_password_offline', 'password_changed_offline']
-
 defineProps<{ unit: string }>()
 const emit = defineEmits<{ close: []; unlocked: [] }>()
 
@@ -39,7 +36,8 @@ async function submit() {
     emit('unlocked')
   } catch (e) {
     password.value = ''
-    const wrong = e instanceof AdapterError && WRONG.includes(e.code)
+    // The dialog has no unit ID field, so it must not name one.
+    const wrong = e instanceof AdapterError && e.code === 'invalid_credentials'
     error.value = errorMessage(wrong ? new AdapterError('wrong_password') : e)
     busy.value = false
     // The field takes focus only once it is enabled again.
