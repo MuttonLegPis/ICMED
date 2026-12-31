@@ -46,6 +46,8 @@ hides file endings, the three show as `clinic`, `clinic.db-wal` and
 1. Open `%LOCALAPPDATA%\com.icmed.clinic\backups`.
 2. Choose a file: the newest one from before the problem began. icmed writes
    today's file again each time it is closed, so today's file may hold the problem.
+   A file dated after today was written while the PC's clock was wrong: its date
+   does not say how new it is, so ask the developer before using it.
 3. **Copy** it (do not move it) into `%LOCALAPPDATA%\com.icmed.clinic`.
 4. Rename the copy to `clinic.db`.
 

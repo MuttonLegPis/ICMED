@@ -45,7 +45,7 @@ impl ClinicCore {
         }
     }
 
-    /// Whether the last attempt failed, and then the date of the newest backup.
+    /// Whether the last attempt failed, and then the date of the newest backup up to today.
     pub(crate) fn backup_state(
         &self,
         db: &Connection,
@@ -55,7 +55,9 @@ impl ClinicCore {
         {
             return Ok((false, None));
         }
-        let newest = files(&self.backups()).map(|(day, _)| day).max();
+        let newest = up_to(&self.backups(), &ist_today())
+            .map(|(day, _)| day)
+            .max();
         Ok((true, newest.map(|day| day.to_string())))
     }
 
@@ -134,12 +136,20 @@ fn files(folder: &Path) -> impl Iterator<Item = (NaiveDate, PathBuf)> {
         .filter_map(|entry| Some((day_of(entry.file_name().to_str()?)?, entry.path())))
 }
 
-/// Removes backups older than 30 days, but never the newest seven (D-20).
+/// The backups dated `today` or before. A later date was written while the clock was ahead, and
+/// says nothing about how new the file is.
+fn up_to(folder: &Path, today: &str) -> impl Iterator<Item = (NaiveDate, PathBuf)> {
+    let today = today.parse::<NaiveDate>().ok();
+    files(folder).filter(move |(day, _)| today.is_some_and(|today| *day <= today))
+}
+
+/// Removes backups older than 30 days, but never the newest seven (D-20). One dated after today
+/// is left alone and is none of the seven: the clock may be the one that is wrong.
 fn prune(folder: &Path, today: &str) {
+    let mut files: Vec<(NaiveDate, PathBuf)> = up_to(folder, today).collect();
     let Ok(today) = today.parse::<NaiveDate>() else {
         return;
     };
-    let mut files: Vec<(NaiveDate, PathBuf)> = files(folder).collect();
     files.sort_unstable_by(|a, b| b.cmp(a));
     for (day, path) in files.into_iter().skip(KEPT_ALWAYS) {
         if today - day > TimeDelta::days(KEPT_DAYS) {
@@ -417,6 +427,18 @@ mod tests {
         let mut kept: BTreeSet<String> = recent[..6].iter().cloned().collect();
         kept.insert("clinic-2031-01-01.db".into());
         assert_eq!(names(&backups(&folder)), kept);
+    }
+
+    #[test]
+    fn a_file_dated_after_today_is_neither_the_last_good_one_nor_one_of_the_seven() {
+        let (folder, core, _) = set_up();
+        let mut all: BTreeSet<String> = made(&folder, "2025-02-01", 0..7).into_iter().collect();
+        all.extend(made(&folder, "2099-01-01", [0]));
+        prune(&backups(&folder), "2026-06-30");
+        assert_eq!(names(&backups(&folder)), all);
+        meta_set(&core.db(), meta_key::BACKUP_FAILED, "1").unwrap();
+        let (_, last) = core.backup_state(&core.db()).unwrap();
+        assert_eq!(last.as_deref(), Some("2025-02-01"));
     }
 
     #[test]
