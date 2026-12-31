@@ -235,6 +235,11 @@ Do this with the staging build and the two PCs of section 12, **before the last 
 up, and **never with the installed app**. Use invented patients only. The staging server must run the Worker of this
 version (`docs/cloudflare-setup.md`). You need a printer and a real keyboard.
 
+Under test: commit `0590907` (last change to the app code: `b279ce7`), built 2026-12-31 for the staging server as
+`C:\Users\Yash Shah\Downloads\icmed-staging.exe`, SHA-256
+`70692b09b61ecee6c7f5c78dbd80d1d07ebc61f000d29ef6763ce1b921059a22`. For sections 12 and 14, use this file or a copy of
+it on both PCs instead of step 3 of section 12, and delete it on both when done.
+
 The records of this build are in `%LOCALAPPDATA%\com.icmed.clinic.dev` (for a second copy on the same PC,
 `com.icmed.clinic.dev2`). The folder without `.dev` holds real records: do not open or change it.
 
@@ -252,7 +257,7 @@ Printing:
 - [ ] Print a case file of three pages or more on paper. Expected: the patient name is on every page, no text is cut, and no page ends on a date.
 - [ ] In the same print dialog choose **Save as PDF** and open the file. Expected: it looks like the paper.
 - [ ] Press Ctrl+P on the keyboard with the cursor in a note, then on a case file with no card open, then on Home, then on the login screen. Expected: one print dialog in the first two (the visit alone, then the whole case file), nothing in the other two, and after closing the dialog the cursor is where it was. If nothing happens in a note, or a second dialog comes, write down which.
-- [ ] Print a Gujarati name and Treatment on paper. Then right-click the page and choose **Print**, if the menu has it. Expected: the letters are as typed, and the second way never prints the screen.
+- [ ] Print a Gujarati name and Treatment on paper. Expected: the letters are as typed. Then right-click the page and choose **Print**, if the menu has it. Expected: the preview is one blank page, never the screen and never the last print.
 - [ ] Print the recovery code once more (at a setup, or after **Reset this PC**). Expected: the page has only the recovery code, the unit, the date and "Keep this away from the clinic PC".
 
 Backups:
