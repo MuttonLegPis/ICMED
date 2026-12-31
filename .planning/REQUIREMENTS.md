@@ -20,7 +20,7 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
   - The Worker gives each accepted change a server-assigned, always-increasing sequence number, which is the pull cursor (R3)
   - The sequence number and `updated_at` are indexed on every synced table, and each pull returns at most 500 rows (R3)
   - The Worker accepts pushed batches and serves pulls, and rejects requests without a valid token
-- [ ] **REQ-offline-operation**: Each clinic PC holds a full working copy of the database and works instantly offline
+- [x] **REQ-offline-operation**: Each clinic PC holds a full working copy of the database and works instantly offline
   - Records can be read and written with no internet connection
   - Changes made offline sync automatically once internet is available
   - Internet is needed only for first-time setup (R1)
@@ -99,12 +99,12 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 
 ### Sync
 
-- [ ] **REQ-cross-unit-sync**: Each PC exchanges changes with the cloud master automatically
+- [x] **REQ-cross-unit-sync**: Each PC exchanges changes with the cloud master automatically
   - Sync runs every 30-60 seconds when online
   - Records created at one unit become available at the other
   - The edit with the newest `updated_at` wins, even if the older one uploads later
   - The next pull starts from the highest sequence number received, never from the PC's clock (R3)
-- [ ] **REQ-sync-status**: The header shows sync status and offers a manual trigger
+- [x] **REQ-sync-status**: The header shows sync status and offers a manual trigger
   - Green: "Synced · X mins ago". Yellow: "Syncing N changes...". Red: "Offline — Saving locally"
   - A Sync Now button starts a sync on demand
 
@@ -150,9 +150,9 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-auto-save | Phase 3 | Complete |
 | REQ-repeat-last-treatment | Phase 3 | Complete |
 | REQ-pinned-footnote | Phase 3 | Complete |
-| REQ-offline-operation | Phase 4 | Pending |
-| REQ-cross-unit-sync | Phase 4 | Pending |
-| REQ-sync-status | Phase 4 | Pending |
+| REQ-offline-operation | Phase 4 | Complete |
+| REQ-cross-unit-sync | Phase 4 | Complete |
+| REQ-sync-status | Phase 4 | Complete |
 | REQ-home-todays-visits | Phase 5 | Complete |
 | REQ-case-file-browser | Phase 5 | Complete |
 | REQ-instant-search | Phase 5 | Complete |

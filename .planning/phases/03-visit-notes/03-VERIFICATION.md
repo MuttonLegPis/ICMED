@@ -1,6 +1,6 @@
 ---
 phase: 03-visit-notes
-verified: 2026-12-30T12:48:05Z
+verified: 2026-12-31T06:16:48Z
 status: passed
 score: 18/18 must-haves verified
 covered_files:
@@ -17,6 +17,7 @@ covered_files:
   - "crates/core/src/lib.rs"
   - "crates/core/src/time.rs"
   - "crates/core/src/visits.rs"
+  - "docs/windows-checklist-history.md"
   - "docs/windows-checklist.md"
   - "scripts/app-smoke.mjs"
   - "src-tauri/capabilities/default.json"
@@ -30,6 +31,7 @@ covered_files:
   - "src/adapters/memory.ts"
   - "src/before-close.ts"
   - "src/components/AppDialog.vue"
+  - "src/components/NotePreview.vue"
   - "src/components/VisitCard.vue"
   - "src/components/VisitEditor.test.ts"
   - "src/components/VisitEditor.vue"
@@ -38,20 +40,19 @@ covered_files:
   - "src/messages.ts"
   - "src/rich-text.test.ts"
   - "src/rich-text.ts"
+  - "src/shortcuts.ts"
   - "src/styles/base.css"
   - "src/styles/tokens.css"
   - "src/test-setup.ts"
   - "src/views/CaseFileView.test.ts"
   - "src/views/CaseFileView.vue"
-covered_digest: "v5:sha256:722011925b933caf0d5f83afdc2b7e815964c66e246e56edd631844324ea4dfa"
+covered_digest: "v5:sha256:f7faa10b4cdd7bb1949d8abe94a581a111759dc0b95007ba5af8abf3b128908c"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: gaps_found
-  previous_score: 16/18
-  gaps_closed:
-    - "While the doctor types, the note is saved within 1 second, and typed text is never dropped without saying so"
-    - "After the app is force-closed mid-note, everything typed up to the last 1-2 seconds is still there (roadmap SC3)"
+  previous_status: passed
+  previous_score: 18/18
+  gaps_closed: []
   gaps_remaining: []
   regressions: []
 ---
@@ -59,57 +60,53 @@ re_verification:
 # Phase 3: Visit Notes Verification Report
 
 **Phase Goal:** The doctor can write visit notes during the consultation and trust that they are saved
-**Verified:** 2026-12-30T12:48:05Z
+**Verified:** 2026-12-31T06:16:48Z
 **Status:** passed
-**Re-verification:** Yes, after the gap fix in af8b2ca
+**Re-verification:** Yes. The previous report was stale because Phases 4 to 6, then commits faf6b01 to 4bcc265, changed covered files.
 
-The gap is closed. After "Close without saving" and then "Keep open", the card saves again, and Done no longer removes a card whose text is not stored.
+The goal still holds on the current code. No regression found.
 
-## The fix
+## What later phases changed (deliberate, not regressions)
 
-`VisitEditor.vue` no longer has the `givenUp` flag. `write()` has no path that skips a save and reports success, and `answer()` only answers the question. No trace of the flag remains in `src/`.
-
-The path was reproduced through `App.vue` (window X, failed save, "Close without saving", second dialog, "Keep open") in a temporary scratch copy, since removed. The same tests were run against the old `VisitEditor.vue`.
-
-| After "Keep open" | Fixed code | Old code |
-|-------------------|-----------|----------|
-| Saving works again, type more, Done | stored, card stays | nothing stored |
-| Saving works again, Done without typing | stored | nothing stored |
-| Saving still fails, Done | card and text stay, "Not saved"; leaving asks again | card gone |
-| Box over 100,000 characters, Done, then shortened | card stays, short text saved | card gone |
-
-The committed test "after closing without saving, a window that stays open still saves the note on Done" passes on the fixed code and fails on the old one (`expected [] to deeply equal ['text']`).
+| Change | Effect on Phase 3 |
+|--------|-------------------|
+| Trash (Phase 6) | A save now goes into a visit or case file that is in Trash, and it stays in Trash. Before, the save was refused. The open card stays, says it was moved, and keeps the typed text. |
+| Delete and Print | New buttons on cards and the writing card. Typed text is saved before the delete question or the print. |
+| Ctrl+S, Ctrl+N, Ctrl+P (Phase 5 and 6) | Ctrl+S says "Saved" only after `flush()` succeeds, and never with a bad date on screen. |
+| Search (Phase 5) | Going from one patient to another is guarded by `onBeforeRouteUpdate`, so the card saves or asks first. |
+| Collapsed card | The preview moved to `NotePreview.vue`, with the same rules. |
+| Closing (Phase 4) | Unsent changes are now asked about after the note is saved. |
+| Unchanged save (d4f100c) | A save that changes no value writes nothing and answers with the stored visit, so it cannot beat the other unit's edit. Another patient's id is still refused. Test `saving_the_same_text_again_writes_nothing`. |
+| Leave question (d0e151b) | If the window X asks while the question is open, its button changes to "Close without saving". Test in `App.test.ts`. |
+| Case file (cecdf6f) | Choosing from search a case file that failed to open reads it again. Test in `App.test.ts`. |
+| Checklist | `docs/windows-checklist.md` was rewritten for this round. Section 11 (visit notes) is now in `docs/windows-checklist-history.md`, its note checks ticked. |
 
 ## Goal Achievement
 
 ### Observable Truths
 
-Rows 3 and 12 had the full check. The others had a regression check: tests pass, and the only Phase 3 source change since the last report is in the editor's script (no template or style change).
-
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | SC1: New visit fills date and unit, three boxes grow, nothing stored before text | VERIFIED | `VisitList.vue` `add()`, `visits.rs`; tests pass |
-| 2 | SC2: bold, italics, underline, bullets survive close and reopen | VERIFIED | `rich-text.ts` sanitizer, core storage tests |
-| 3 | SC3: force-close loses at most the last 1-2 s | VERIFIED | Timer saves within 1 s (editor tests); normal save path is unchanged since the recorded real-window pass (UAT 1); the failed path above now saves |
-| 4 | SC4: collapsed cards with date and preview, read-only until Edit, adding never changes an earlier one | VERIFIED | `VisitCard.vue`, `VisitList.test.ts` |
-| 5 | SC5: last footnote as a banner, one click copies last treatment | VERIFIED | `VisitEditor.vue` `reminder`, `repeat()`; tests pass |
-| 6 | Stored-data rules: ids, 100,000 limit, dates, ordering, idempotent save, one statement | VERIFIED | `visits.rs`; 14 core visit tests pass |
-| 7 | Sanitizer lets only the seven tags through, keeps Gujarati and emoji | VERIFIED | `rich-text.test.ts` |
-| 8 | Toolbar and shortcuts act on the focused box, tool row stays in view | VERIFIED | Editor tests; template and styles unchanged |
-| 9 | Paste keeps allowed formatting only, over-limit paste refused, drop does nothing | VERIFIED | Editor tests |
-| 10 | A second visit today at this unit is added only after a question | VERIFIED | `VisitList.vue` `newVisit`; tests pass |
-| 11 | Load states, one writing card at a time, Done, untouched visit disappears | VERIFIED | `VisitList.vue`; tests pass |
-| 12 | One save at a time, batched within 1 s, typed text never dropped silently | VERIFIED | `write()`, `save()`, `flush()`; reproduction above; editor tests |
-| 13 | Saving/Saved/Not saved, Try again, text kept, over-limit names the box | VERIFIED | Editor tests |
-| 14 | Leaving the case file saves first, and asks when the text cannot be saved | VERIFIED | `mayLeave`; "Leave without saving" still writes nothing afterwards (test passes) |
-| 15 | Closing the real window saves the note first | VERIFIED | `App.vue` `askToClose` calls `mayClose()` first; `App.test.ts` |
-| 16 | Visit date is today in India, can move to a past day, never the future | VERIFIED | `applyDate`, `visits.rs`; tests pass |
-| 17 | Long unbroken text wraps, no sideways scroll (backstop) | VERIFIED | Observed in headless Edge in the previous check (sideways overflow 0 at three sizes); editor layout unchanged |
-| 18 | Buttons and "From {date}" wrap without clipping (backstop) | VERIFIED | Same observation |
+| 1 | SC1: New visit fills date and unit, three boxes grow, nothing stored before text | VERIFIED | `VisitList.vue` `add()`, `VisitEditor.vue` `write()`, `visits.rs` |
+| 2 | SC2: bold, italics, underline, bullets survive close and reopen | VERIFIED | `rich-text.ts`; core storage tests; app smoke; user check A1 and K3 |
+| 3 | SC3: force-close loses at most the last 1-2 s | VERIFIED | App smoke "force-close the app in the middle of a note" fails on any word older than 2 s; passed today |
+| 4 | SC4: collapsed cards with date and preview, read-only until Edit, adding never changes an earlier one | VERIFIED | `VisitCard.vue`, `NotePreview.vue`, `VisitList.test.ts` |
+| 5 | SC5: last footnote as a banner, one click copies last treatment | VERIFIED | `reminder`, `repeat()`; editor tests |
+| 6 | Stored-data rules: ids, 100,000 limit, dates, ordering, idempotent save, one statement | VERIFIED | `visits.rs` `check`, `LIST`, `SAVE`; core tests |
+| 7 | Sanitizer lets only the seven tags through, keeps Gujarati and emoji | VERIFIED | `rich-text.test.ts`; user check P7 |
+| 8 | Toolbar and shortcuts act on the focused box, tool row stays in view | VERIFIED | Editor tests; app smoke; user check K3 |
+| 9 | Paste keeps allowed formatting only, over-limit paste refused, drop does nothing | VERIFIED | `paste()`, `fits()`; editor tests; app smoke paste from Word |
+| 10 | A second visit today at this unit is added only after a question | VERIFIED | `VisitList.vue` `newVisit`; tests; app smoke |
+| 11 | Load states, one writing card at a time, Done, untouched visit disappears | VERIFIED | `VisitList.vue` `load`, `close`, `once` |
+| 12 | One save at a time, batched within 1 s, typed text never dropped silently | VERIFIED | Editor tests "saved every second", "within one second make one save", "one save at a time"; `show()` keeps the written card |
+| 13 | Saving/Saved/Not saved, Try again, text kept, over-limit names the box | VERIFIED | `write()`; editor tests, including the Ctrl+S failure cases |
+| 14 | Leaving the case file saves first, and asks when the text cannot be saved | VERIFIED | `guard` on leave and update; `App.test.ts` "with a failing save, another patient asks first" |
+| 15 | Closing the real window saves the note first | VERIFIED | `App.vue` `askToClose` calls `mayClose()` first; app smoke close mid-note; user check A7 |
+| 16 | Visit date is today in India, can move to a past day, never the future | VERIFIED | `applyDate`; editor and core tests |
+| 17 | Long unbroken text wraps, no sideways scroll (backstop) | VERIFIED | Observed by a person: 03-UAT 2, and K6/K7 with the writing card at 125% and 150% |
+| 18 | Buttons and "From {date}" wrap without clipping (backstop) | VERIFIED | Same observations; K6/K7 were made with the added Print button |
 
 **Score:** 18/18 truths verified (0 present, behavior-unverified)
-
-Plan 03-04 says closing "asks nothing" where nothing is being written. Phase 4 now asks when changes are unsent. That is a later, planned change and is not counted as a gap.
 
 ### Advisory (New Scope, Unevidenced)
 
@@ -117,20 +114,19 @@ None.
 
 ### Required Artifacts and Key Links
 
-`verify.artifacts` and `verify.key-links` return valid for all five plans.
+`verify.key-links`: all 17 links pass. `verify.artifacts`: 15 of 16 pass. The one miss is `docs/windows-checklist.md`, which no longer contains "Visit notes" because the section moved to `docs/windows-checklist-history.md`. The content exists, so it is not a gap.
 
 ### Behavioral Spot-Checks
 
-| Behavior | Command | Result | Status |
-|----------|---------|--------|--------|
-| Editor tests | `npx vitest run src/components/VisitEditor.test.ts` | 61 passed | PASS |
-| Web tests | `npm test` | 500 passed | PASS |
-| Core visit tests | `cargo test -p icmed-core visits` | 14 passed | PASS |
-| Close, keep open, then Done | temporary vitest file in a scratch copy | 4 passed (4 failed on the old editor) | PASS |
+Not rerun here. These ran today on the final code (4bcc265), as reported by the caller.
+
+| Check | Result | Status |
+|-------|--------|--------|
+| `npm run verify` | 849 web, 116 Worker, 236 Rust passed | PASS |
+| core-integration | 11/11 | PASS |
+| App smoke | passed | PASS |
 
 No probes are declared for this phase.
-
-The real-window smoke script (`scripts/app-smoke.mjs`) was not part of this check, because it needs a full build. Its last recorded pass (42ad572, UAT 1) predates this fix. The fix only removes a branch taken after "Close without saving", so no human item is raised for it.
 
 ### Requirements Coverage
 
@@ -143,23 +139,21 @@ The real-window smoke script (`scripts/app-smoke.mjs`) was not part of this chec
 | REQ-repeat-last-treatment | 05 | SATISFIED | row 5 |
 | REQ-pinned-footnote | 05 | SATISFIED | row 5 |
 
-No Phase 3 requirement is orphaned.
-
 ### Test Quality Audit
 
-No skipped tests or circular expected values on Phase 3 requirements. One limit: the committed test calls `mayClose()` directly. No committed test goes through `App.vue`'s "Keep open" dialog; that path was covered here only by the temporary tests.
+No skipped tests on Phase 3 requirements. The ignored Rust tests are the Worker integration tests (run today through core-integration) and a large seeding test. The "Keep open" path after a failed save and "Close without saving" now has a test through `App.vue` (fc4ee7d): the card asks again, then saves on Done.
 
 ### Open Items (not blocking)
 
 | Item | Finding |
 |------|---------|
-| Review IN-01 | Information only. The window X reuses an open leave dialog, so "Leave without saving" also closes the app |
+| Hand checks | The user's "all as expected" was on a build from commit 0590907. Later changes on Phase 3 screens are the compare after the first load, unused CSS removed, the three changes above and the unchanged save. Automated tests cover the behaviour, so no new hand check is raised. |
 | Stray "l" ("two daysl") | No known cause |
-| Redo after undoing Repeat | Does nothing (carried from the previous report) |
+| Redo after undoing Repeat | Does nothing |
 | "From" date after moving the visit date | Accepted in UAT 8 |
-| `03-VALIDATION.md` | Still reads `nyquist_compliant: false`, set while the gap was open |
+| `03-VALIDATION.md` | Still reads `nyquist_compliant: false`, set during an earlier gap |
 
-No `TBD`, `FIXME`, `XXX` or `TODO` markers in the two files the fix changed.
+No `TBD`, `FIXME`, `XXX` or `TODO` markers in the source.
 
 ### Decision Coverage
 
@@ -167,9 +161,9 @@ No `TBD`, `FIXME`, `XXX` or `TODO` markers in the two files the fix changed.
 
 ## Human Verification
 
-None new. UAT passed 29 of 29 before Phase 4 changed the close flow. Its acceptance of "never drops typed text without saying so" (UAT 7) holds again.
+None new.
 
 ---
 
-_Verified: 2026-12-30T12:48:05Z_
+_Verified: 2026-12-31T06:16:48Z_
 _Verifier: Claude (gsd-verifier)_

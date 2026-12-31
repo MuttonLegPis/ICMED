@@ -16,7 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Foundation and Unit Login** - The app opens on Windows 11, logs in by unit even offline, and has its full schema and sync API in place (completed 2026-12-28)
 - [x] **Phase 2: Patients and Case Files** - The doctor can register patients and open each one's case file (completed 2026-12-29)
 - [x] **Phase 3: Visit Notes** - The doctor can write, auto-save and review rich-text visit notes (completed 2026-12-30)
-- [ ] **Phase 4: Cross-Unit Sync** - Both clinics work offline and share every record automatically
+- [x] **Phase 4: Cross-Unit Sync** - Both clinics work offline and share every record automatically (completed 2026-12-31)
 - [x] **Phase 5: Finding and Navigating** - The doctor can reach any patient quickly from the home screen, browser, search or keyboard (completed 2026-12-30)
 - [ ] **Phase 6: Recovery, Printing and Clinic-Day Check** - Mistakes can be undone, data is backed up, treatments print on A4, and a full clinic day passes
 
@@ -164,7 +164,7 @@ Plans:
   4. A note edited while its sync is in progress still reaches the other unit with its final text
   5. The header shows Synced, Syncing N changes or Offline correctly, and Sync Now starts a sync immediately
 
-**Plans**: 8/8 plans executed
+**Plans**: 8/8 plans complete
 
 Plans:
 **Wave 1**
@@ -306,7 +306,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Foundation and Unit Login | 11/11 | Complete    | 2026-12-28 |
 | 2. Patients and Case Files | 6/6 | Complete    | 2026-12-29 |
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
-| 4. Cross-Unit Sync | 8/8 | In Progress | - |
+| 4. Cross-Unit Sync | 8/8 | Complete    | 2026-12-31 |
 | 5. Finding and Navigating | 7/7 | Complete    | 2026-12-30 |
 | 6. Recovery, Printing and Clinic-Day Check | 10/12 | In Progress | - |
 

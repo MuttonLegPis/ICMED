@@ -3,7 +3,7 @@ status: complete
 phase: 04-cross-unit-sync
 source: 04-01-SUMMARY.md, 04-02-SUMMARY.md, 04-03-SUMMARY.md, 04-04-SUMMARY.md, 04-05-SUMMARY.md, 04-06-SUMMARY.md, 04-07-SUMMARY.md, 04-08-SUMMARY.md
 started: 2026-12-30T11:07:50Z
-updated: 2026-12-30T11:33:07.801Z
+updated: 2026-12-31T12:00:00.000Z
 ---
 
 ## Current Test
@@ -73,7 +73,7 @@ result: pass
 source: docs/windows-checklist.md A6, two PCs, reported "all as expected" by the user on 2026-12-31 (build from commit 0590907)
 
 ### 13. Windows display scale 125% and 150%
-expected: At 125% and 150% scale, the header stays on one line, long names are cut, and there is no sideways scrolling.
+expected: At 125% and 150% scale there is no sideways scrolling, the header takes one line or a second, and a long patient name wraps onto more lines.
 result: pass
 source: docs/windows-checklist.md K6/K7 (a long patient name wrapping is the expected result), two PCs, reported "all as expected" by the user on 2026-12-31 (build from commit 0590907)
 

@@ -1,8 +1,8 @@
 ---
 phase: 05-finding-and-navigating
-verified: 2026-12-30T17:11:23Z
+verified: 2026-12-31T06:17:33Z
 status: passed
-score: 69/74 must-haves verified
+score: 74/74 must-haves verified
 covered_files:
   - ".planning/phases/05-finding-and-navigating/05-01-PLAN.md"
   - ".planning/phases/05-finding-and-navigating/05-01-SUMMARY.md"
@@ -23,6 +23,7 @@ covered_files:
   - "crates/core/src/lib.rs"
   - "crates/core/src/patients.rs"
   - "crates/core/src/visits.rs"
+  - "docs/windows-checklist-history.md"
   - "docs/windows-checklist.md"
   - "scripts/app-smoke.mjs"
   - "src-tauri/src/commands.rs"
@@ -37,6 +38,7 @@ covered_files:
   - "src/components/AppDialog.vue"
   - "src/components/AppHeader.test.ts"
   - "src/components/AppHeader.vue"
+  - "src/components/ListSpinner.vue"
   - "src/components/MatchPanel.vue"
   - "src/components/PatientTable.vue"
   - "src/components/SearchDialog.test.ts"
@@ -50,6 +52,8 @@ covered_files:
   - "src/home-state.ts"
   - "src/ist-date.test.ts"
   - "src/ist-date.ts"
+  - "src/patient.ts"
+  - "src/router.ts"
   - "src/shortcuts.test.ts"
   - "src/shortcuts.ts"
   - "src/styles/base.css"
@@ -57,48 +61,27 @@ covered_files:
   - "src/views/HomeView.test.ts"
   - "src/views/HomeView.vue"
   - "src/views/PatientFormView.vue"
-covered_digest: "v5:sha256:2a84b3d84cf278ba51be9c5a284cedc95c07ea4d17a5651940db2258f62da1aa"
+covered_digest: "v5:sha256:ed1bfb00475dec254870aa9c9481aa94e3be2e9be5ad4a90a4b5c244900857b8"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: "Section 13, line 1: with a real keyboard press Ctrl+K, Ctrl+N and Ctrl+S in a note box, in Visit date, in Address and on the login screen"
-    expected: "Only what the app does; no new window, save page or browser search"
-    why_human: "Backstop truth (05-07), insufficient_spec. The smoke test sends the keys by script, which skips what WebView2 does with a real press"
-  - test: "Section 13, lines 2 and 3: cursor mid-word in a note, Ctrl+K, Escape, type on; then Ctrl+B, Ctrl+I, Ctrl+U"
-    expected: "Letters go on in the same place; formatting still works"
-    why_human: "Real keys in the real window"
-  - test: "Section 13, line 4: Gujarati keyboard on, press the three keys, then search a Gujarati name by its first letters"
-    expected: "Keys behave as in English and the patient is found"
-    why_human: "A script cannot switch the Windows input layout"
-  - test: "Section 13, lines 5 and 6: smallest window at Windows Scale 125% and 150%; header, both Home lists (Today with All, long name and treatment) and the search pop-up"
-    expected: "Header on one line with Search, state and sync button visible (also with a Not synced message); names wrap, only treatment is cut, nothing scrolls sideways; tab, unit and last-opened row are clear at a glance"
-    why_human: "Backstop truths (05-01, 05-04, 05-05), insufficient_spec. jsdom has no layout; only a one-off emulated 1024x640 screenshot exists"
-  - test: "Section 13, line 7: open a file from far down in All case files, then Back to patients"
-    expected: "Same place, row marked"
-    why_human: "Real scrolling under the sticky header"
-  - test: "Section 13, line 8: search by part of a name, a spelling variant and four mobile digits"
-    expected: "The right patient each time without a wait"
-    why_human: "The smoke test searches the real window by code only"
-  - test: "Section 13, last line: on each clinic PC, in the installed app, read-only, search and switch between the two tabs"
-    expected: "Results and both lists appear without noticeable delay"
-    why_human: "Backstop truth (05-07), insufficient_spec. Only the development PC was timed"
-  - test: "Leave Home on Today's visits overnight, and once with the PC asleep over midnight"
-    expected: "Date and list renew by themselves; yesterday's rows never stand as today's"
-    why_human: "Tested with fake timers only; this line is not in section 13"
-  - test: "Accept or reject the judgment-tier prohibitions listed under Prohibitions"
-    expected: "Each confirmed by a person"
-    why_human: "unverified-prohibition: the verdicts there are a non-authoritative model judgment"
+re_verification:
+  previous_status: passed
+  previous_score: 74/74
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 5: Finding and Navigating Verification Report
 
 **Phase Goal:** The doctor can reach any patient or today's work in a few clicks or keystrokes
-**Verified:** 2026-12-30T17:11:23Z
-**Status:** human_needed
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-31T06:17:33Z (code at `4bcc265`)
+**Status:** passed
+**Re-verification:** Yes, the previous reports were stale: later work changed covered files, last in `faf6b01..4bcc265`
 
-No gap found. The code delivers the five success criteria. What is left needs a real keyboard, real Windows scaling,
-the clinic PCs or a person's judgment.
+No gap and no regression found. The five success criteria still hold. The five checks left to people in the previous
+report now have their results (`05-UAT.md`, `docs/windows-checklist.md` K1 to K8). One real-PC check, midnight
+renewal, stays deferred by the user until after deployment. The three Info items of `05-REVIEW.md` are now fixed.
 
 ## Goal Achievement
 
@@ -106,54 +89,50 @@ the clinic PCs or a person's judgment.
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | After login: Today's Visits for the logged-in unit, switch to other or both, Search and New Patient at top | VERIFIED | `HomeView.vue`: tab starts `today`, unit starts `home.clinicId`, `SegmentedControl` has Vasna/Vadodara/All, New patient button; `AppHeader.vue` Search button |
-| 2 | One-click switch between Today and All Case Files; sort by name, code, last visit, unit | VERIFIED | `TABS` buttons; `PatientTable.vue` sort headers; `list_case_files` sorts all rows in SQL |
-| 3 | Vasna patient seen today at Vadodara: Vasna in All, Vadodara in Today | VERIFIED | `list_case_files` filters `p.clinic_id`, `TODAY` filters `v.clinic_id`; app-smoke step 7 |
-| 4 | Phone, name or code finds the patient without noticeable delay | VERIFIED | `search_patients` wired through command, adapter, `SearchDialog`; release speed test run now, every case under 200 ms at 100,000 patients. Clinic PCs: human item |
-| 5 | Ctrl+K search, Ctrl+N new case or visit, Ctrl+S saves | VERIFIED | One listener in `App.vue`, `useShortcut` in CaseFileView, VisitEditor, PatientFormView; `shortcuts.test.ts`; app-smoke steps 8 to 10. Real key presses: human item |
+| 1 | After login: Today's Visits for the logged-in unit, switch to other or both, Search and New Patient at top | VERIFIED | `HomeView.vue` tabs, unit control, New patient; `AppHeader.vue` Search, now beside Trash and Settings |
+| 2 | One-click switch between Today and All Case Files; sort by name, code, last visit, unit | VERIFIED | `HomeView.vue` `sortBy`, `PatientTable.vue`; list SQL unchanged |
+| 3 | Vasna patient seen today at Vadodara: Vasna in All, Vadodara in Today | VERIFIED | `TODAY` query unchanged; `list_case_files` filters the registering unit |
+| 4 | Phone, name or code finds the patient without noticeable delay | VERIFIED | Search wired as before; release speed test run again after the name ordering change, passed; K4 and UAT 7 by the user |
+| 5 | Ctrl+K search, Ctrl+N new case or visit, Ctrl+S saves | VERIFIED | One listener in `App.vue`; `useShortcut` unchanged; K1, K2 by the user; app smoke passed |
 
 ### Observable Truths (PLAN must_haves)
 
-| Plan | Truths | Status | Evidence |
-|------|--------|--------|----------|
-| 05-01 | 5 of 6: Search on every unlocked screen, code search order, result fields, trashed and locked, note safe between patients | VERIFIED | Keyed view and `onBeforeRouteUpdate` guards; core and `App.test.ts` tests; smoke steps |
-| 05-02 | 10 of 10: keys, focus and caret, late answers, messages, six-result cap, fixed position | VERIFIED | `SearchDialog.vue`, `SearchDialog.test.ts`; `--space-xl` is 32px |
-| 05-03 | 12 of 12: matching rules, speed, paging, sort orders, trashed rows | VERIFIED | `patients.rs` and its tests; migration 0002 is in `STEPS`; speed test |
-| 05-04 | 12 of 13: list, filter, return to place, paging, empty and failed states, Refresh notice | VERIFIED | `HomeView.vue`, `home-state.ts`, `HomeView.test.ts` |
-| 05-05 | 12 of 13: Today rows, unit and India-day rules, midnight renewal | VERIFIED | `visits.rs`, `ist_day_range`, `renew()`; midnight covered by fake-timer test |
-| 05-06 | 9 of 9: shortcut table | VERIFIED | `App.vue`, `shortcuts.test.ts` |
-| 05-07 | 4 of 6: smoke in real window, caret and last word, one window, checklist | VERIFIED | Smoke script read; run result as reported by the caller. No ticked checklist line was removed |
+| Plan | Truths | Status | Notes |
+|------|--------|--------|-------|
+| 05-01 | 6 of 6 | VERIFIED | Header may now take a second line (see Changed by later phases) |
+| 05-02 | 10 of 10 | VERIFIED | Caret restore moved from `SearchDialog` into `AppDialog` |
+| 05-03 | 12 of 12 | VERIFIED | Trashed rows are still left out of search and lists |
+| 05-04 | 13 of 13 | VERIFIED | Spinner moved into `ListSpinner.vue` |
+| 05-05 | 13 of 13 | VERIFIED | Midnight and sleep covered by `HomeView.test.ts` with fake timers |
+| 05-06 | 9 of 9 | VERIFIED | Ctrl+P added beside the three keys; an unchanged visit save now writes nothing and still shows Saved |
+| 05-07 | 6 of 6 | VERIFIED | Checklist section 13 now lives in the history file |
 
-### Backstop truths (abstained, `insufficient_spec`)
+**Score:** 74/74 truths verified (0 present but behavior-unverified)
 
-| Plan | Truth | Status |
-|------|-------|--------|
-| 05-01 | Header stays one line at 1024x640 and 150% | UNCERTAIN, human |
-| 05-04 | Long names wrap, nothing scrolls sideways at 1024x640, 125%, 150% | UNCERTAIN, human |
-| 05-05 | Today's table fits with the unit column | UNCERTAIN, human |
-| 05-07 | Real key presses trigger no browser action | UNCERTAIN, human |
-| 05-07 | No noticeable delay on the clinic PCs | UNCERTAIN, human |
+### Former backstop truths (were `insufficient_spec`)
 
-**Score:** 69/74 truths verified (5 roadmap, 64 plan; 0 present but behavior-unverified)
+| Plan | Truth | Status | Explicit evidence |
+|------|-------|--------|-------------------|
+| 05-01 | Header at small window and 150%, buttons and status fully visible | VERIFIED (evolved) | UAT 4; K6, K7. Refused message: headless Edge check below |
+| 05-04 | Long names wrap, nothing scrolls sideways | VERIFIED | UAT 4; K6, K7 |
+| 05-05 | Today's table fits with the unit column | VERIFIED | UAT 4; K6 (Today, All) and K7 |
+| 05-07 | Real key presses trigger no browser action | VERIFIED | UAT 1, 3; K1 |
+| 05-07 | No noticeable delay on the clinic PCs | VERIFIED | UAT 7 (2026-12-30). Checklist C3 repeats it for the release installer |
 
-### Prohibitions (judgment tier, unverified, human review recommended)
+### Changed by later phases (evolution, not regression)
 
-| Prohibition | Model verdict (not authoritative) |
-|-------------|-----------------------------------|
-| Nothing of the previous patient shown or saved under another | Holds: view keyed by path, guards on leave and update, smoke step 9 |
-| No name, mobile or search text in a log or error | Holds: the only added print is the timing test's label and time |
-| No patient opened that the doctor did not choose | Holds: Enter opens only when `answered === text` |
-| No patient made to seem missing by slow, failed or filtered lists | Holds: spinner, failure messages, captions follow the shown rows |
-| Yesterday's list never shown as today's | Holds in code and fake-timer tests |
-| Note markup not run or rendered in the Treatment cell | Holds: `plainText(sanitize(...))` as text |
-| No typed text lost or replaced by the three keys | Holds |
-| Never "Saved" for text not stored | Holds: Ctrl+S needs `flush()`, `stored` and a good date |
+| Phase 5 wording | Now | Why it stands |
+|-----------------|-----|---------------|
+| Header stays one line | It wraps to a second line, and a long Not synced name wraps | Trash and Settings buttons were added; K6 expects "a second line is fine" |
+| `windows-checklist.md` has a Finding patients section with all earlier ticks | Moved to `windows-checklist-history.md`; this round's steps are K1 to K8 | The checklist was rewritten for this round; all 37 earlier ticked lines are still in the two files |
+| A trashed patient cannot be read or edited | Reading gives `in_trash`; an open form or card still saves into the trashed row | Phase 6 Trash behaviour; search and lists still hide it |
+| Three shortcuts | Ctrl+P added; Trash and Settings count as unlocked screens | Phase 6 printing and settings |
+| Save on Edit patient writes the form | A field not touched takes what is stored now | Phase 4 fix; Ctrl+S still does what Save does |
 
 ### Required Artifacts and Key Links
 
-`verify.artifacts` passed 19 of 19 across the seven plans and `verify.key-links` 18 of 18. Commands
-`search_patients`, `list_case_files` and `list_todays_visits` are registered in `src-tauri/src/lib.rs` and called from
-`src/adapters/desktop.ts`.
+`verify.key-links`: every link of all seven plans verified. `verify.artifacts`: all pass except one, the pattern
+"Finding patients" in `docs/windows-checklist.md` (05-07), explained above.
 
 ### Data-Flow Trace
 
@@ -167,11 +146,10 @@ the clinic PCs or a person's judgment.
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Page tests | `npm test` | 694 passed, 19 files | PASS |
-| Core tests | `cargo test -p icmed-core --lib` | 191 passed, 1 ignored | PASS |
-| Search and list speed | `cargo test --release -p icmed-core --lib speed -- --ignored` | passed | PASS |
-| Late `focus()` behind the pop-up (WR-01) | Headless Edge with focus emulation, the `AppDialog` redirect copied into a page | Focus and typed text stayed in the search field | PASS |
-| Real app window | `node scripts/app-smoke.mjs` | Not run here, on instruction; caller reports it passed on the final code | Reported |
+| Page, Worker and core tests, clippy | `npm run verify` | 849 web, 116 Worker, 236 Rust passed | Reported by caller, run on this code |
+| Core integration and real window | core-integration, app smoke | 11/11, passed | Reported by caller |
+| Search and list speed | `cargo test --release -p icmed-core --lib speed -- --ignored` | 1 passed | PASS |
+| Header with a very long refused name | Static page from the real CSS in headless Edge, widths 1024, 910, 819 px | No sideways overflow, buttons and message inside the header | PASS |
 
 ### Probe Execution
 
@@ -179,14 +157,20 @@ No probes declared or present for this phase.
 
 ### Requirements Coverage
 
-| Requirement | Plans | Status | Evidence |
-|-------------|-------|--------|----------|
-| REQ-home-todays-visits | 05-05, 05-07 | SATISFIED | Criteria 1 and 3 |
-| REQ-case-file-browser | 05-03, 05-04, 05-05, 05-07 | SATISFIED | Criteria 2 and 3 |
-| REQ-instant-search | 05-01, 05-02, 05-03, 05-07 | SATISFIED | Criterion 4; clinic-PC speed pending |
-| REQ-keyboard-shortcuts | 05-06, 05-07 | SATISFIED | Criterion 5; real key presses pending |
+| Requirement | Plans | Status |
+|-------------|-------|--------|
+| REQ-home-todays-visits | 05-05, 05-07 | SATISFIED |
+| REQ-case-file-browser | 05-03, 05-04, 05-05, 05-07 | SATISFIED |
+| REQ-instant-search | 05-01, 05-02, 05-03, 05-07 | SATISFIED |
+| REQ-keyboard-shortcuts | 05-06, 05-07 | SATISFIED |
 
-All four IDs are in PLAN frontmatter and REQUIREMENTS.md maps no other ID to Phase 5. No orphans.
+No orphaned requirement.
+
+### Prohibitions
+
+The eight judgment-tier prohibitions of this phase were accepted by the user (UAT 9, 2026-12-30). A look at the
+current code found nothing that breaks one: the only print in the covered screens and core search is the timing
+test's label.
 
 ### Decision Coverage
 
@@ -194,27 +178,36 @@ All trackable CONTEXT.md decisions are honored by shipped artifacts (14/14).
 
 ### Test Quality Audit
 
-No skipped or `only` tests in `src`. The one ignored test (speed) was run. No circular fixtures seen. jsdom does not
-model focus moved by a script-set selection, so the WR-01 unit test alone does not prove it; the headless Edge check
-above covers that path, not in the app window.
+No `skip`, `only` or `todo` tests in `src`. The one ignored test (speed) was run.
 
 ### Anti-Patterns Found
 
-No `TBD`, `FIXME` or `XXX` in any file changed by the phase. The three review warnings are fixed in the code
-(`AppDialog.vue` focus redirect, `renew()` clears the notice, `compare()` counts its reads). The three review Info
-items are still open; none breaks a success criterion.
+No `TBD`, `FIXME` or `XXX` in the covered source files. The three Info items of `05-REVIEW.md` are fixed:
 
-| File | Item | Severity | Impact |
-|------|------|----------|--------|
-| `src/views/HomeView.vue`, `src/home-state.ts` | IN-01: unit filter can be stored unchosen and survives Reset PC | Info | After setting the PC up as the other unit without a restart, Home may start on the old unit |
-| `crates/core/src/patients.rs` | IN-02: search ties without a code order by id, not name | Info | Only affects patients with no code |
-| `src/App.vue` | IN-03: choosing a case file that failed to load does not retry it | Info | Back, then open again |
+| Item | Fix | Seen in code |
+|------|-----|--------------|
+| IN-01: Home could start on the old unit after Reset PC | `7557047` | `App.vue` calls `resetHomeState()` on the setup screen |
+| IN-02: search ties without a code ordered by id | `87efc7f` | `patients.rs` ranks and code-searches by name, with a test |
+| IN-03: a failed case file was not read again from search | `cecdf6f` | `CaseFileView.vue` `load()` on `reopen`; UI-SPEC line updated |
 
-### Human Verification Required
+The other later fixes that reach this phase's screens (patient form asks before the window X, untouched fields kept by
+the core, unknown gender shown as stored, scroll kept on a refused leave) break no truth above.
 
-The nine items in the frontmatter. Items 1 to 7 are the unticked lines of section 13 of `docs/windows-checklist.md`.
+### Advisory (New Scope, Unevidenced)
+
+None.
+
+### Deferred by the user (not blocking)
+
+| Check | Where | Note |
+|-------|-------|------|
+| Leave Home on Today's visits overnight, and once with the PC asleep over midnight. Expected: date and list renew by themselves | `05-UAT.md` test 8, skipped 2026-12-30 | "will test it after deployment". Behavior is covered by fake-timer tests |
+
+### Gaps Summary
+
+None.
 
 ---
 
-_Verified: 2026-12-30T17:11:23Z_
+_Verified: 2026-12-31T06:17:33Z_
 _Verifier: Claude (gsd-verifier)_
