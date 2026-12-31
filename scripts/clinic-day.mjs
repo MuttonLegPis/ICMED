@@ -17,7 +17,8 @@ const indiaDay = (instant) => new Date(Date.parse(instant) + 5.5 * 3_600_000).to
 function rowsIn(path) {
   const db = new DatabaseSync(path, { readOnly: true })
   try {
-    return Object.fromEntries(TABLES.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
+    const rows = Object.fromEntries(TABLES.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
+    return { ...rows, unit: db.prepare(`SELECT value FROM app_meta WHERE key = 'clinic_id'`).get()?.value }
   } finally {
     db.close()
   }
@@ -30,13 +31,19 @@ files.forEach((rows, i) => {
   const today = rows.visits.filter((visit) => indiaDay(visit.visit_date) === day)
   const units = Object.entries(UNITS).map(([id, name]) => {
     const mine = today.filter((visit) => visit.clinic_id === id)
-    if (!mine.length) pass = false
+    if (mine.every((visit) => visit.deleted_at)) pass = false
     return `${name} ${mine.length} (${mine.filter((visit) => visit.deleted_at).length} in Trash)`
   })
   const unsent = TABLES.flatMap((table) => rows[table]).filter((row) => row.sync_status !== 'synced').length
   if (unsent) pass = false
-  console.log(`File ${i + 1}: visits on ${day}: ${units.join(', ')}; not sent: ${unsent}`)
+  console.log(`File ${i + 1}: from ${UNITS[rows.unit] ?? 'an unknown unit'}; visits on ${day}: ${units.join(', ')}; not sent: ${unsent}`)
 })
+
+// One PC's file given twice would always be the same records.
+if (files[0].unit === files[1].unit) {
+  pass = false
+  console.log('both files are from the same unit: take one from each PC')
+}
 
 let same = true
 for (const table of TABLES) {

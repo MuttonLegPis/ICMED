@@ -39,12 +39,13 @@ const records = () => ({
 })
 
 let made = 0
-function backup(change = () => {}) {
+function backup(change = () => {}, unit = 'vasna') {
   const rows = records()
   change(rows)
   const path = join(dir, `${++made}.db`)
   const db = new DatabaseSync(path)
   db.exec(schema)
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('clinic_id', ?)`).run(unit)
   for (const [table, list] of Object.entries(rows)) {
     for (const row of list) {
       const names = Object.keys(row)
@@ -55,8 +56,9 @@ function backup(change = () => {}) {
   return path
 }
 
-function compare(change, other = change) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [script, backup(change), backup(other), DAY], {
+function compare(change, other = change, unit = 'vadodara') {
+  const paths = [backup(change), backup(other, unit)]
+  const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...paths, DAY], {
     encoding: 'utf8',
   })
   assert.doesNotMatch(stdout + stderr, /secret|VAS-/i, 'text of a row in the output')
@@ -66,7 +68,7 @@ function compare(change, other = change) {
 test('equal backups pass, and the visit at 23:59 India time is counted on its day', () => {
   const { status, stdout } = compare()
   assert.equal(status, 0)
-  assert.match(stdout, /File 2: visits on 2026-01-15: Vasna 2 \(1 in Trash\), Vadodara 1 \(0 in Trash\); not sent: 0/)
+  assert.match(stdout, /File 2: from Vadodara; visits on 2026-01-15: Vasna 2 \(1 in Trash\), Vadodara 1 \(0 in Trash\); not sent: 0/)
   assert.match(stdout, /^same records$/m)
   assert.match(stdout, /^Result: pass$/m)
 })
@@ -97,5 +99,19 @@ test('a day with visits of one unit only fails: 00:01 India time is the next day
   const { status, stdout } = compare((rows) => (rows.visits[2].visit_date = `${DAY}T18:31:00.000Z`))
   assert.equal(status, 1)
   assert.match(stdout, /Vadodara 0 /)
+  assert.match(stdout, /^Result: fail$/m)
+})
+
+test('two files of one unit fail', () => {
+  const { status, stdout } = compare(undefined, undefined, 'vasna')
+  assert.equal(status, 1)
+  assert.match(stdout, /^both files are from the same unit/m)
+  assert.match(stdout, /^Result: fail$/m)
+})
+
+test('a unit whose visits of the day are all in Trash fails', () => {
+  const { status, stdout } = compare((rows) => (rows.visits[2].deleted_at = `${DAY}T19:00:00.000Z`))
+  assert.equal(status, 1)
+  assert.match(stdout, /Vadodara 1 \(1 in Trash\)/)
   assert.match(stdout, /^Result: fail$/m)
 })
