@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { AdapterError, useAdapter, type Patient, type PatientInput } from '../adapters/DataAdapter'
+import { setBeforeClose } from '../before-close'
 import AppButton from '../components/AppButton.vue'
 import AppHeader from '../components/AppHeader.vue'
 import DiscardDialog from '../components/DiscardDialog.vue'
@@ -63,10 +64,19 @@ const changed = () => Object.entries(opened).some(([key, value]) => form[key as 
 function guard() {
   // A locked app must not be held on this screen.
   if (!changed() || done || session.value?.kind !== 'unlocked') return true
+  // The window X can ask while Back still waits: that one stays here.
+  leave(false)
   return new Promise<boolean>((resolve) => (answer.value = resolve))
 }
 onBeforeRouteLeave(guard)
 onBeforeRouteUpdate(guard) // another patient is the same route with another id
+// The window X is not a route change, so it asks the same question itself.
+onMounted(() => setBeforeClose(async () => guard()))
+onBeforeUnmount(() => {
+  setBeforeClose(undefined)
+  // A save can finish under the question: its answer must still come, or X would wait for ever.
+  leave(false)
+})
 
 // The fields appear only once they are filled in, so blanks can never be saved over a patient.
 onMounted(async () => {

@@ -716,3 +716,50 @@ test('a visit written after going to another patient is stored for that patient 
   await page.click('Done')
   expect(save.mock.calls.map(([input]) => [input.patientId, input.complain])).toEqual([['b', 'rash']])
 })
+
+// WR-02: the window X asks before it drops a filled-in patient form, as Back does.
+test.each(['patient-new', 'patient-edit'])('the window X on a changed %s form asks first', async (name) => {
+  const page = await twoPatients()
+  const x = vi.mocked(page.adapter.onCloseRequested).mock.calls[0]![0]
+  await page.go({ name, params: name === 'patient-edit' ? { id: 'a' } : {} })
+  await page.app.get('form input[autocomplete="off"]').setValue('Changed Name')
+  const answers: boolean[] = []
+  const press = async () => {
+    void x().then((close) => answers.push(close))
+    await flushPromises()
+  }
+  await press()
+  expect(page.dialog().get('h2').text()).toBe('Discard what you typed?')
+  await page.click('Keep editing')
+  expect(answers).toEqual([false])
+  expect(page.app.get<HTMLInputElement>('form input[autocomplete="off"]').element.value).toBe('Changed Name')
+  await press()
+  await page.click('Discard')
+  expect(answers).toEqual([false, true])
+})
+
+test('the window X on an untouched patient form closes without asking', async () => {
+  const page = await twoPatients()
+  await page.go({ name: 'patient-new' })
+  await expect(vi.mocked(page.adapter.onCloseRequested).mock.calls[0]![0]()).resolves.toBe(true)
+  expect(page.dialog().exists()).toBe(false)
+})
+
+// A question left unanswered would make every later X wait for ever.
+test('a save that finishes while the X question is open keeps the window, and X works again', async () => {
+  const page = await twoPatients()
+  const x = vi.mocked(page.adapter.onCloseRequested).mock.calls[0]![0]
+  await page.go({ name: 'patient-edit', params: { id: 'a' } })
+  await page.app.get('form input[autocomplete="off"]').setValue('Changed Name')
+  let save!: () => void
+  vi.spyOn(page.adapter, 'updatePatient').mockImplementation(() => new Promise<void>((resolve) => (save = resolve)))
+  await page.app.get('form').trigger('submit')
+  await flushPromises()
+  const answers: boolean[] = []
+  void x().then((close) => answers.push(close))
+  await flushPromises()
+  save()
+  await flushPromises()
+  expect(answers).toEqual([false])
+  await expect(x()).resolves.toBe(true)
+})

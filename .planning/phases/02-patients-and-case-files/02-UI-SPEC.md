@@ -209,7 +209,7 @@ Focal point: the Name field.
 - Success: open the new patient's case file (D-10). Back from there goes to Home, not to the form.
 - Failure: keep everything typed and show the error above the button (`role="alert"`).
 
-**Discard confirmation** (New and Edit, USER): Back (the link or history Back) opens `AppDialog` only when a field differs from what the form opened with; otherwise it leaves at once. Title "Discard what you typed?", secondary button "Keep editing" (has focus; Escape does the same), primary button "Discard". "Open file" in the match panel does not ask (D-05), and neither does a successful save.
+**Discard confirmation** (New and Edit, USER): Back (the link or history Back) opens `AppDialog` only when a field differs from what the form opened with; otherwise it leaves at once. Title "Discard what you typed?", secondary button "Keep editing" (has focus; Escape does the same), primary button "Discard". "Open file" in the match panel does not ask (D-05), and neither does a successful save. The window X asks the same question under the same conditions (review WR-02): "Keep editing" keeps the window open, "Discard" lets it close, and the question about unsent changes then follows as usual.
 
 ### 3. Match panel (New patient only, D-02, D-06)
 
