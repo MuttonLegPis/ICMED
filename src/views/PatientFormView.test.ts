@@ -735,3 +735,14 @@ test('a patient who cannot be loaded says so and leads back to the list', async 
   await back(view)
   expect(router.currentRoute.value.name).toBe('home')
 })
+
+test('a leave that is refused does not scroll the form to the top', async () => {
+  const { view, router } = await start()
+  await field(view, 'Name').setValue('Asha Patel')
+  const scroll = vi.spyOn(window, 'scrollTo')
+  void router.push('/home')
+  await flushPromises()
+  await view.findAll('[role="dialog"] button').find((b) => b.text() === 'Keep editing')!.trigger('click')
+  await flushPromises()
+  expect(scroll).not.toHaveBeenCalled()
+})

@@ -28,6 +28,9 @@ export function createAppRouter() {
   })
   // The window keeps its scroll between screens. Each starts at the top, before it is drawn;
   // Home then scrolls back to its own place after a return.
-  router.afterEach(() => window.scrollTo(0, 0))
+  router.afterEach((_to, _from, failure) => {
+    // A refused leave stays on the screen, so it keeps its place.
+    if (!failure) window.scrollTo(0, 0)
+  })
   return router
 }
