@@ -16,6 +16,27 @@ This installer is already built, so for it you can start at step 2. It talks to 
 passwords in a row lock a unit for 15 minutes. After copying it to another PC, compare the hash in PowerShell with
 `Get-FileHash <file>`.
 
+## Checks for 1.0.0-beta.1: start here
+
+The staging server already has this version, and the test build is `icmed-staging.exe` in the project folder
+(`D:\Codespace\ICMED`). You need a second Windows 11 PC, a printer and a real keyboard. Use invented patients only, and
+**never the installed app**.
+
+1. Set both staging passwords (the server test's random one was thrown away): section 12, step 1.
+2. Close every copy of the app and move the old development data folders aside: section 12, step 2.
+3. Copy `icmed-staging.exe` to the second PC. It is not signed: choose **More info**, then **Run anyway**. Set up this
+   PC as `vasna` and the other as `vadodara`; both need internet. Keep each recovery code until testing ends, and do
+   not write it here. Staging holds thousands of made-up rows, so the first download may take about a minute.
+4. Go through, in this order:
+   - Section 12, skipping step 3. Use `icmed-staging.exe` wherever it says `target/debug/icmed.exe`.
+   - Section 14, with a printer. Look above all at the edges of the paper (no date, title or page number), at pages
+     two and three, at Ctrl+P inside a note, and at right-click then **Print**, which must give one blank page.
+   - The open lines of section 13. Leave the last one, which needs the installed app.
+   - The last paragraph of section 12, to clean up. Delete `icmed-staging.exe` on both PCs.
+
+When done, report "all as expected", or the lines that differed and what you saw. Releasing 1.0.0-beta.1, which also
+updates the live server, is decided after that.
+
 ## 1. Build the installer (on the dev PC)
 
 The server must be deployed first. Until its address is saved in the project (`src-tauri/api-url.txt`), the build
@@ -236,7 +257,7 @@ up, and **never with the installed app**. Use invented patients only. The stagin
 version (`docs/cloudflare-setup.md`). You need a printer and a real keyboard.
 
 Under test: commit `0590907` (last change to the app code: `b279ce7`), built 2026-12-31 for the staging server as
-`C:\Users\Yash Shah\Downloads\icmed-staging.exe`, SHA-256
+`icmed-staging.exe` in the project folder, SHA-256
 `70692b09b61ecee6c7f5c78dbd80d1d07ebc61f000d29ef6763ce1b921059a22`. For sections 12 and 14, use this file or a copy of
 it on both PCs instead of step 3 of section 12, and delete it on both when done.
 

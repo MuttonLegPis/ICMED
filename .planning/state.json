@@ -1,0 +1,43 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": "v1.0",
+  "phases": [
+    {
+      "number": "1",
+      "name": "Foundation and Unit Login",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Patients and Case Files",
+      "status": "complete"
+    },
+    {
+      "number": "3",
+      "name": "Visit Notes",
+      "status": "complete"
+    },
+    {
+      "number": "4",
+      "name": "Cross-Unit Sync",
+      "status": "in_progress"
+    },
+    {
+      "number": "5",
+      "name": "Finding and Navigating",
+      "status": "complete"
+    },
+    {
+      "number": "6",
+      "name": "Recovery, Printing and Clinic-Day Check",
+      "status": "in_progress"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 6 of 6 · executing"
+  },
+  "updated_at": "2026-12-30T20:35:16.564Z"
+}
