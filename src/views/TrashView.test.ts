@@ -287,6 +287,44 @@ test('a visit trashed before its case file comes back to the list with the case 
   expect(document.activeElement).toBe(app.get('tbody button').element)
 })
 
+// The list is from before the other unit deleted the case file.
+test.each([
+  ['', {}],
+  [' and renamed the patient', { fullName: 'Asha Shah' }],
+])('restoring a visit whose case file went to Trash%s says it stays hidden', async (_, change) => {
+  const adapter = withTrash()
+  const { app } = await start(adapter)
+  await press(app, 'Trash')
+  adapter.saved.patients[0] = { ...asha, ...change }
+  await adapter.deleteCaseFile('a')
+  await press(app, 'Restore')
+  expect(status(app)).toBe(
+    'Restored the visit of 2 Dec 2026 for Asha Patel, but the case file is still in Trash. ' +
+      'Restore the case file to see the visit.',
+  )
+  expect(names(app)).toEqual([`Restore case file of ${'fullName' in change ? change.fullName : 'Asha Patel'}`])
+  // Not restored by itself.
+  await expect(adapter.getPatient('a')).rejects.toMatchObject({ code: 'in_trash' })
+})
+
+test('a case file in Trash that shares the code of another patient does not count', async () => {
+  const twin = { ...asha, id: 'b', fullName: 'Mina Shah' }
+  const adapter = new MemoryAdapter({
+    patients: [
+      { ...asha, duplicateCode: true },
+      { ...twin, duplicateCode: true },
+    ],
+    visits: [visit('new', '2026-12-02T05:00:00.000Z')],
+    trash: { new: { groupId: 'g2', deletedAt: '2026-12-30T05:00:00.000Z' } },
+  })
+  await adapter.deleteCaseFile('b')
+  const { app } = await start(adapter)
+  await press(app, 'Trash')
+  await app.get('[aria-label="Restore visit of 2 Dec 2026 for Asha Patel"]').trigger('click')
+  await flushPromises()
+  expect(status(app)).toBe('Restored the visit of 2 Dec 2026 for Asha Patel.')
+})
+
 test('when the read after a restore fails, the page says so and not that Trash is empty', async () => {
   const adapter = withTrash()
   const { app } = await start(adapter)

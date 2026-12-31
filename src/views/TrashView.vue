@@ -101,6 +101,20 @@ onMounted(() => {
 })
 onUnmounted(() => (shown = false))
 
+// The other unit may have deleted the case file after this list was read, and then the restored
+// visit stays hidden. A row has no patient id, so the case file is told by the code and the name,
+// or by the code alone when no live patient has it (a rename came with the delete).
+// shortcut: a renamed patient whose code another live patient shares is missed; add patient_id to
+// TrashRow if codes are ever duplicated often.
+const stillHidden = (row: TrashRow) =>
+  !!row.visitDate &&
+  !!rows.value?.some(
+    (file) =>
+      !file.visitDate &&
+      file.patientCode === row.patientCode &&
+      (file.fullName === row.fullName || (!!file.patientCode && !file.duplicateCode)),
+  )
+
 async function restore(row: TrashRow, at: number) {
   if (restoring.value) return
   restoring.value = row.groupId
@@ -124,7 +138,10 @@ async function restore(row: TrashRow, at: number) {
     if (!shown) return
   }
   restoring.value = undefined
-  result.value = failed.value ? 'Could not restore. Try again.' : `Restored the ${what(row)} ${row.fullName}.`
+  const hidden = stillHidden(row)
+    ? ', but the case file is still in Trash. Restore the case file to see the visit'
+    : ''
+  result.value = failed.value ? 'Could not restore. Try again.' : `Restored the ${what(row)} ${row.fullName}${hidden}.`
   await nextTick()
   // The same row after a failure, else the next one, else the previous one.
   const buttons = body.value?.querySelectorAll('button') ?? []

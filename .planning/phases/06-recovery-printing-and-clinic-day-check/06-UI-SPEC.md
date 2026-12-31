@@ -199,6 +199,7 @@ One table, both units, newest deletion first. No tabs, filter, sorting, search o
 - "Restore" accessible name: "Restore visit of {date} for {name}" or "Restore case file of {name}".
 - **Restore** has no confirm dialog (nothing is lost). The button reads "Restoring…" and all "Restore" buttons are disabled.
 - Success: the row goes; the status line reads "Restored the case file of {name}." or "Restored the visit of {date} for {name}."; focus the next row's "Restore", else the previous, else the `h1`. The page stays.
+- A visit restored while its case file is still in Trash (the other unit deleted it after this list was read): the status line reads "Restored the visit of {date} for {name}, but the case file is still in Trash. Restore the case file to see the visit." The case file is not restored by itself; its "Case file" row is in the reloaded list.
 - Failure: status line "Could not restore. Try again." in destructive text; the row stays; focus its button.
 - A record already restored at the other unit counts as restored.
 
