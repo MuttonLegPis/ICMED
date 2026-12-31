@@ -70,7 +70,13 @@ async function compare() {
   }
 }
 
-watch(() => status.value?.revision ?? 0, compare)
+const revision = () => status.value?.revision ?? 0
+watch(revision, compare)
+// What arrived during the first load was not compared: nothing was there to compare with.
+const openedAt = revision()
+function loaded() {
+  if (revision() !== openedAt) compare()
+}
 
 /** Shows what is stored now. False when it could not be read, or the page was left. */
 async function refresh() {
@@ -185,6 +191,7 @@ onUnmounted(() => {
           :refresh="refresh"
           @unread="notice = 'failed'"
           @gone="compare"
+          @loaded="loaded"
         />
         <AppButton class="delete" variant="secondary" :disabled="trashed" @click="askDelete">Delete case file</AppButton>
         <DeleteDialog

@@ -276,6 +276,31 @@ test('the same data shows nothing, and a difference that is gone takes the notic
   expect(notice(view).exists()).toBe(false)
 })
 
+test.each<['getPatient' | 'listVisits', (a: MemoryAdapter) => unknown]>([
+  ['getPatient', (a) => (a.saved.patients[0].phone = '9000000000')],
+  ['listVisits', (a) => (a.saved.visits[0].complain = 'Newer')],
+])(
+  'a change that arrives during the first %s still shows the notice',
+  async (method, change) => {
+    const adapter = twoVisits()
+    // The first answer is taken before the change and lands after it.
+    const real = adapter[method].bind(adapter)
+    let land!: () => void
+    const held = new Promise<void>((resolve) => (land = resolve))
+    vi.spyOn(adapter, method).mockImplementationOnce(async (id: string) => {
+      const old = structuredClone(await real(id))
+      await held
+      return old as never
+    })
+    const { view } = await open(adapter)
+    change(adapter)
+    await arrive(adapter)
+    land()
+    await flushPromises()
+    expect(notice(view).text()).toContain('Changes from the other unit')
+  },
+)
+
 test('a first status with revision 0 starts no extra read', async () => {
   const adapter = twoVisits()
   const read = vi.spyOn(adapter, 'getPatient')

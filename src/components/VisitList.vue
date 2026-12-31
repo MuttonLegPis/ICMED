@@ -16,7 +16,8 @@ import VisitEditor from './VisitEditor.vue'
 // trashed: the other unit deleted the case file, so nothing can be started on it.
 const props = defineProps<{ patient: Patient; trashed: boolean; refresh: () => Promise<boolean> }>()
 // gone: the closed card's visit is not stored any more, so the page has to compare.
-const emit = defineEmits<{ unread: []; gone: [] }>()
+// loaded: the first read has ended, so there is now something to compare with.
+const emit = defineEmits<{ unread: []; gone: []; loaded: [] }>()
 
 const adapter = useAdapter()
 const { session } = useSession()
@@ -61,7 +62,10 @@ function toggle(id: string) {
   if (!expanded.value.delete(id)) expanded.value.add(id)
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  if (shown) emit('loaded')
+})
 onUnmounted(() => (shown = false))
 
 // One action at a time: a second click while one waits on a save is ignored.
