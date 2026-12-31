@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import type { CaseFileRow, CaseFileSort, Patient, TodayRow } from '../adapters/DataAdapter'
 import { formatIstTime, formatShortDate } from '../ist-date'
-import { ageText, GENDER_LABELS } from '../patient'
+import { ageText, genderLabel } from '../patient'
 import { plainText, sanitize } from '../rich-text'
 import { UNIT_NAMES, type ClinicId } from '../types/session'
 import PatientCode from './PatientCode.vue'
@@ -80,7 +80,7 @@ defineExpose({ focus, row })
             <span v-if="patient.visitCount > 1" class="count muted">{{ patient.visitCount }} visits</span>
           </td>
           <td>{{ ageText(patient) }}</td>
-          <td>{{ GENDER_LABELS[patient.gender] }}</td>
+          <td>{{ genderLabel(patient.gender) }}</td>
           <td v-if="bothUnits">{{ unitNames(patient.units) }}</td>
           <!-- Text only: a note from the other unit is never run or rendered. -->
           <td class="treatment">{{ plainText(sanitize(patient.treatment)) }}</td>

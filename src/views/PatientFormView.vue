@@ -13,11 +13,9 @@ import TextField from '../components/TextField.vue'
 import { homeAtTop } from '../home-state'
 import { istToday } from '../ist-date'
 import { EMPTY_NAME, INVALID_AGE, NO_GENDER, PATIENT_NOT_SAVED } from '../messages'
-import { currentAge } from '../patient'
+import { currentAge, GENDER_LABELS } from '../patient'
 import { useSession } from '../session'
 import { saving, useShortcut } from '../shortcuts'
-
-const GENDERS = { male: 'Male', female: 'Female', other: 'Other' }
 
 const adapter = useAdapter()
 const router = useRouter()
@@ -86,7 +84,7 @@ onMounted(async () => {
     const age = currentAge(found.age, found.ageRecordedOn, istToday())
     Object.assign(form, {
       name: found.fullName,
-      gender: Object.hasOwn(GENDERS, found.gender) ? found.gender : '',
+      gender: Object.hasOwn(GENDER_LABELS, found.gender) ? found.gender : '',
       age: age ? String(age.years) : '',
       phone: found.phone ?? '',
       address: found.address ?? '',
@@ -118,7 +116,7 @@ async function save() {
   const keepAge = id !== null && age === opened.age
   // White_Space is what Rust calls white space. trim() would let U+0085 through.
   errors.name = /\P{White_Space}/u.test(form.name) ? '' : EMPTY_NAME
-  errors.gender = Object.hasOwn(GENDERS, form.gender) ? '' : NO_GENDER
+  errors.gender = Object.hasOwn(GENDER_LABELS, form.gender) ? '' : NO_GENDER
   errors.age = keepAge || !age || (/^[0-9]+$/.test(age) && Number(age) <= 120) ? '' : INVALID_AGE
   error.value = ''
 
@@ -221,7 +219,7 @@ function submitOnEnter(event: KeyboardEvent) {
           <SegmentedControl
             ref="genderGroup"
             v-model="form.gender"
-            :options="GENDERS"
+            :options="GENDER_LABELS"
             legend="Gender"
             :disabled="busy"
             :aria-describedby="errors.gender ? genderErrorId : undefined"

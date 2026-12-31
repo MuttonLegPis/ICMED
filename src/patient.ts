@@ -3,6 +3,9 @@ import { istToday } from './ist-date'
 
 export const GENDER_LABELS: Record<string, string> = { male: 'Male', female: 'Female', other: 'Other' }
 
+/** A value from a synced row that is none of the three is shown as stored. */
+export const genderLabel = (gender: string) => (Object.hasOwn(GENDER_LABELS, gender) ? GENDER_LABELS[gender] : gender)
+
 /** The typed age plus the full years since it was typed. Both dates are YYYY-MM-DD. */
 export function currentAge(age: number | null, recordedOn: string | null, today: string) {
   if (age === null) return null

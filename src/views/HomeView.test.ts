@@ -1176,3 +1176,10 @@ test('midnight reads nothing in All case files, or after Home was left', async (
   await focusWindow()
   expect(today).not.toHaveBeenCalled()
 })
+
+test.each(['unknown', 'constructor'])('a synced gender of %s is shown as stored', async (gender) => {
+  homeState.tab = 'today'
+  const seen = [visit('a', new Date().toISOString())]
+  const { view } = await open(new MemoryAdapter({ patients: [{ ...patient(), gender }], visits: seen }))
+  expect(view.findAll('tbody td').map((td) => td.text())).toContain(gender)
+})
