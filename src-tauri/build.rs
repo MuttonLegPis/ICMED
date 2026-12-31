@@ -22,5 +22,9 @@ fn set_api_url() {
         !release || url.starts_with("https://"),
         "A release build needs an https server address in ICMED_API_URL or src-tauri/api-url.txt."
     );
+    // So an ICMED_API_URL left in the shell cannot change an installer's server unseen.
+    if release {
+        println!("cargo:warning=this release build talks to {url}");
+    }
     println!("cargo:rustc-env=ICMED_API_URL={url}");
 }
