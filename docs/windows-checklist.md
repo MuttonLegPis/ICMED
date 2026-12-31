@@ -131,9 +131,9 @@ After the last patient at both clinics:
 
 Proof:
 
-- [ ] **C9** Copy the day's file from `%LOCALAPPDATA%\com.icmed.clinic\backups` of each PC to PC A, as `vasna.db` and `vadodara.db` in a folder outside the project. These are real, unencrypted patient records: this is the one exception to "never copy them" in `docs/restore-backup.md`. Carry them on a USB stick you keep with you, never by mail or a cloud folder.
+- [ ] **C9** Copy the day's file from `%LOCALAPPDATA%\com.icmed.clinic\backups` of each PC to PC A, as `vasna.db` and `vadodara.db` in a folder outside the project. These are real, unencrypted patient records: this is the one exception to "never copy them" in `docs/restore-backup.md`. Carry them on a USB stick you keep with you, never by mail or a cloud folder. Use a stick with nothing else on it, and first turn on BitLocker for it on PC A (right-click the stick > **Turn on BitLocker**).
 - [ ] **C10** Run `node scripts/clinic-day.mjs <folder>/vasna.db <folder>/vadodara.db <YYYY-MM-DD>`. Expected: "same records", "Result: pass", and the doctor misses no visit.
-- [ ] **C11** Delete both files from PC A and the USB stick (Shift+Delete).
+- [ ] **C11** Delete both files from PC A (Shift+Delete). Deleting does not erase a USB stick: then right-click the stick > **Format**, untick **Quick Format**, and start.
 
 | | |
 |---|---|
