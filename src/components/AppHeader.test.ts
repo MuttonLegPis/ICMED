@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { AdapterError, adapterKey, type AdapterErrorCode, type SyncStatus } from '../adapters/DataAdapter'
 import { MemoryAdapter } from '../adapters/memory'
 import App from '../App.vue'
@@ -9,6 +9,7 @@ import { saving, searchOpen } from '../shortcuts'
 import { useSyncStatus } from '../sync-status'
 import type { Notice } from '../types/session'
 import AppHeader from './AppHeader.vue'
+import source from './AppHeader.vue?raw'
 
 const { status, setStatus } = useSyncStatus()
 const { setSession } = useSession()
@@ -85,6 +86,26 @@ describe('the state in words and shape', () => {
     expect(state(header).get('.dot').classes().includes('spinner')).toBe(name === 'syncing')
     // The VisitEditor tests look for this class.
     expect(header.find('.status').exists()).toBe(false)
+  })
+
+  test('the offline dot is orange, and red stays for what failed', async () => {
+    // Vitest loads no component styles, so the component's own are put on the page.
+    const style = document.head.appendChild(document.createElement('style'))
+    style.textContent = `:root { --color-destructive: rgb(1, 0, 0); --color-status-offline: rgb(2, 0, 0) }
+      ${source.split('<style scoped>')[1].split('</style>')[0]}`
+    onTestFinished(() => style.remove())
+    const red = 'rgb(1, 0, 0)'
+    const orange = 'rgb(2, 0, 0)'
+    const look = (header: Header, selector: string) => getComputedStyle(header.get(selector).element)
+
+    const offline = await show(adapterWith({ state: 'offline', refused: ['Asha Patel'] }))
+    expect(look(offline, '.state .dot').backgroundColor).toBe(orange)
+    expect(look(offline, '.state').color).not.toBe(red)
+    expect(look(offline, '.refused').color).toBe(red)
+
+    const failed = await show(adapterWith({ state: 'notSyncing' }))
+    expect(look(failed, '.state').color).toBe(red)
+    expect(look(failed, '.state .dot').borderTopColor).toBe(red)
   })
 
   test.each<[SyncStatus['state'], boolean]>([
