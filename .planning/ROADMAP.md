@@ -18,7 +18,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 3: Visit Notes** - The doctor can write, auto-save and review rich-text visit notes (completed 2026-12-30)
 - [x] **Phase 4: Cross-Unit Sync** - Both clinics work offline and share every record automatically (completed 2026-12-31)
 - [x] **Phase 5: Finding and Navigating** - The doctor can reach any patient quickly from the home screen, browser, search or keyboard (completed 2026-12-30)
-- [ ] **Phase 6: Recovery, Printing and Clinic-Day Check** - Mistakes can be undone, data is backed up, treatments print on A4, and a full clinic day passes
+- [x] **Phase 6: Recovery, Printing and Clinic-Day Check** - Mistakes can be undone, data is backed up, treatments print on A4, and a full clinic day passes (completed 2027-01-01)
 
 ## Phase Details
 
@@ -256,7 +256,7 @@ Plans:
   5. Both units complete a full working day on the app, including a period offline, and every visit is saved and present on both PCs
      - *Deferred by the user on 2027-01-01 to after the next milestone. Not run, and not required to close this phase.*
 
-**Plans**: 11/12 plans executed
+**Plans**: 12/12 plans complete
 
 Plans:
 **Wave 1**
@@ -285,7 +285,7 @@ Plans:
 - [x] 06-08-PLAN.md — Staging server, checks by hand on two PCs and paper, and the release decision
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 06-09-PLAN.md — Live server, version 1.0.0-beta.1 and the clinic day
+- [x] 06-09-PLAN.md — Live server, version 1.0.0-beta.1 and the clinic day
 
 **UI hint**: yes
 
@@ -309,7 +309,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Visit Notes | 5/5 | Complete    | 2026-12-30 |
 | 4. Cross-Unit Sync | 8/8 | Complete    | 2026-12-31 |
 | 5. Finding and Navigating | 7/7 | Complete    | 2026-12-30 |
-| 6. Recovery, Printing and Clinic-Day Check | 11/12 | In Progress | - |
+| 6. Recovery, Printing and Clinic-Day Check | 12/12 | Complete    | 2027-01-01 |
 
 ## Backlog
 

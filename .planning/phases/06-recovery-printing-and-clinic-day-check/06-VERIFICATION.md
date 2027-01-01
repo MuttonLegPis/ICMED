@@ -1,7 +1,7 @@
 ---
 phase: 06-recovery-printing-and-clinic-day-check
 verified: 2027-01-01T17:05:02Z
-status: human_needed
+status: passed
 score: 4/5 must-haves verified   # the fifth (clinic day) is deferred by override and is NOT verified
 covered_files:
   - ".planning/phases/06-recovery-printing-and-clinic-day-check/06-01-PLAN.md"
@@ -109,7 +109,7 @@ covered_files:
   - "src/views/TrashView.vue"
   - "worker/src/sync.ts"
   - "worker/test/sync.test.ts"
-covered_digest: "v5:sha256:cfd983b4ca792c917639a4c1285211ccd1da75b2052e683b8327997d6f68f787"
+covered_digest: "v5:sha256:d91cd0c25a326d96912c96bbbf680b198f35f5d76d745fe562d12361c5991881"
 behavior_unverified: 0
 overrides_applied: 1
 overrides:
@@ -121,20 +121,16 @@ deferred:
   - truth: "Both units complete a full working day on the app, including a period offline, and every visit is saved and present on both PCs (plan 06-09 Tasks 2 and 3)"
     addressed_in: "After the next milestone (user decision, 2027-01-01)"
     evidence: "ROADMAP criterion 5 note; .planning/todos/pending/2027-01-01-run-the-clinic-day.md; 06-09-SUMMARY.md"
-human_verification:
-  - test: "Accept, or reject by number, the eight judgment prohibitions listed under \"Prohibitions\" below. One answer covers all eight; no new hand check is needed."
-    expected: "\"accept\""
-    why_human: "Plans 06-01, 02, 04, 05, 06, 07 and 12 mark them verification: judgment. The verifier's verdict (no breach found) does not count as resolution, and no user acceptance of them is recorded (Phase 5 got the same acceptance in its UAT 9)."
 ---
 
 # Phase 6: Recovery, Printing and Clinic-Day Check Verification Report
 
 **Phase Goal:** The doctor can undo deletions, rely on backups, print treatments, and run a full clinic day at both units
 **Verified:** 2027-01-01T17:05:02Z
-**Status:** human_needed
+**Status:** passed (the user accepted the eight prohibitions on 2027-01-01)
 **Re-verification:** No, initial verification
 
-The code for criteria 1 to 4 is achieved. The clinic day (criterion 5) is **not** achieved: the user deferred it. The only open item is the user's acceptance of the prohibitions.
+The code for criteria 1 to 4 is achieved. The clinic day (criterion 5) is **not** achieved: the user deferred it. The user accepted the eight prohibitions on 2027-01-01 (06-UAT.md).
 
 ## Goal Achievement
 
@@ -210,7 +206,7 @@ Probes: none declared.
 
 No orphaned requirements. `REQUIREMENTS.md` still shows these four as unchecked/Pending; update at phase completion.
 
-### Prohibitions (judgment tier, awaiting the user)
+### Prohibitions (judgment tier, accepted by the user on 2027-01-01)
 
 Verifier verdicts are not authoritative.
 
@@ -236,14 +232,6 @@ No disabled test is the only proof of a requirement (the Worker tests marked `#[
 - Backup on sign-out and shutdown has no automated test (hand checks B3, B4 only).
 - A visit trashed before its case file is not listed on its own while the case file is in Trash (UI-SPEC decision). The "case file is still in Trash" restore message can miss a renamed patient whose code another patient shares (`shortcut:` in `TrashView.vue`).
 
-### Human Verification Required
-
-#### 1. Accept the eight prohibitions
-
-**Test:** Read the table "Prohibitions" above.
-**Expected:** "accept", or the numbers you reject.
-**Why human:** Judgment-tier items need your resolution. This is not a new hand check.
-
 ### Gaps Summary
 
 No gaps. Criteria 1 to 4 hold in the code. Criterion 5, the project's success measure, is deferred and unproven.
@@ -252,3 +240,5 @@ No gaps. Criteria 1 to 4 hold in the code. Criterion 5, the project's success me
 
 _Verified: 2027-01-01T17:05:02Z_
 _Verifier: Claude (gsd-verifier)_
+
+_Updated 2027-01-01: acceptance recorded, and the digest recomputed after one sentence about the recheck build was added to `docs/recheck.md`._
