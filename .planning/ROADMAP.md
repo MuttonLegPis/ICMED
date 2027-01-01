@@ -254,6 +254,7 @@ Plans:
   3. The doctor can print, or export to PDF, the Treatment from one visit or the full case file on A4, with patient name and visit date and no Complain or Footnote
   4. Each unit can set its clinic name, address and phone, and its prints use that header even for visits made at the other unit
   5. Both units complete a full working day on the app, including a period offline, and every visit is saved and present on both PCs
+     - *Deferred by the user on 2027-01-01 to after the next milestone. Not run, and not required to close this phase.*
 
 **Plans**: 11/12 plans executed
 
