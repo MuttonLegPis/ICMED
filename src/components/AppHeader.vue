@@ -178,7 +178,7 @@ const refused = computed(() => {
       </span>
       <!-- The header never says Synced while a record is refused. -->
       <span v-if="state && !announced && !(refused && state === 'synced')" class="state" :class="state">
-        <span class="dot" aria-hidden="true" />{{ text }}
+        <span class="dot" :class="{ spinner: state === 'syncing' }" aria-hidden="true" />{{ text }}
       </span>
       <AppButton v-if="status" variant="secondary" @click="press">
         {{ notice ? 'Enter password' : 'Sync Now' }}
@@ -299,5 +299,23 @@ header {
 .notSyncing .dot,
 .refused .dot {
   border: var(--accent-line-width) solid var(--color-destructive);
+}
+
+/* With reduced motion the dot stays still: base.css would leave a ring that does not turn, like Not syncing. */
+@media (prefers-reduced-motion: no-preference) {
+  .syncing .spinner {
+    width: var(--space-md);
+    height: var(--space-md);
+    border: var(--accent-line-width) solid var(--color-border);
+    border-top-color: var(--color-status-busy);
+    background: none;
+    animation: spin 1s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 </style>
