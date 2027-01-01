@@ -136,6 +136,16 @@ const refused = computed(() => {
   <header ref="header">
     <span class="unit">{{ UNIT_NAMES[clinicId] }} Unit</span>
     <div class="buttons">
+      <!-- On its own page a press does nothing: the router ignores a push to where it is. -->
+      <AppButton
+        class="home"
+        variant="secondary"
+        :disabled="saving"
+        :aria-current="route.name === 'home' ? 'page' : undefined"
+        @click="router.push({ name: 'home' })"
+      >
+        Home
+      </AppButton>
       <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it. -->
       <AppButton
         class="search"
@@ -148,7 +158,6 @@ const refused = computed(() => {
       >
         Search
       </AppButton>
-      <!-- On its own page a press does nothing: the router ignores a push to where it is. -->
       <AppButton
         class="trash"
         variant="secondary"
