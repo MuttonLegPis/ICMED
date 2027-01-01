@@ -1339,7 +1339,7 @@ fn sync_status_tells_of_a_failed_backup_and_the_date_of_the_last_good_one() {
         std::fs::write(backups.join(name), "").unwrap();
     }
     // Only a file named as a backup counts.
-    std::fs::create_dir(backups.join("clinic-2027-01-01.db")).unwrap();
+    std::fs::create_dir(backups.join("clinic-2026-12-31.db")).unwrap();
     meta_set(&core.db(), meta_key::BACKUP_FAILED, "1").unwrap();
     assert_eq!(said(), (true, Some("2026-12-30".into())));
 
