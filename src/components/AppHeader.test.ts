@@ -82,6 +82,7 @@ describe('the state in words and shape', () => {
     expect(state(header).text()).toBe(text)
     expect(state(header).classes()).toEqual(['state', name])
     expect(state(header).get('.dot').attributes('aria-hidden')).toBe('true')
+    expect(state(header).get('.dot').classes().includes('spinner')).toBe(name === 'syncing')
     // The VisitEditor tests look for this class.
     expect(header.find('.status').exists()).toBe(false)
   })
@@ -159,6 +160,7 @@ describe('Sync Now', () => {
     ;(button(header).element as HTMLButtonElement).focus()
     await press(header)
     expect(state(header).text()).toBe('Syncing 2 changes…')
+    expect(header.find('.spinner').exists()).toBe(true)
     expect(live(header).text()).toBe('')
     expect(button(header).attributes('disabled')).toBeUndefined()
 
@@ -169,6 +171,7 @@ describe('Sync Now', () => {
     expect(state(header).classes()).toContain('syncing')
     await wait(1)
     expect(state(header).text()).toBe('Synced · just now')
+    expect(header.find('.spinner').exists()).toBe(false)
     expect(document.activeElement).toBe(button(header).element)
   })
 
