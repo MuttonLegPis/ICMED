@@ -532,10 +532,15 @@ async function twoPatients() {
   return { app, adapter, router, button, click, dialog, field, typeSearch, enter, open, go, box, write, heading }
 }
 
-test.each(['home', 'patient-new', 'patient'])('%s has Search after the unit name, and it opens an empty field', async (name) => {
+test.each([
+  ['home', 'main .controls > .search:last-child'],
+  ['patient-new', 'header > .unit + .buttons > .search'],
+  ['patient', 'header > .unit + .buttons > .search'],
+])('%s has one Search, at %s, and it opens an empty field', async (name, place) => {
   const page = await twoPatients()
   await page.go({ name, params: name === 'patient' ? { id: 'a' } : {} })
-  await page.app.get('header > .unit + .buttons > .search').trigger('click')
+  expect(page.app.findAll('.search')).toHaveLength(1)
+  await page.app.get(place).trigger('click')
   await flushPromises()
   expect(page.dialog().get('h2').text()).toBe('Find a patient')
   expect(page.dialog().get('label').text()).toBe('Name, patient code or mobile number')
