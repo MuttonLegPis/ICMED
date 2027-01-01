@@ -1066,6 +1066,38 @@ test.each(["Today's visits", 'All case files'])('Back from a file opened in %s r
   expect(document.activeElement).toBe(nameIn(view, 1).element)
 })
 
+test.each([
+  ['vasna', 'vadodara'],
+  ['vasna', 'all'],
+  ['vadodara', 'vasna'],
+  ['vadodara', 'all'],
+] as const)('logged in at %s, the unit %s chosen on Today is still chosen after every Back', async (login, unit) => {
+  clock()
+  setSession({ kind: 'unlocked', clinicId: login, notice: null })
+  const units = ['vasna', 'vadodara'] as const
+  const adapter = new MemoryAdapter({
+    patients: units.map((clinicId) => patient({ id: clinicId, clinicId })),
+    // The helper's type is Vasna's only.
+    visits: units.map((clinicId) => ({ ...visit(clinicId, AT), clinicId: clinicId as 'vasna' })),
+  })
+  const { view } = await openToday(adapter)
+  expect(radio(view, login).element.checked).toBe(true)
+  await choose(view, unit)
+  const chosen = caption(view)
+  for (const leave of [
+    () => openRow(view, 0),
+    () => click(view, 'New patient'),
+    () => click(view, 'Settings'),
+    () => click(view, 'Trash'),
+  ]) {
+    await leave()
+    expect(view.find('.caption').exists()).toBe(false) // Home was left
+    await (button(view, 'Back') ? click(view, 'Back') : back(view))
+    expect(radio(view, unit).element.checked).toBe(true)
+    expect(caption(view)).toBe(chosen)
+  }
+})
+
 test("a patient registered from Today comes back to the top of Today, with no highlight", async () => {
   clock()
   const { view } = await openToday(seenToday(3))

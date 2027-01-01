@@ -800,10 +800,22 @@ test('a save that finishes while the X question is open keeps the window, and X 
 test('after a reset, Home starts on the unit the PC is then set up as', async () => {
   const adapter = answering(unlocked)
   const app = await start(adapter)
-  // Any choice on Home, here the other tab, keeps the unit filter too.
-  await app.findAll('nav button').find((b) => b.text() === 'All case files')!.trigger('click')
+  // A unit chosen in the filter is kept until the app closes, but not past a reset.
+  await app.get('input[type="radio"][value="all"]').setValue()
   await flushPromises()
   adapter.emit({ kind: 'setup_required' })
+  await flushPromises()
+  adapter.emit({ kind: 'unlocked', clinicId: 'vadodara', notice: null })
+  await flushPromises()
+  expect(app.get<HTMLInputElement>('input[type="radio"]:checked').element.value).toBe('vadodara')
+})
+
+test('a tab press does not keep the unit over the one that is logged in next', async () => {
+  const adapter = answering(unlocked)
+  const app = await start(adapter)
+  await app.findAll('nav button').find((b) => b.text() === 'All case files')!.trigger('click')
+  await flushPromises()
+  adapter.emit({ kind: 'locked', clinicId: 'vadodara' })
   await flushPromises()
   adapter.emit({ kind: 'unlocked', clinicId: 'vadodara', notice: null })
   await flushPromises()
