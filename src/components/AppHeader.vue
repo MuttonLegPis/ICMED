@@ -295,7 +295,7 @@ header {
 }
 
 .offline .dot {
-  background: var(--color-destructive);
+  background: var(--color-status-offline);
 }
 
 .notSyncing,
