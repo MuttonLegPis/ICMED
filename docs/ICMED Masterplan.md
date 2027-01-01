@@ -1,6 +1,6 @@
 # Clinic Management System — Architecture & Context Summary
 
-> **Status (2027-01-01):** **Phase 1 is implemented and released as `v1.0.0-beta.1`** (initial tag `v1.0.0-beta`). The live Cloudflare Worker and Windows 11 installer are shipped; the two-PC clinic-day check and Home midnight-rollover check are deferred. **Next focus:** Phase 2 (Billing & Printing).
+> **Status (2027-01-01):** **Phase 1 is implemented and released as `v1.0.0-beta.1`** (initial tag `v1.0.0-beta`); the latest release is `v1.0.1-beta` (quick fixes). The live Cloudflare Worker and Windows 11 installer are shipped; the two-PC clinic-day check and Home midnight-rollover check are deferred. **Next focus:** Phase 2 (Billing & Printing).
 
 ## 1. Project Overview
 - **Goal:** Build a standalone, clean-UI, offline-capable **Windows 11 desktop clinic management application**.

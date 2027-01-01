@@ -1,7 +1,7 @@
 # Clinic Management System — Delivery Roadmap & Future Plans
 
 > **Companion to:** [ICMED Masterplan.md](ICMED%20Masterplan.md)
-> **Status (2027-01-01):** **Phase 1 is implemented and released as `v1.0.0-beta.1`** (initial tag `v1.0.0-beta`). **Next focus:** `v1.0.1-beta` (Quick Fixes).
+> **Status (2027-01-01):** **Phase 1 is implemented and released as `v1.0.0-beta.1`** (initial tag `v1.0.0-beta`). `v1.0.1-beta` (Quick Fixes) released 2027-01-01. **Next focus:** `v1.1.0-beta` (UI Upgrade).
 
 ---
 
@@ -19,7 +19,7 @@
     - [ ] Full two-PC clinic-day check (`docs/windows-checklist.md` C1–C11) — deferred by user on 2027-01-01 to after the next milestone
     - [ ] Home midnight-rollover check (including after PC sleep) after deployment
 
-- **`v1.0.1-beta` (Next Focus) — Quick Fixes (`gsd-quick`):**
+- **`v1.0.1-beta` (Released 2027-01-01) — Quick Fixes (`gsd-quick`):**
   1. **Default Unit Reset in Today's Visit:** Always reverts to Vasna instead of keeping the active/default unit's files open.
   2. **Missing Sync Loader:** No loading indicator during sync.
   3. **Missing Home Button:** No direct Home button; requires pressing Back repeatedly.
@@ -28,15 +28,57 @@
   6. **Repeat Last Treatment Button UI:** Replace with an icon and hover tooltip.
   7. **Repeat Last Treatment One-Shot Bug:** Only works once when pressed after the treatment is modified.
 
-- **`v1.1.0-beta` — UI/UX Upgrade & Sync Fixes:**
-  - *ICMED Bug Log & Issues:*
-    1. **Text-Only Icons:** Controls and formatting buttons (Sync Now, Settings, Trash, Bold, Underline, Italics) display text instead of icons.
-    2. **Escape Key Shortcut for Back:** Bind `Esc` as the shortcut for all back actions across the application.
-    3. **Slow Record Downloads & Missing Progress Bar:** Downloading records takes too long; add a progress bar displaying records downloaded / total records.
-    4. **Download Progress Lost on Print Recovery Code Cancel/Close:** After downloading records, closing the app on the print recovery code screen or cancelling print closes the app and restarts the entire record download from 0.
-    5. **Slow Change Syncing:** Syncing changes takes too long.
-    6. **Lack of Animations:** Missing UI transitions and animations across views/controls.
-    7. **Dense Text / Missing Hierarchy:** Too much text; needs clearer visual hierarchy.
+- **`v1.1.0-beta` — UI Upgrade (Visual Design, Theme & Polish):**
+  - *Color Palette & Theme System:*
+    - **Base Palette:** Space Indigo (`#2B2D42`), Light Sea Green (`#00A6A6`, with accessible darker twin `#007A7A` for buttons/links), Porcelain (`#FFFFFC`), and Amethyst Smoke (`#947EB0`).
+    - **Light Mode:** Canvas `#F2F4F7` · Cards/dialogs `#FFFFFC` · Primary text `#2B2D42` · Primary accent (buttons/links) `#007A7A` · Decorative accent/icons `#00A6A6` · Secondary unit badge (Vadodara) `#F2EEF7` bg / `#5A4673` text.
+    - **Dark Mode / Soft-Contrast Theme:** Theme toggle for dim rooms and long clinic hours — Canvas `#1F2131` · Cards/dialogs `#2B2D42` · Primary text `#F4F5F7` · Primary accent & icons `#00A6A6` · Secondary unit badge (Vadodara) `#947EB0` tint / `#E5DCF0` text.
+    - **Text Size Toggle:** Normal / Large option stored per PC in Settings.
+  - *Color, Depth & Surfaces:*
+    - **Soft Tinted App Canvas & Elevated Porcelain Cards:** Use a soft cool-gray canvas (`#F2F4F7`) with crisp Porcelain cards (`#FFFFFC`), `1px` borders, and subtle shadows.
+    - **Elevation & Backdrop Polish:** Subtle shadow beneath sticky `AppHeader` / `patient-bar`, plus soft drop shadow and light backdrop blur on `AppDialog`.
+    - **Complete Button States:** Add hover, active, and subtle press feedback for `.secondary`, `.destructive`, and `.link` in `AppButton.vue`.
+    - **Severity-Styled `NoticeBanner`:** Distinct Warning (amber), Error (red), and Info (teal) variants with left accent stripe and matching icon.
+  - *Typography & Visual Hierarchy:*
+    - **Distinct Heading Scale & Reduced Text Density:** Fix dense text / missing hierarchy with clear separation between `h1` (`24–26px`), `h2` (`16–18px`), `h3` (`14–15px`), and muted field labels (`12px`).
+    - **Patient Code Pill Badge:** Compact tinted pill badge with `tabular-nums` for `PatientCode` (`VAS-0012`).
+    - **Tabular Numbers:** Apply `font-variant-numeric: tabular-nums` to table times, dates, ages, and summary counts.
+  - *Icons, Chrome & Brand Identity:*
+    - **SVG Icons & Cleaner Header Spacing:** Replace text-only controls and formatting buttons (Sync Now, Settings, Trash, Bold, Underline, Italics, Search, Print, Edit) with crisp minimal SVG icons in `AppHeader`, `VisitCard`, and `VisitEditor`.
+    - **Brand Mark & Unit Pill in `AppHeader`:** Minimal `icmed` mark alongside a pill-styled unit indicator.
+    - **Modern Pill-Style `SegmentedControl` & Tabs:** Soft inset track with white elevated active pill for `Vasna / Vadodara / All`, and bolder Home tabs with a rounded bottom underline.
+    - **Custom Scrollbar & Soft Focus Ring:** Slim WebView2 scrollbars matched to `--color-border`, plus a soft outer focus glow on inputs and note boxes.
+    - **Polished Login & Setup Screens (`AuthCard.vue`):** Elevated centered card, subtle background tint/gradient, `icmed` mark, and cleaner vertical spacing.
+  - *Tables, Cards & Motion:*
+    - **Sticky Table Header & Row Polish:** Keep column headers stuck below `AppHeader`, add comfortable row padding, and give the unit column a soft pill badge in `PatientTable.vue`.
+    - **Cleaner, More Scannable Visit Cards:** Subtle color-coded unit badge (Vasna in teal `#007A7A`/`#00A6A6` vs. Vadodara in amethyst `#F2EEF7` bg / `#5A4673` text) and clearer visual separation between Complain, Treatment, and Footnote.
+    - **Active / Editing Card Highlight:** Highlight the expanded/edited `VisitCard` / `VisitEditor` with an elevated shadow, soft tinted header band, and subtle full-card ring/outline (no left border stripe).
+    - **Editor Toolbar Active States:** Soft teal fill and border for active Bold/Italic/Underline/List buttons, plus a divider before list/clear buttons.
+    - **Redesigned `EmptyState`:** Minimal line icon, tighter typography, and optional primary action button.
+    - **UI Transitions, Micro-Interactions & Skeleton Loaders:** Add missing view/control transitions, row skeletons during loads, and smoother card expand/collapse animations.
+
+- **`v1.2.0-beta` — UX Upgrade & Sync Fixes (Workflows, Shortcuts & Performance):**
+  - *Sync & Record Download Fixes:*
+    - **Slow Record Downloads & Missing Progress Bar:** Optimize bulk record downloads and add a progress bar displaying records downloaded / total records.
+    - **Download Progress Lost on Print Recovery Code Cancel/Close:** Persist downloaded records so cancelling print or closing the app on the print recovery code screen does not close/reset progress or restart the download from 0.
+    - **Slow Change Syncing:** Speed up incremental change syncing.
+  - *Editor & Note-Taking:*
+    - **Medicine Name Templates & `Tab` Autocomplete:** Store a list of medicine names beforehand; prompt matching names while typing in `VisitEditor` and autocomplete on `Tab` (e.g. `para` + `Tab` → `paracetamol`).
+    - **More Formatting & Editor Comfort:** Keyboard shortcut hints on toolbar buttons (`Ctrl+B`, `Ctrl+I`, `Ctrl+U`), numbered list option, and a Clear formatting button.
+  - *Case File & Navigation:*
+    - **Escape Key Shortcut for Back:** Bind `Esc` as the shortcut for all back actions across the application.
+    - **Edit Patient Inline / Slide-Over:** Open Edit patient in a compact modal/drawer instead of navigating away from the case file.
+    - **Shortcut Legend in Header:** Small `?` icon in `AppHeader` showing all shortcuts (`Ctrl+K`, `Ctrl+N`, `Ctrl+S`, `Ctrl+P`, `Esc`).
+  - *Home Screen & Search:*
+    - **Today's Summary Strip:** Slim count line above `Today's visits` (total visits, Vasna/Vadodara split, new patients).
+    - **Date Switcher on Today's Visits:** Step back to Yesterday or pick any past date directly from Home.
+    - **Home Keyboard Navigation & Create from Failed Search:** `↑`/`↓` + `Enter` to open rows in Home; pre-fill name/mobile in New patient when search finds no match.
+    - **Search Dialog Enhancements:** Recent patients list when input is empty, plus age, gender, and mobile match preview on each result.
+    - **Inline Search Filter on All Case Files:** Quick filter box directly above the table.
+  - *Printing, Trash & Settings:*
+    - **Live A4 Print Preview in Settings:** Scaled miniature clinic-header preview as you type, plus optional Complain printing and prescription font size.
+    - **Search/Filter on Trash:** Search box (and "days remaining" indicator) in `TrashView`.
+    - **Manual "Back up now" in Settings:** Show backup folder path, last backup timestamp, and an on-demand backup button.
 
 - **`v1.3.0-beta` (Phase 2.1) — Billing:**
   - Invoices, payments, payment methods (`cash`, `upi`, `card`, `bank_transfer`), payment status and unit-prefixed invoice numbers (`VAD-2026-001` / `VAS-2026-001`)

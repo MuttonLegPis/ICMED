@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "icmed"
-version = "1.0.0-beta.1"
+version = "1.0.1-beta"
 dependencies = [
  "icmed-core",
  "serde",
@@ -1608,7 +1608,7 @@ dependencies = [
 
 [[package]]
 name = "icmed-core"
-version = "1.0.0-beta.1"
+version = "1.0.1-beta"
 dependencies = [
  "argon2",
  "chrono",
