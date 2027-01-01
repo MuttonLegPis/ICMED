@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: completed
 stopped_at: Phase 6 complete — all phases complete
-last_updated: "2027-01-01T17:13:23.525Z"
+last_updated: "2027-01-01T17:39:47.372Z"
 last_activity: 2027-01-01
 last_activity_desc: Milestone v1.0 completed and archived
-state_head: 072e5f92bb983ad864ee85f256853f993f23db01
+state_head: d214c61e4fae14fe7776abdea227ad0490c8de9d
 progress:
   total_phases: 6
   completed_phases: 6
@@ -218,6 +218,13 @@ No blockers. Details for each item are in the ROADMAP.md planning notes.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261229-1hh | fix the three UI-REVIEW warnings for phase 02 | 2026-12-29 | e7bf68b | [261229-1hh-fix-the-three-ui-review-warnings-for-pha](./quick/261229-1hh-fix-the-three-ui-review-warnings-for-pha/) |
+| 270101-vux | Default Unit Reset in Today's Visit: stop reverting to Vasna; keep the active/logged-in default unit's files open (and preserve the user's selected unit filter when navigating back). | 2027-01-01 | 83c4cd4 | .planning/quick/270101-vux-default-unit-reset-in-today-s-visit |
+| 270101-vuy | Missing Sync Loader: show a loading spinner/indicator in the header while a sync is in progress. | 2027-01-01 | d4ea2e3 | .planning/quick/270101-vuy-missing-sync-loader |
+| 270101-vuz | Missing Home Button: add a direct Home button in the header so the user does not have to press Back repeatedly. | 2027-01-01 | 4612d98 | .planning/quick/270101-vuz-missing-home-button |
+| 270101-vv0 | Sync Status Colors: change the offline sync indicator color from red to orange; reserve red strictly for failed syncs. | 2027-01-01 | 9651ca3 | .planning/quick/270101-vv0-sync-status-colors |
+| 270101-vv1 | Search Button Placement: move the Search button below the New Patient button, aligned to the far right of the Vasna / Vadodara / All filter row on Home. | 2027-01-01 | d214c61 | .planning/quick/270101-vv1-search-button-placement |
+| 270101-vv2 | Repeat Last Treatment Button UI: replace the text button with an icon and a hover tooltip (keep an accessible aria-label). | 2027-01-01 | ed9d01a | .planning/quick/270101-vv2-repeat-last-treatment-button-ui |
+| 270101-vv3 | Repeat Last Treatment One-Shot Bug: fix the bug where Repeat Last Treatment only works once after the treatment text is modified; it should work whenever pressed. | 2027-01-01 | f3e622d | .planning/quick/270101-vv3-repeat-last-treatment-one-shot-bug |
 
 ## Deferred Items
 
