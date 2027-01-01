@@ -1,6 +1,6 @@
 # Short recheck after the last fixes
 
-All four reported "all as expected" by the user on 2027-01-01.
+All four reported "all as expected" by the user on 2027-01-01. The build below was searched before it was deleted: it held the staging address and not the live one.
 
 Test app: `D:\Codespace\ICMED\icmed-staging.exe`, new build from commit `4bcc265`, SHA-256
 `2bb4ed56be182cdba53d4328593fe58445a01e69816df26eb30c804b347f0641`. Copy it to PC B again (replace the old one). The
