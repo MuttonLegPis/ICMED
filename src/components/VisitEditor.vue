@@ -68,7 +68,6 @@ const earlier = (key: 'treatment' | 'footnote') =>
   )
 const reminder = earlier('footnote')
 const lastTreatment = earlier('treatment')
-const repeated = ref(false) // once per card, so a double click cannot add it twice
 
 const status = ref<'' | 'saving' | 'saved' | 'failed'>('')
 const problem = ref('') // why the last save failed, '' when it did not
@@ -226,13 +225,13 @@ function fits(key: Box, added: string) {
   return false
 }
 
-let beforeRepeat: string | undefined // the Treatment box before Repeat
+const repeats: string[] = [] // per press, what undo leaves: the Treatment box before it, then append()'s empty line
 
-function repeat() {
+function repeat(event: MouseEvent) {
+  if (event.detail > 1) return // a double click must not add the treatment twice; a keyboard press has detail 0
   const html = sanitize(lastTreatment.value!.treatment)
   if (!fits('treatment', html)) return
-  repeated.value = true
-  beforeRepeat = boxes.treatment!.innerHTML
+  repeats.push(`${boxes.treatment!.innerHTML}<div><br></div>`)
   boxes.treatment!.focus()
   append(boxes.treatment!, html)
 }
@@ -241,9 +240,8 @@ function input(key: Box, event: Event) {
   const box = boxes[key]!
   refused.value[key] = false
   // Undo does not take back the empty line append() added, so finish it here.
-  if (key === 'treatment' && (event as InputEvent).inputType === 'historyUndo') {
-    if (box.innerHTML === `${beforeRepeat}<div><br></div>`) box.lastChild!.remove()
-    if (box.innerHTML === beforeRepeat) repeated.value = false
+  if (key === 'treatment' && (event as InputEvent).inputType === 'historyUndo' && repeats.includes(box.innerHTML)) {
+    box.lastChild!.remove()
   }
   draft[key] = box.innerHTML
   changed()
@@ -413,7 +411,6 @@ defineExpose({ flush, finish, focus })
             variant="secondary"
             title="Repeat last treatment"
             aria-label="Repeat last treatment"
-            :disabled="repeated"
             @mousedown.prevent
             @click="repeat"
           >
@@ -478,7 +475,7 @@ defineExpose({ flush, finish, focus })
   border-radius: var(--radius-control);
 }
 
-/* Above the disabled Repeat button, which its opacity would paint over this row; below the header and patient bar. */
+/* Above anything faded or positioned that scrolls under it; below the header and patient bar. */
 .tools {
   position: sticky;
   z-index: 1;
