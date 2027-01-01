@@ -146,8 +146,10 @@ const refused = computed(() => {
       >
         Home
       </AppButton>
-      <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it. -->
+      <!-- A press must not take the focus, or a note box loses it before the pop-up remembers it.
+           Home has its own Search beside the unit filter. -->
       <AppButton
+        v-if="route.name !== 'home'"
         class="search"
         variant="secondary"
         title="Search (Ctrl+K)"

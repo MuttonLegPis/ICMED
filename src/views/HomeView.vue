@@ -12,6 +12,7 @@ import SegmentedControl from '../components/SegmentedControl.vue'
 import { homeState, type HomeState } from '../home-state'
 import { formatIstDate, istToday, msUntilIstMidnight } from '../ist-date'
 import { useSession } from '../session'
+import { searchOpen } from '../shortcuts'
 import { useSyncStatus } from '../sync-status'
 import { UNIT_NAMES, type ClinicId } from '../types/session'
 
@@ -328,6 +329,17 @@ onUnmounted(() => {
         <div class="controls">
           <SegmentedControl v-model="unit" :options="UNITS" legend="Unit" hide-legend />
           <RefreshNotice v-if="notice" :failed="notice === 'failed'" @refresh="refresh" />
+          <!-- A press must not take the focus, or the pop-up cannot give it back where it was. -->
+          <AppButton
+            class="search"
+            variant="secondary"
+            title="Search (Ctrl+K)"
+            aria-keyshortcuts="Control+K"
+            @mousedown.prevent
+            @click="searchOpen = true"
+          >
+            Search
+          </AppButton>
         </div>
         <p class="caption muted">{{ caption }}</p>
         <EmptyState
