@@ -626,7 +626,7 @@ test.each(['New visit', 'Add second visit'])('%s takes the footnote banner and R
     await press(view, way)
   }
   expect(view.get('.reminder').text()).toContain('Call back')
-  expect(button(view, 'Repeat last treatment').exists()).toBe(true)
+  expect(view.find('button[aria-label="Repeat last treatment"]').exists()).toBe(true)
 })
 
 test('a card closed without typing shows the newer text, and nothing is saved', async () => {
@@ -986,5 +986,5 @@ test('the footnote banner and Repeat drop a visit that Refresh took away', async
   await arrive(adapter)
   await press(view, 'Refresh')
   expect(view.find('.reminder').exists()).toBe(false)
-  expect(button(view, 'Repeat last treatment')).toBeUndefined()
+  expect(view.find('button[aria-label="Repeat last treatment"]').exists()).toBe(false)
 })

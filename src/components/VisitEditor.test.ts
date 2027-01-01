@@ -805,7 +805,7 @@ const banner = (view: VueWrapper) => [
   bannerOf(view).get('.label').text(),
   bannerOf(view).get('.rich-text').element.innerHTML,
 ]
-const repeatOf = (view: VueWrapper) => view.findAll('button').find((b) => b.text() === 'Repeat last treatment')
+const repeatOf = (view: VueWrapper) => view.findAll('button').find((b) => b.attributes('aria-label') === 'Repeat last treatment')
 const fromOf = (view: VueWrapper) => view.get('.repeat span').text()
 
 // jsdom has no editor: this inserts at the selection and reports it, as the browser does.
@@ -825,6 +825,14 @@ test('a returning patient gets the last footnote above the date and the last tre
   expect(view.get('article').element.firstElementChild).toBe(bannerOf(view).element)
   expect(treatment.previousElementSibling!.contains(repeatOf(view)!.element)).toBe(true)
   expect(fromOf(view)).toBe(`From ${DEC_2}`)
+})
+
+test('Repeat is an icon button, named by its tooltip and label', async () => {
+  const { view } = await both({ treatment: 'dose' }, {})
+  const repeat = repeatOf(view)!
+  expect(repeat.text()).toBe('')
+  expect(repeat.attributes('title')).toBe('Repeat last treatment')
+  expect(repeat.get('svg').attributes('aria-hidden')).toBe('true')
 })
 
 test('footnote and treatment are picked apart, from either unit, and formatting without text is empty', async () => {
