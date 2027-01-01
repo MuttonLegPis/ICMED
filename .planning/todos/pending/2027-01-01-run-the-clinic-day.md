@@ -2,6 +2,9 @@
 created: 2027-01-01
 title: Run the full clinic day at both units
 area: testing
+audit_acknowledged:
+  milestone: v1.0
+  at: 2027-01-01
 ---
 
 Deferred from Phase 6 (criterion 5, plan 06-09 Tasks 2 and 3) until after the next milestone.

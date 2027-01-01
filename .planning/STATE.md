@@ -1,13 +1,12 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 6
 status: completed
 stopped_at: Phase 6 complete — all phases complete
-last_updated: "2027-01-01T17:08:09.692Z"
+last_updated: "2027-01-01T17:13:23.525Z"
 last_activity: 2027-01-01
-last_activity_desc: Phase 6 complete
-state_head: eca7eec9dcc2b604cbb3205bcf93285a709db244
+last_activity_desc: Milestone v1.0 completed and archived
+state_head: 072e5f92bb983ad864ee85f256853f993f23db01
 progress:
   total_phases: 6
   completed_phases: 6
@@ -15,25 +14,24 @@ progress:
   completed_plans: 49
   percent: 100
 milestone_name: milestone
+current_phase: 6
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-30)
+See: .planning/PROJECT.md (updated 2027-01-01)
 
 **Core value:** The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
-**Current focus:** Phase 06 — Recovery, Printing and Clinic-Day Check
+**Current focus:** Planning the next milestone
 
 ## Current Position
 
-Phase: 6
-Plan: Not started
-Status: All phases complete
-Last activity: 2027-01-01 — Phase 6 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v1.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2027-01-01 — Milestone v1.0 completed and archived
 
 ## Performance Metrics
 
@@ -200,7 +198,7 @@ Recent decisions affecting current work:
 
 ### Pending Todos
 
-None yet.
+- Run the full clinic day after the next milestone (`todos/pending/2027-01-01-run-the-clinic-day.md`)
 
 ### Blockers/Concerns
 
@@ -227,10 +225,14 @@ Items acknowledged and carried forward from previous milestone close:
 
 | Category | Item | Status | Deferred At |
 |----------|------|--------|-------------|
-| *(none)* | | | |
+| todos | 2027-01-01-run-the-clinic-day.md | acknowledged | 2027-01-01 |
 
 ## Session Continuity
 
 Last session: 2026-12-30T20:35:20.017Z
 Stopped at: Phase 6 complete — all phases complete
 Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone

@@ -8,11 +8,19 @@ A standalone, clean-UI, offline-capable Windows 11 desktop app for managing clin
 
 The doctor can write and find visit notes instantly at either unit, online or offline, and no saved visit is lost.
 
+## Current State
+
+v1.0 MVP shipped on 2027-01-01 as app version 1.0.0-beta.1. The server is live; the installer has not yet been installed at the clinics.
+
+## Next Milestone Goals
+
+Not yet defined (`/gsd-new-milestone`). The clinic day follows the next milestone.
+
 ## Success Metric
 
 Both units can run a full working day on the app, including offline, with every visit saved and synced to the other PC.
 
-*Chosen by the user on 2026-12-27. The brief states no success metric.*
+*Chosen by the user on 2026-12-27. The brief states no success metric.* Not yet proven: the user deferred the clinic day on 2027-01-01.
 
 ## Terminology: Two Uses of "Phase"
 
@@ -34,13 +42,13 @@ In `.planning/` files, "Phase N" means a roadmap phase unless it says "the brief
 - ✓ Repeat Last Treatment and pinned previous Footnote — Phase 3
 - ✓ Today's Visits home screen, case file browser, instant search and keyboard shortcuts — Phase 5 (midnight rollover still to be checked after deployment)
 
+- ✓ Automatic cross-unit sync, with a status indicator and Sync Now — v1.0
+- ✓ Trash and restore, and automatic local backups — v1.0
+- ✓ A4 print or PDF of Treatment under the clinic header, with a settings screen — v1.0
+
 ### Active
 
-Acceptance criteria are in `.planning/REQUIREMENTS.md` (25 requirements).
-
-- [ ] Automatic cross-unit sync, with a status indicator and Sync Now
-- [ ] Trash and restore, and automatic local backups
-- [ ] A4 print or PDF of Treatment under the clinic header, with a settings screen for that header
+- [ ] The full clinic day at both units (`.planning/todos/pending/2027-01-01-run-the-clinic-day.md`)
 
 ### Out of Scope
 
@@ -168,4 +176,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-30 after Phase 5*
+*Last updated: 2027-01-01 after the v1.0 milestone*
