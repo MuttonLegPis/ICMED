@@ -11,3 +11,6 @@ src-tauri/gen
 *.db
 *.db-wal
 *.db-shm
+
+# test build handed to the two PCs
+icmed-staging.exe
