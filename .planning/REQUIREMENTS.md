@@ -83,18 +83,18 @@ These 25 requirements cover the brief's whole "Phase 1", which is this milestone
 
 ### Recovery and Output
 
-- [ ] **REQ-trash-restore**: Deleted visits and case files appear in Trash and can be restored
+- [x] **REQ-trash-restore**: Deleted visits and case files appear in Trash and can be restored
   - Deletion sets `deleted_at`; rows are never hard-deleted
   - Deleting a case file trashes its patient, case file and visits as a group (R4)
   - Restoring a case file brings back that group, but not visits trashed separately earlier (R4)
-- [ ] **REQ-local-backups**: The local database is backed up automatically
+- [x] **REQ-local-backups**: The local database is backed up automatically
   - A backup of `clinic.db` is written to a local `backups/` folder on app close
   - The last 30 days are kept
-- [ ] **REQ-a4-print**: The doctor can print, or export to PDF, the Treatment from one visit or the full case file on A4
+- [x] **REQ-a4-print**: The doctor can print, or export to PDF, the Treatment from one visit or the full case file on A4
   - Output has the clinic header, Treatment, patient name and visit date
   - Output has no Complain or Footnote
   - The header is the logged-in unit's, including for visits made at the other unit (R6)
-- [ ] **REQ-clinic-settings**: Each unit can set its own clinic name, address and phone on a settings screen
+- [x] **REQ-clinic-settings**: Each unit can set its own clinic name, address and phone on a settings screen
   - Settings are stored on each PC and do not sync (R6)
 
 ### Sync
@@ -157,10 +157,10 @@ Deferred by the brief. Not in the current roadmap.
 | REQ-case-file-browser | Phase 5 | Complete |
 | REQ-instant-search | Phase 5 | Complete |
 | REQ-keyboard-shortcuts | Phase 5 | Complete |
-| REQ-trash-restore | Phase 6 | Pending |
-| REQ-local-backups | Phase 6 | Pending |
-| REQ-a4-print | Phase 6 | Pending |
-| REQ-clinic-settings | Phase 6 | Pending |
+| REQ-trash-restore | Phase 6 | Complete |
+| REQ-local-backups | Phase 6 | Complete |
+| REQ-a4-print | Phase 6 | Complete |
+| REQ-clinic-settings | Phase 6 | Complete |
 
 **Coverage:**
 - v1 requirements: 25 total
