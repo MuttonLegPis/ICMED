@@ -109,12 +109,12 @@ The new installer (filled in at release):
 
 | | |
 |---|---|
-| Version | 1.0.0-beta.1 |
-| Commit | `574da84` (tag `v1.0.0-beta.1`) |
-| File | `D:\Codespace\ICMED\target\release\bundle\nsis\icmed_1.0.0-beta.1_x64-setup.exe` |
-| Size | 3,428,929 bytes |
+| Version | 1.0.1-beta |
+| Commit | `f6cc0e1` (tag `v1.0.1-beta`) |
+| File | `D:\Codespace\ICMED\target\release\bundle\nsis\icmed_1.0.1-beta_x64-setup.exe` |
+| Size | 3,429,234 bytes |
 | Date | 2027-01-01 |
-| SHA-256 | `65177ea02cda9380478be4f3fa505263428d1be6e3647c97826760c2c93385e5` |
+| SHA-256 | `0abf499af97282a7c9560b169cbc6abc1487fc75e8000547a9a41bbff0946d47` |
 
 Before:
 
