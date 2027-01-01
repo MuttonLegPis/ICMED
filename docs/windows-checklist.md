@@ -102,15 +102,19 @@ Then you decide whether to release 1.0.0-beta.1. Releasing also updates the real
 
 ## Clinic day (later, after the release)
 
-Do not start this yet. Both clinic PCs, with the **installed** app. Write counts only, never a patient's name, code or
+Released on 2027-01-01; the real server is updated. Both clinic PCs, with the **installed** app. Write counts only, never a patient's name, code or
 note.
 
 The new installer (filled in at release):
 
 | | |
 |---|---|
-| File | |
-| SHA-256 | |
+| Version | 1.0.0-beta.1 |
+| Commit | `574da84` (tag `v1.0.0-beta.1`) |
+| File | `D:\Codespace\ICMED\target\release\bundle\nsis\icmed_1.0.0-beta.1_x64-setup.exe` |
+| Size | 3,428,929 bytes |
+| Date | 2027-01-01 |
+| SHA-256 | `65177ea02cda9380478be4f3fa505263428d1be6e3647c97826760c2c93385e5` |
 
 Before:
 

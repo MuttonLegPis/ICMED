@@ -4,7 +4,7 @@ milestone: v1.0
 current_phase: 06
 current_phase_name: Recovery, Printing and Clinic-Day Check
 status: executing
-stopped_at: Phase 4 complete, ready to execute Phase 06
+stopped_at: "06-09 Task 2: waiting for the clinic day with 1.0.0-beta.1"
 last_updated: "2026-12-31T06:18:02.776Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 4 complete, transitioned to Phase 06
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-30)
 ## Current Position
 
 Phase: 06 — Recovery, Printing and Clinic-Day Check
-Plan: 11
+Plan: 09 (waiting for the user's clinic day)
 Status: In progress
-Last activity: 2026-12-31 — Phase 4 complete, transitioned to Phase 06
+Last activity: 2027-01-01 — released 1.0.0-beta.1; the phase waits for the clinic day
 
 Progress: [█████████░] 97%
 
