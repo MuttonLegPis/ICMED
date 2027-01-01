@@ -10,3 +10,5 @@ Follow "Clinic day" in `docs/windows-checklist.md` (C1 to C11). The installer ta
 replace it with the build that the clinics actually get.
 
 Register threat T-06-25 (clinic backups left on the dev PC) again in the plan that runs the day.
+
+Also check Home renewing itself at midnight (deferred from Phase 5, `05-UAT.md`).

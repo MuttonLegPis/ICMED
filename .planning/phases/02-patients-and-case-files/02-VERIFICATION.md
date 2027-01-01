@@ -1,6 +1,6 @@
 ---
 phase: 02-patients-and-case-files
-verified: 2026-12-31T06:17:18Z
+verified: 2027-01-01T17:11:48Z
 status: passed
 score: 22/22 must-haves verified
 covered_files:
@@ -62,7 +62,7 @@ covered_files:
   - "src/views/SetupView.test.ts"
   - "src/views/SetupView.vue"
   - "vitest.config.ts"
-covered_digest: "v5:sha256:9d8639717c47d5900f6cd537170ef6575f0aff682ebf1da067cfde22d3f5d7c5"
+covered_digest: "v5:sha256:77dee45cd0e9588acb619c8402283e4c777a05e89ba853ed643446393c894115"
 behavior_unverified: 0
 overrides_applied: 0
 overrides:
@@ -81,11 +81,21 @@ re_verification:
 # Phase 2: Patients and Case Files Verification Report
 
 **Phase Goal:** The doctor can register a patient in seconds and open that patient's case file
-**Verified:** 2026-12-31T06:17:18Z
+**Verified:** 2027-01-01T17:11:48Z
 **Status:** passed
-**Re-verification:** Yes. The report was `stale`: commits `faf6b01..4bcc265` changed 18 covered files.
+**Re-verification:** Yes. The report was `stale` after the release commits.
 
-The goal holds in the current code (HEAD `4bcc265`, no source file uncommitted). Phase 5 deliberately replaced the Home list and code lookup that this phase built; the needs they served are still met.
+The goal holds at HEAD `535e2bb`. No Phase 2 source file changed since the previous pass (`4bcc265`), and `git status` shows no uncommitted change under `src`, `src-tauri`, `crates` or `scripts`. Phase 5 deliberately replaced the Home list and code lookup that this phase built; the needs they served are still met.
+
+## Changes Since the Previous Pass
+
+| Change | Effect on Phase 2 |
+|--------|-------------------|
+| Version `1.0.0-beta` to `1.0.0-beta.1` (`Cargo.toml`, `Cargo.lock`) | None |
+| One backup file date in `crates/core/src/sync_tests.rs` | None; a backup status test |
+| `docs/windows-checklist.md` (covered) | Only the Clinic day section: release note and installer details. No Phase 2 item changed |
+| `docs/recheck.md` | R1 (edit merge) and R2 (window X on a patient form), open in the previous report, are now ticked: the user reported "all as expected" on 2027-01-01 for the build from `4bcc265` |
+| `.gitignore`, tracked test build removed | None |
 
 ## Goal Achievement
 
@@ -100,23 +110,23 @@ Rows 1-5 are the roadmap success criteria. Rows 6-22 are the PLAN truths, dedupl
 | 3 | Age typed once, later shown as approximate current age | VERIFIED | `age_recorded_on` stored; `currentAge` and `ageText` in `patient.ts`, tested |
 | 4 | Find by code, open the full-screen case file, Back to the list | VERIFIED (evolved) | Ctrl+K search (`SearchDialog.vue`, `search_patients`) replaces the Home code box (05 D-01). Back returns to the same tab, order and row. App smoke covers it |
 | 5 | Basic info in a slim sticky bar; Edit opens the full form | VERIFIED | Sticky `.patient-bar`, `patient-edit` route. Edit is hidden for a case file in Trash (Phase 6) |
-| 6 | Codes per unit, 4+ digits, past 9999, never reused or edited [01, 06] | VERIFIED | Max query includes trashed rows; no non-test code deletes a patient row; an edit sets no code or unit. Numbers of 1,000,000,000 and above, which the app cannot write, are no longer counted (`a_code_too_long_to_be_a_number_is_not_counted`) |
+| 6 | Codes per unit, 4+ digits, past 9999, never reused or edited [01, 06] | VERIFIED | Max query includes trashed rows; no non-test code deletes a patient row; an edit sets no code or unit. Numbers of 1,000,000,000 and above, which the app cannot write, are not counted (`a_code_too_long_to_be_a_number_is_not_counted`) |
 | 7 | Same name and mobile make two patients; blanks NULL; UTF-16 limits [01] | VERIFIED | `clean`; Rust tests |
 | 8 | A part-failed registration leaves nothing [01] | VERIFIED | Transaction; `a_failed_case_file_leaves_no_patient` |
-| 9 | Registrations run one at a time [01] | VERIFIED (human) | Connection lock held from the max-code query to `commit`; UAT test 4. Only the query's filter changed since. No automated test runs two at once |
+| 9 | Registrations run one at a time [01] | VERIFIED (human) | Connection lock held from the max-code query to `commit`; UAT test 4. No automated test runs two at once |
 | 10 | Locked app reads and writes nothing; patient screens only when unlocked; a notice keeps the form open [01] | VERIFIED | `new_row_meta()` in every patient method; `a_locked_app_reads_and_writes_no_patient`; `App.test.ts` |
 | 11 | Five fields, three gender buttons, every core refusal stopped at its field [02, 06] | VERIFIED | `PatientFormView.vue`, with `SegmentedControl.vue` and `GENDER_LABELS`; its tests |
-| 12 | One save per submit; failed save keeps input; leaving asks only when changed [02, 06] | VERIFIED | `busy` guard, route guards and, since `faf6b01`, the window X through `setBeforeClose`; `DiscardDialog.vue`; tests in `App.test.ts` and `PatientFormView.test.ts` |
+| 12 | One save per submit; failed save keeps input; leaving asks only when changed [02, 06] | VERIFIED | `busy` guard, route guards and the window X through `setBeforeClose`; `DiscardDialog.vue`; tests in `App.test.ts` and `PatientFormView.test.ts`; recheck R2 |
 | 13 | Setup says one PC per unit login [02] | VERIFIED | `SetupView.vue`; `SetupView.test.ts` |
-| 14 | Details line order and omissions, empty case file, duplicate-code tag [03] | VERIFIED | `PatientDetails.vue` (`genderLabel`), `PatientCode.vue`, `CaseFileView.test.ts` |
-| 15 | Case file rereads on open; a late answer never shows on another [03] | VERIFIED | `shown` flag, component keyed by path; late-answer test. A failed read can now be retried by choosing the patient again (tested) |
+| 14 | Details line order and omissions, empty case file, duplicate-code tag [03] | VERIFIED | `PatientDetails.vue`, `PatientCode.vue`, `CaseFileView.test.ts` |
+| 15 | Case file rereads on open; a late answer never shows on another [03] | VERIFIED | `shown` flag, component keyed by path; late-answer test. A failed read can be retried by choosing the patient again (tested) |
 | 16 | Home list and code lookup, their states, return to place [04] | VERIFIED (evolved) | See "Evolved by later phases". Order by code number, fixed tie order, 50 a page, failed and empty states, and return to place are tested |
-| 17 | A shared code lists both patients to pick from [04] | VERIFIED (evolved) | Now in the search pop-up, each tagged Duplicate code, ordered by name; Rust and `SearchDialog` tests |
+| 17 | A shared code lists both patients to pick from [04] | VERIFIED (evolved) | In the search pop-up, each tagged Duplicate code, ordered by name; Rust and `SearchDialog` tests |
 | 18 | Name spelling rules, tiers, cap of 5 with exact rest, mobile boundary [05] | VERIFIED | `tier`, `word_key`; Rust tests |
 | 19 | Match check: 250 ms, late answers ignored, cancelled on leave, error and count states [05] | VERIFIED | `MatchPanel.vue`; screen tests |
-| 20 | Edit keeps an unchanged age and date, marks pending, runs no duplicate check [06] | VERIFIED | `edit_patient` (`keep_age`, `Untouched`), `MatchPanel` only on New; Rust and Vue tests. A save with no changed value writes nothing |
-| 21 | All of it works in the real window, edit and lookup offline [06] | VERIFIED | `app-smoke.mjs` registers, warns, opens, finds by code and edits offline; reported passed on this code |
-| 22 | A long name wraps, also as one unbroken string, the bar grows, and content and focused controls do not hide behind it [03] | VERIFIED (human) | `h1` has `overflow-wrap: anywhere` and no `nowrap` rule applies; `scroll-padding-top` adds the measured `--bar-height`. Checklist K6 and K7, reported passed by the user. The bar styles did not change since |
+| 20 | Edit keeps an unchanged age and date, marks pending, runs no duplicate check [06] | VERIFIED | `edit_patient` (`keep_age`, `Untouched`), `MatchPanel` only on New; Rust and Vue tests; recheck R1 |
+| 21 | All of it works in the real window, edit and lookup offline [06] | VERIFIED | `app-smoke.mjs` registers, warns, opens, finds by code and edits offline; reported passed on the same Phase 2 source |
+| 22 | A long name wraps, also as one unbroken string, the bar grows, and content and focused controls do not hide behind it [03] | VERIFIED (human) | `h1` has `overflow-wrap: anywhere`; `scroll-padding-top` adds the measured `--bar-height`. Checklist K6 and K7, reported passed by the user. The bar styles did not change since |
 
 **Score:** 22/22 truths verified (0 behavior-unverified)
 
@@ -132,18 +142,9 @@ Judged as deliberate changes, not regressions.
 | New patient is first in the list after registering | Home starts at the top; Today's visits lists a patient only once a visit exists | 05-CONTEXT D-08 |
 | `setReturnPoint` / `takeReturnPoint` | `homeState` object | Phase 5 |
 
-Because of this, `verify.artifacts` reports 3 of 4 failures for 02-04 (`listRecentPatients`, the two return-point exports, `find_patient_by_code`), and `verify.key-links` 3 of 4 for 02-04. These are old names, not missing behaviour. The one 02-02 link it reports (`AppDialog`) is indirect: `DiscardDialog.vue` renders `AppDialog`.
+### Required Artifacts and Key Links
 
-### Changes Since the Previous Pass
-
-| Change | Checked |
-|--------|---------|
-| `faf6b01` (WR-02): the window X asks before it drops a filled-in patient form | `setBeforeClose` is set on mount and cleared before unmount; an open question is answered when the form leaves, so X cannot hang. Five cases in `App.test.ts`. The app smoke does not press X on a patient form |
-| `e23d57e` (WR-03): untouched edit fields stay as stored, also for a patient in Trash | The page sends an `Untouched` set; `edit_patient` keeps those columns in one `UPDATE`. Parameter order matches the SQL, and `update_patient` passes the argument through `commands.rs` and `desktop.ts`. Rust and Vue tests. This replaces the reread in the page and its `shortcut:` |
-| `578b7e2`, `4b9fcdd`, `6f6e114` (IN-06, IN-01, IN-03) | Truths 6 and 14; a refused leave keeps its scroll place |
-| `87efc7f`, `cecdf6f`, `7557047` (Phase 5 items) | Search ties by name; reread of a failed case file; Home resets its unit after a PC reset |
-
-The two-PC checks reported "all as expected" used a build from commit `0590907`. `docs/recheck.md` asks for R1 (the edit merge) and R2 (window X on a patient form) on a build from `4bcc265`; neither is ticked.
+`verify.artifacts` and `verify.key-links` were rerun on all six plans. Plans 01, 03, 05 and 06 pass fully. Plan 04 reports 3 of 4 artifacts and 3 of 4 links failing on old names (`listRecentPatients`, `setReturnPoint`, `takeReturnPoint`, `find_patient_by_code`), which the table above explains. The one plan 02 link reported (`AppDialog`) is indirect: `DiscardDialog.vue` renders `AppDialog`.
 
 ### Data-Flow Trace (Level 4)
 
@@ -159,13 +160,12 @@ The patient commands are registered in `src-tauri/src/lib.rs` and called in `src
 
 ### Behavioral Spot-Checks
 
-Not rerun in this pass, on the caller's instruction. These results were reported for the final code and were not observed by the verifier.
+Not rerun by the verifier, on the caller's instruction.
 
 | Check | Reported result |
 |-------|-----------------|
-| `npm run verify` | 849 web, 116 Worker, 236 Rust passed |
-| Core integration | 11/11 |
-| App smoke | passed |
+| `npm run verify` on `535e2bb` | 849 app, 116 Worker, 236 core, 17 script tests and clippy passed |
+| App smoke | passed on the same Phase 2 source; not rerun after the version bump |
 
 ### Probe Execution
 
@@ -193,7 +193,7 @@ No skipped tests for Phase 2 requirements (the one ignored test in `patients.rs`
 
 ### Anti-Patterns Found
 
-No `TBD`, `FIXME` or `XXX` markers in source, and the new commits add no `shortcut:` or skipped test.
+No `TBD`, `FIXME` or `XXX` markers in `src`, `src-tauri/src` or `crates/core/src`.
 
 | File | Finding | Severity | Impact |
 |------|---------|----------|--------|
@@ -208,15 +208,15 @@ None.
 
 ### Prohibitions (judgment tier)
 
-Resolved by the user at UAT: calculated age not shown as exact, including the bare number in the Edit form's Age box (test 5); no record merged, changed or hidden on a match (test 6); no match worded as certain (test 7). `find_patient_matches`, `MatchPanel.vue`'s wording and `ageText` are unchanged.
+Resolved by the user at UAT: calculated age not shown as exact, including the bare number in the Edit form's Age box (test 5); no record merged, changed or hidden on a match (test 6); no match worded as certain (test 7). The code they cover is unchanged.
 
 ### Decision Coverage
 
-18/18 trackable CONTEXT.md decisions honored (previous pass; no decision or plan changed since).
+18/18 trackable CONTEXT.md decisions honored (rerun in this pass).
 
 ### Human Verification Required
 
-None open for this phase's must-haves.
+None. No code covered by an earlier hand check changed.
 
 ### Gaps Summary
 
@@ -226,5 +226,5 @@ No Phase 2 gaps.
 
 ---
 
-_Verified: 2026-12-31T06:17:18Z_
+_Verified: 2027-01-01T17:11:48Z_
 _Verifier: Claude (gsd-verifier)_
