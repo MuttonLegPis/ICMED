@@ -187,6 +187,7 @@ type Page = Awaited<ReturnType<typeof start>>
 /** Each way out, and where it leads once the typed text is discarded. */
 const WAYS: [string, (page: Page) => Promise<unknown>, string][] = [
   ['Back', (page) => page.click('Back'), 'home'],
+  ['Home', (page) => page.click('Home'), 'home'],
   ['Trash', (page) => page.click('Trash'), 'trash'],
   [
     'a search result',

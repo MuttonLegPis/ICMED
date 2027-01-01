@@ -104,7 +104,7 @@ describe('the state in words and shape', () => {
     expect(header.get('.unit').text()).toBe('Vasna Unit')
     expect(header.get('.sync').text()).toBe('')
     expect(live(header).text()).toBe('')
-    expect(header.findAll('button').map((b) => b.text())).toEqual(['Search', 'Trash', 'Settings'])
+    expect(header.findAll('button').map((b) => b.text())).toEqual(['Home', 'Search', 'Trash', 'Settings'])
   })
 })
 
@@ -512,10 +512,10 @@ describe('the password without closing the app', () => {
   })
 })
 
-test('Trash and Settings stand after Search, and are disabled while a patient form saves', async () => {
+test('Home, Search, Trash and Settings stand in order, and are disabled while a patient form saves', async () => {
   const header = await show(adapterWith())
-  expect(header.findAll('.buttons button').map((b) => b.text())).toEqual(['Search', 'Trash', 'Settings'])
-  const others = [header.get('.trash'), header.get('.settings')]
+  expect(header.findAll('.buttons button').map((b) => b.text())).toEqual(['Home', 'Search', 'Trash', 'Settings'])
+  const others = [header.get('.home'), header.get('.trash'), header.get('.settings')]
   for (const other of others) {
     expect(other.classes()).toContain('secondary')
     expect(other.attributes('disabled')).toBeUndefined()
@@ -526,10 +526,23 @@ test('Trash and Settings stand after Search, and are disabled while a patient fo
   saving.value = false
 })
 
-test('the unit name and the three buttons come first, then the sync group', async () => {
+test('the unit name and the four buttons come first, then the sync group', async () => {
   const header = await show(adapterWith())
   expect([...header.get('header').element.children].map((c) => c.className)).toEqual(['unit', 'buttons', 'sync'])
-  expect(header.findAll('header button').map((b) => b.text())).toEqual(['Search', 'Trash', 'Settings', 'Sync Now'])
+  expect(header.findAll('header button').map((b) => b.text())).toEqual(['Home', 'Search', 'Trash', 'Settings', 'Sync Now'])
+})
+
+test('Home opens Home, and is marked as the current page there', async () => {
+  const header = await show(adapterWith())
+  const router = header.vm.$router
+  await router.push({ name: 'trash' })
+  await flushPromises()
+  const home = header.get('.home')
+  expect(home.attributes('aria-current')).toBeUndefined()
+  await home.trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.name).toBe('home')
+  expect(home.attributes('aria-current')).toBe('page')
 })
 
 test('the measured height goes into --header-height, and the next header takes over', async () => {
