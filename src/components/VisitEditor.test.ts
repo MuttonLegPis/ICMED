@@ -884,18 +884,28 @@ test('an edit has neither banner nor Repeat, also through "Edit today\'s visit"'
   expect(repeatOf(view)).toBeUndefined()
 })
 
-test('Repeat adds the old treatment once, puts focus in Treatment and stores the visit', async () => {
+test('every press of Repeat adds the old treatment below the text, also after it was changed', async () => {
   const { view, adapter, treatment } = await both({ treatment: '<b>dose</b>' }, {})
   const save = vi.spyOn(adapter, 'saveVisit')
   const run = inserting()
   await repeatOf(view)!.trigger('click')
   expect(document.activeElement).toBe(treatment)
-  expect(repeatOf(view)!.attributes('disabled')).toBeDefined()
+  type(treatment, 'changed')
   await repeatOf(view)!.trigger('click')
+  await repeatOf(view)!.trigger('click')
+  expect(run.mock.calls.map(([command, , value]) => [command, value])).toEqual(Array(3).fill(['insertHTML', '<b>dose</b>']))
+  expect(treatment.textContent).toBe('changeddosedose')
+  expect(repeatOf(view)!.attributes('disabled')).toBeUndefined()
   await view.findAll('button').find((b) => b.text() === 'Done')!.trigger('click')
   await flushPromises()
-  expect(run.mock.calls.map(([command, , value]) => [command, value])).toEqual([['insertHTML', '<b>dose</b>']])
-  expect(save.mock.calls.map(([input]) => input.treatment)).toEqual(['<b>dose</b>'])
+  expect(save.mock.calls.at(-1)![0].treatment).toBe('changed<div><b>dose</b><br></div><div><b>dose</b><br></div>')
+})
+
+test('a double click on Repeat adds the old treatment once', async () => {
+  const { view } = await both({ treatment: 'dose' }, {})
+  const run = inserting()
+  for (const detail of [1, 2]) repeatOf(view)!.element.dispatchEvent(new MouseEvent('click', { detail, bubbles: true }))
+  expect(run).toHaveBeenCalledTimes(1)
 })
 
 test('a Repeat past the limit adds nothing, says so under Treatment and can be pressed again', async () => {
@@ -905,7 +915,9 @@ test('a Repeat past the limit adds nothing, says so under Treatment and can be p
   await repeatOf(view)!.trigger('click')
   expect(run).not.toHaveBeenCalled()
   expect(treatment.nextElementSibling!.textContent).toBe(TOO_LONG)
-  expect(repeatOf(view)!.attributes('disabled')).toBeUndefined()
+  treatment.innerHTML = 'shorter'
+  await repeatOf(view)!.trigger('click')
+  expect(run).toHaveBeenCalledTimes(1)
 })
 
 test('hostile markup in an old note comes through neither the banner nor Repeat', async () => {
@@ -917,17 +929,22 @@ test('hostile markup in an old note comes through neither the banner nor Repeat'
   expect(run.mock.calls[0][2]).toBe('<b>Bold</b>')
 })
 
-test('undoing Repeat removes its empty line and offers Repeat again', async () => {
+test('undoing Repeat press by press removes each empty line', async () => {
   const { view, treatment } = await both({ treatment: 'dose' }, {})
-  inserting()
+  const run = inserting()
   treatment.innerHTML = 'mine'
   await repeatOf(view)!.trigger('click')
+  const once = treatment.innerHTML
+  await repeatOf(view)!.trigger('click')
   // What Ctrl+Z leaves in the real window.
-  treatment.innerHTML = 'mine<div><br></div>'
-  treatment.dispatchEvent(new InputEvent('input', { inputType: 'historyUndo', bubbles: true }))
-  await nextTick()
-  expect(treatment.innerHTML).toBe('mine')
-  expect(repeatOf(view)!.attributes('disabled')).toBeUndefined()
+  for (const before of [once, 'mine']) {
+    treatment.innerHTML = `${before}<div><br></div>`
+    treatment.dispatchEvent(new InputEvent('input', { inputType: 'historyUndo', bubbles: true }))
+    await nextTick()
+    expect(treatment.innerHTML).toBe(before)
+  }
+  await repeatOf(view)!.trigger('click')
+  expect(run).toHaveBeenCalledTimes(3)
 })
 
 test('a visit dated after today closes with Done when its date is left alone', async () => {
