@@ -825,12 +825,12 @@ try {
   await press(ws, 'Add second visit')
   await waitFor(ws, 'Footnote from', FOOTNOTE)
   await typeInBox(ws, 'Treatment', NEW_LINE)
-  await press(ws, 'Repeat last treatment')
+  await run(ws, `document.querySelector('button[aria-label="Repeat last treatment"]').click()`)
   // The first line, the old formatting anywhere in the box, and whether the button can be pressed.
   const repeated = `((box) => [
     box.innerText.split('\\n')[0],
     ${textsOf('box', ['b', 'li'])},
-    [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Repeat last treatment').disabled,
+    document.querySelector('button[aria-label="Repeat last treatment"]').disabled,
   ])(${boxOf('Treatment')})`
   await expectFound(ws, 'Repeat last treatment', repeated, [NEW_LINE, [['bold'], ['itemZ']], true])
   await pressCtrl(ws, 'z')

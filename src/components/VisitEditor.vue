@@ -409,8 +409,27 @@ defineExpose({ flush, finish, focus })
       <div class="head">
         <div :id="`${id}-${key}`" class="label">{{ label }}</div>
         <div v-if="key === 'treatment' && lastTreatment" class="repeat">
-          <AppButton variant="secondary" :disabled="repeated" @mousedown.prevent @click="repeat">
-            Repeat last treatment
+          <AppButton
+            variant="secondary"
+            title="Repeat last treatment"
+            aria-label="Repeat last treatment"
+            :disabled="repeated"
+            @mousedown.prevent
+            @click="repeat"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" />
+            </svg>
           </AppButton>
           <span class="muted">From {{ formatIstDate(new Date(lastTreatment.visitDate)) }}</span>
         </div>
@@ -497,6 +516,10 @@ defineExpose({ flush, finish, focus })
 
 .head {
   justify-content: space-between;
+}
+
+.repeat svg {
+  display: block;
 }
 
 .state {
