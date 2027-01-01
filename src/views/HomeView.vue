@@ -213,7 +213,7 @@ async function choose() {
 
 watch([tab, unit], choose)
 watch([tab, unit, sort, descending], ([tab, unit, sort, descending]) =>
-  Object.assign(homeState, { tab, unit, sort, descending }),
+  Object.assign(homeState, { tab, unit: unit === home.value?.clinicId ? undefined : unit, sort, descending }),
 )
 
 function sortBy(column: CaseFileSort) {
