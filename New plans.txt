@@ -1,4 +1,0 @@
-make the bold,italics,underline, bullet list into icons
-change repeat last treatment button to icon with a hover tool tip
-Repeat last treatment button works only once (if pressed the treatment is modified) 
-Too much texts, Have some heierarchy (dates and all)

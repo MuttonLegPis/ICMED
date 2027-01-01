@@ -1,5 +1,7 @@
 # Clinic Management System — Architecture & Context Summary
 
+> **Status (2027-01-01):** **Phase 1 is implemented and released as `v1.0.0-beta.1`** (initial tag `v1.0.0-beta`). The live Cloudflare Worker and Windows 11 installer are shipped; the two-PC clinic-day check and Home midnight-rollover check are deferred. **Next focus:** Phase 2 (Billing & Printing).
+
 ## 1. Project Overview
 - **Goal:** Build a standalone, clean-UI, offline-capable **Windows 11 desktop clinic management application**.
 - **Core Features:**
@@ -57,27 +59,28 @@
 - **Sync Metadata on Every Table:**
   - `id` — **UUIDv4** (never auto-increment integers, to prevent offline ID collisions between clinics)
   - `clinic_id` — `'vadodara'` or `'vasna'`
-  - `updated_at` / `server_updated_at` — UTC timestamps: `updated_at` (when the edit was made) decides conflicts; `server_updated_at` is only the pull cursor
-  - `deleted_at` — nullable timestamp (soft-delete **tombstone**; never hard-`DELETE` rows)
+  - `updated_at` / `server_seq` — UTC `updated_at` (when the edit was made) decides conflicts; `server_seq` is a server-assigned, always-increasing sequence number used as the pull cursor
+  - `deleted_at` — nullable timestamp (soft-delete **tombstone**; never hard-`DELETE` rows; deletion merges apart from text edits, and case-file deletes group patient, case file, and visits)
   - `sync_status` — `'pending'` or `'synced'` (local only)
 - **Sync Loop:** Every 30–60 seconds when online (plus a manual **Sync Now** button):
-  1. **Push:** Query local SQLite `WHERE sync_status = 'pending'`, `POST` batch to Cloudflare Worker → D1, mark `'synced'` on success.
-  2. **Pull:** Request `GET /sync?since=<last_pulled_at>`, upsert rows into local SQLite using Last-Write-Wins.
+  1. **Push:** Query local SQLite `WHERE sync_status = 'pending'`, `POST` batch (max **25 rows** per request to stay within the free-plan 10 ms CPU limit) to Cloudflare Worker → D1, mark `'synced'` on success only if `updated_at` still matches.
+  2. **Pull:** Request `GET /sync?since=<last_seq>` (max **100 rows** per page), upsert rows into local SQLite using Last-Write-Wins.
 - **Conflict Rule:** When the same record is edited twice, the edit with the newest `updated_at` replaces the older one, even if the older one uploads later. The Worker and the local pull both enforce this; when the Worker rejects an older push, it returns the winning row so that PC can replace its copy. No copy of the replaced text is kept. New visits are always added alongside earlier ones.
 - **Header Sync Indicator:**
   - Green: *Synced · X mins ago*
   - Yellow: *Syncing N changes...*
   - Red: *Offline — Saving locally*
+  - Plus a failure/attention state when online but sync fails or a record is refused
 
 ---
 
 ## 6. Key Pitfalls & Safeguards to Implement
-1. **Unindexed Sync Queries (#1 Free-Tier Killer):** Always index `updated_at` / `server_updated_at` on every synced table and query with `WHERE server_updated_at > ? ORDER BY server_updated_at ASC LIMIT 500` to avoid full table scans burning the 5M daily read limit.
+1. **Unindexed Sync Queries (#1 Free-Tier Killer):** Always index `updated_at` / `server_seq` on every synced table and query with `WHERE server_seq > ? ORDER BY server_seq ASC LIMIT 100` (lowered from 500 to fit the free-plan CPU limit) to avoid full table scans burning the 5M daily read limit.
 2. **Database Size Cap (500 MB):** Never store photos as BLOBs inside D1. Store photos directly in Cloudflare (R2) and keep only object keys/metadata in SQLite/D1.
-3. **Cross-Unit Collisions (shared records):** Keep `visits` (clinical notes/prescriptions) and `payments` **append-only** (new row with UUID per entry) rather than overwriting single summary fields on `case_files` or `invoices`.
-4. **Windows Clock Skew:** Last-Write-Wins compares client edit times (`updated_at`), so both PCs must keep Windows automatic time sync on. Have the **Cloudflare Worker** stamp `server_updated_at` on incoming pushes and use that only as the pull cursor.
-5. **Offline Invoice/Patient Number Collisions:** Prefix human-readable IDs by unit (`VAD-2026-001`, `VAS-2026-001`).
-6. **Local Backups:** Auto-copy `clinic.db` to a local `backups/` folder on app close (retaining the last 30 days).
+3. **Cross-Unit Collisions (shared records):** Keep `visits` (one row per visit, edited in place — new visits never overwrite earlier ones) and `payments` **append-only** (new row with UUID per entry) rather than overwriting single summary fields on `case_files` or `invoices`.
+4. **Windows Clock Skew:** Last-Write-Wins compares client edit times (`updated_at`), so both PCs must keep Windows automatic time sync on. Have the **Cloudflare Worker** assign `server_seq` on incoming pushes and use that only as the pull cursor.
+5. **Offline Invoice/Patient Number Collisions:** Prefix human-readable IDs by unit (`VAD-0001`, `VAS-0001`; continues past 9999, e.g. `VAS-10000`, and `VAD-2026-001`, `VAS-2026-001` for invoices).
+6. **Local Backups:** Auto-copy `clinic.db` (WAL-safe) to a local `backups/` folder daily on app close, retaining the last 30 days while always keeping the newest 7 backups. Manual restore steps live in `docs/restore-backup.md`.
 
 ---
 
@@ -112,7 +115,7 @@ Each patient has a document-style **case file** stored in the database, with **N
 - Includes **sorting and filtering** options (e.g., by patient name, mobile no., visit date, unit/branch).
 - **Quick Filter Views:** One-click tabs for **Today's Visits**, **All Case Files**, and a **Unit filter** (`Vasna` / `Vadodara` / `All`).
 
-### E. Quality-of-Life Features (Phase 1)
+### E. Quality-of-Life Features (Phase 1 — Shipped in `v1.0.0-beta.1`)
 - **Instant Search & Keyboard Shortcuts:** Fast search by phone number, patient name, or patient code (`VAS-001`/`VAD-001`), plus shortcuts (`Ctrl+K` search, `Ctrl+N` new case/visit, `Ctrl+S` save).
 - **Auto-Save:** Debounced auto-save as you type (every 1–2s) so accidental closes or power cuts never lose notes.
 - **1-Click "Repeat Last Treatment":** Copy the previous visit's `Treatment` into a new follow-up visit and tweak only what changed.
@@ -135,51 +138,24 @@ Each patient has a document-style **case file** stored in the database, with **N
 - **Past visits:** Read-only until **Edit** is clicked.
 - **New patient:** Only name and gender are required. Warn when the name or mobile number matches an existing patient, and offer to open that file or continue.
 - **Age:** Typed once; the app stores the date it was entered and shows the approximate current age.
-- **A4 print:** Clinic header and Treatment only (no Complain or Footnote), plus patient name and visit date for identification. Each unit sets its own clinic name, address and phone on a settings screen.
+- **A4 print:** Clinic header and Treatment only (no Complain or Footnote), plus patient name and visit date for identification. Each unit sets its own clinic name, address and phone on a settings screen (stored locally per PC and not synced; prints always use the logged-in unit's header).
+- **Unit column/filter:** *All Case Files* uses the registering unit; *Today's Visits* uses each visit's own unit.
 - **Not included:** Follow-up dates (handled verbally) and open/closed case status.
 
 ---
 
-## 8. Core Database Schema Draft
-- **`patients`**: `id (UUID)`, `patient_code` (`VAD-001` / `VAS-001`), `full_name`, `phone`, `age`, `age_recorded_on`, `gender`, `address`, `blood_group`, `allergies`, `clinic_id`, `updated_at`, `server_updated_at`, `deleted_at`
-- **`case_files`**: `id (UUID)`, `patient_id` (unique; one case file per patient), `opened_date`, `clinic_id`, `updated_at`, `server_updated_at`, `deleted_at`
-- **`visits`**: `id (UUID)`, `case_file_id`, `visit_date` (auto-added), `complain` (rich text), `treatment` (rich text), `footnote` (rich text), `clinic_id` (auto-tagged from login), `updated_at`, `server_updated_at`, `deleted_at`
-- **`users`** *(1 login per unit for now; scale later)*: `id (UUID)`, `username`, `password_hash`, `clinic_id` (`vasna` / `vadodara`), `updated_at`, `server_updated_at`, `deleted_at`
-- **`invoices`**: `id (UUID)`, `case_file_id`, `patient_id`, `invoice_number` (`VAD-2026-001` / `VAS-2026-001`), `subtotal`, `discount`, `tax`, `total_amount`, `status` (`paid` / `partial` / `unpaid`), `issued_date`, `clinic_id`, `updated_at`, `server_updated_at`, `deleted_at`
-- **`payments`**: `id (UUID)`, `invoice_id`, `amount`, `method` (`cash`, `upi`, `card`, `bank_transfer`), `reference_note`, `paid_at`, `clinic_id`, `updated_at`, `server_updated_at`, `deleted_at`
-- **`case_photos`** *(deferred — later phase)*: `id (UUID)`, `case_file_id`, `visit_id` (nullable), `r2_key`, `mime_type`, `uploaded_at`, `clinic_id`, `updated_at`, `server_updated_at`, `deleted_at`
+## 8. Core Database Schema
+*(Phase 1 tables are implemented in SQLite and Cloudflare D1; `blood_group` and `allergies` were dropped by decision.)*
+- **`patients`**: `id (UUID)`, `patient_code` (`VAD-0001` / `VAS-0001`, continuing past 9999), `full_name`, `phone`, `age`, `age_recorded_on`, `gender`, `address`, `clinic_id`, `updated_at`, `server_seq`, `deleted_at`
+- **`case_files`**: `id (UUID)`, `patient_id` (unique; one case file per patient), `opened_date`, `clinic_id`, `updated_at`, `server_seq`, `deleted_at`
+- **`visits`**: `id (UUID)`, `case_file_id`, `visit_date` (auto-added), `complain` (rich text), `treatment` (rich text), `footnote` (rich text), `clinic_id` (auto-tagged from login), `updated_at`, `server_seq`, `deleted_at`
+- **`users`** *(1 login per unit for now; scale later)*: `id (UUID)`, `username`, `password_hash`, `clinic_id` (`vasna` / `vadodara`), `updated_at`, `server_seq`, `deleted_at`
+- **`clinic_settings`** *(local-only, not synced)*: `clinic_name`, `address`, `phone`
+- **`invoices`** *(Phase 2.1)*: `id (UUID)`, `case_file_id`, `patient_id`, `invoice_number` (`VAD-2026-001` / `VAS-2026-001`), `subtotal`, `discount`, `tax`, `total_amount`, `status` (`paid` / `partial` / `unpaid`), `issued_date`, `clinic_id`, `updated_at`, `server_seq`, `deleted_at`
+- **`payments`** *(Phase 2.1)*: `id (UUID)`, `invoice_id`, `amount`, `method` (`cash`, `upi`, `card`, `bank_transfer`), `reference_note`, `paid_at`, `clinic_id`, `updated_at`, `server_seq`, `deleted_at`
+- **`case_photos`** *(deferred — later phase)*: `id (UUID)`, `case_file_id`, `visit_id` (nullable), `r2_key`, `mime_type`, `uploaded_at`, `clinic_id`, `updated_at`, `server_seq`, `deleted_at`
 
 ---
 
-## 9. Future Mobile Web Compatibility (Design-In Notes)
-*(Confirmed future plan: build a mobile-accessible website using the same database. No major tech stack change is needed—Vue 3 + Cloudflare Workers + D1 already supports both—as long as these safeguards are kept in mind from day 1.)*
-
-- **Same Stack, Reusable UI:** Deploy the future responsive Vue 3 web app / PWA on **Cloudflare Pages** (free tier), reusing components, forms, rich-text editors, and types directly from the Windows app.
-- **Data-Adapter Layer in Vue:** Do **not** call Tauri `invoke(...)` directly inside Vue components. Route all database operations through a thin service/adapter interface:
-  - *Desktop (Tauri):* `DesktopSqliteAdapter` → local SQLite via Rust (`invoke`) + background sync.
-  - *Mobile Web:* `WebApiAdapter` → Cloudflare Worker HTTP API (`fetch`).
-  - Gate desktop-only hardware features (e.g., raw ESC/POS thermal printing) behind a platform check.
-- **Worker API Design:** Alongside `/sync` (push/pull delta sync), design the Cloudflare Worker so standard REST/CRUD endpoints (`/patients`, `/case-files`, `/visits`, `/invoices`, etc.) can be added cleanly over the same indexed D1 tables.
-- **Web-Safe Auth from Day 1:** Even with a single ID + password per unit, verify the hashed password server-side and issue a signed session/JWT token over HTTPS so the future mobile website stays secure. Multi-user accounts and roles can be added later without reworking auth.
-- **Case File Photos Note *(Later Phase)*:** Photos attached to case files will be stored directly in Cloudflare (R2), so both the Windows app and the future mobile website can access the same photos without local disk syncing.
-
----
-
-## 10. Delivery Roadmap & Next Steps
-- **Phase 1 (Current Focus) — Case File System & Database:**
-  - Scaffold the Tauri v2 (Windows 11) + Vue 3 + SQLite project structure (with Vue data-adapter layer for future web reuse)
-  - Write the complete SQLite / Cloudflare D1 schema (with indexes and tombstones) and Worker push/pull sync API
-  - Implement the single ID + password login per unit (`vasna` / `vadodara`) for automatic visit tagging
-  - Build the document-style Case File UI (Basic Info form + rich-text `Complain`, `Treatment`, `Footnote` with bold/italics/underline/bullets) and N-visit history
-  - Build the file-system-style Case File browser with sorting and filtering
-- **Phase 2 — Billing & Printing:**
-  - **Phase 2.1 — Billing:** Invoices, payments, payment methods (`cash`, `upi`, `card`, `bank_transfer`), payment status and unit-prefixed invoice numbers
-  - **Phase 2.2 — Thermal Printer Integration:**
-    - Implement raw ESC/POS printing in Rust for the **58mm thermal printer** *(exact model TBD)*
-    - Hook up receipt printing to billing *(HTML-to-printer layout optional later if custom logos/styling are needed)*
-- **Phase 3 — Mobile Web Portal:**
-  - Build and deploy the responsive Vue 3 web app / PWA on Cloudflare Pages against the same Cloudflare Worker + D1 API
-- **Later / Deferred Enhancements:**
-  - Quick snippets / text templates for common prescriptions & complaints
-  - Case file photo attachments stored directly in Cloudflare (R2)
-  - Multi-user accounts & roles (if needed beyond 1 login per unit)
+## 9. Roadmap & Future Plans
+See [ICMED Roadmap.md](ICMED%20Roadmap.md) for the **Delivery Roadmap & Next Steps** and **Future Plans: Mobile Web Compatibility**.
